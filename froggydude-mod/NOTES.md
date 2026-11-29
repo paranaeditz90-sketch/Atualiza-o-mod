@@ -1,4 +1,4 @@
-# Froggydude - v0.7.71: segue o caminho que tu fez, armadura, sapos, teia, gelo, estalactite (sobre a v0.7.70)
+# Froggydude - v0.7.72: resistência (vida 500, golpe que mata de uma vez, escudo, machado, fôlego, peixes) (sobre a v0.7.71)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,39 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.71):
+O que testar agora (v0.7.72):
+- **Vida 500** (LM 29/11: "os jogadores falaram que ele tem pouca vida"; antes 250). O FroggyDude que já está no mundo
+  sobe na mesma proporção (com metade da vida, continua com metade).
+- **Golpe que mataria ele de vida cheia** (arma de mod que "mata de uma"; LM: "vai anular 100% o dano e vai se adaptar"):
+  **anulado**, toca um baque de bigorna, ele cai no ragdoll (se estiver de pé) e **se adapta**: dali em diante aquele
+  golpe (aquela arma, ou aquele tipo de dano) tira **no máximo 30** (6% da vida). O golpe normal da arma continua igual.
+  A adaptação fica salva no mundo. Conta a vida máxima, não a que sobrou: o golpe final de quem baixou a vida dele aos
+  poucos continua matando.
+  - Testado: espada de netherite com 5000 de dano: anulado e ragdoll; de novo com 5000: 30; golpe normal dela (8): 8;
+    com 1 bilhão: 30. Espada de ferro com 900 (outra arma): anulado de novo; o golpe normal dela (6): 6.
+- **Golpe gigante** (mais de 60 de uma vez, 12% da vida): 98,9% das vezes vira 60 (a vida baixa aos poucos, nada de
+  "metade da metade" de explosão); se foi bem grande (200 ou mais), ele cai no ragdoll. Em 1,1% das vezes passa inteiro
+  (a sorte do "98,9%"; se preferir que nunca passe, me fala). TNT normal (até ~57) não muda nada.
+  - Testado: explosão de 200: 60.
+- **Transformado** (fase 2, raiva, disparada da raiva 2): ignora 30% de todo dano.
+- **Machado**: bate nele como espada de pedra (5). Testado: machado de diamante (9): 5.
+- **Bala de arma de mod (TaCZ)**: fora da fase 2 continua 10% (caído no ragdoll, 50%). Na fase 2 ele **não é mais
+  imune**: a bala faz ~2% (3%, menos os 30% de transformado), com som de escudo. Flecha na fase 2 continua sem fazer
+  nada.
+- **Escudo** (LM: "arrancar o escudo do jogador e jogar longe, tirando metade do HP do escudo"): o golpe dele no escudo
+  levantado arranca o escudo da mão e **joga de lado** (cai a uns 8-10 blocos; dá pra pegar de volta depois de 2 s),
+  com **metade da durabilidade gasta**. Escudo já gasto arrebenta na mão. Ele **não dá mais a volta** no escudo do
+  jogador (vai de frente e arranca).
+  - Testado: no bote dele o escudo sai voando (a câmera do bote esconde o voo; no vídeo tem também um golpe dele de
+    perto, em terceira pessoa, pra ver o escudo indo embora).
+- **Fôlego infinito**: não se afoga. Testado: 28 s embaixo d'água com o ar em 0, vida parada em 500 (antes perdia 2 por
+  segundo).
+- **Bicho do mar** (peixe, lula, golfinho, axolote, tartaruga): não é comida. Se bater nele, ele revida como com
+  qualquer um.
+  - Testado: com fome no máximo, ficou 12 s no meio de 2 bacalhaus, 2 peixes tropicais, salmão, lula e axolote sem
+    tocar em nenhum; apareceu um porco, foi direto nele.
+
+O que tinha pra testar na v0.7.71:
 - **Ele segue o caminho que tu fez** (LM 28/11: "ele se perde pra chegar no jogador e quebra os blocos errados, em vez
   de seguir o caminho que ele fez"). Quando ele empaca (o caminho do jogo desiste em rota longa ou torta), a ordem agora
   é: **o teu caminho** (o teu rastro, ponto a ponto, de ~20 em ~20 blocos), **subir** (tu lá em cima, com parede até

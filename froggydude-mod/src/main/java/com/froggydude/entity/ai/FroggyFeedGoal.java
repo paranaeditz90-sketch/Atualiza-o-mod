@@ -403,6 +403,7 @@ public class FroggyFeedGoal extends Goal {
         // (v0.7.44) as maids do Touhou Little Maid não viram comida (GoreSafe)
         return e.isAlive() && e instanceof Mob && !(e instanceof Monster) && !(e instanceof FroggydudeEntity)
                 && !FroggydudeEntity.isKin(e) // (v0.7.71) sapo é da família
+                && !FroggydudeEntity.isSeaCreature(e) // (v0.7.72) bicho do mar ele ignora
                 && !(e instanceof AbstractVillager v && v.isBaby()) && !com.froggydude.entity.GoreSafe.spared(e);
     }
 

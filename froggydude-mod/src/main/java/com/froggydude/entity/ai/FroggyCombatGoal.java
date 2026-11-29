@@ -664,6 +664,9 @@ public class FroggyCombatGoal extends Goal {
      * e aí ataca (o escudo só para o que vem pela frente).
      */
     private boolean sidestepShield(LivingEntity target, double dist) {
+        // (v0.7.72, LM 28/11: "os jogadores usam toda hora escudos... ele arranca o escudo e joga longe") do jogador
+        // ele não desvia mais: vai de frente, o escudo segura o golpe e sai voando (FroggyHits.onShield)
+        if (target instanceof Player) return false;
         if (!FroggyConfig.ai().tricks || !target.isBlocking() || dist > 6.0D || froggy.isClimbing()) return false;
         Vec3 look = target.getViewVector(1.0F).multiply(1, 0, 1);
         Vec3 toMe = froggy.position().subtract(target.position()).multiply(1, 0, 1);

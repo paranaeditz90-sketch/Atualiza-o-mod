@@ -11,6 +11,14 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
 
+**0.7.72** resistência (FroggydudeEntity.resist): vida 500; golpe que mataria de vida cheia anulado + ragdoll +
+adaptação salva no mundo (aquele golpe passa a tirar no máximo 30); golpe acima de 60 vira 60 (1,1% passa, a sorte do
+"98,9%"); transformado ignora 30%; machado = 5; bala na fase 2 lasca a vida sem gemido nem empurrão; escudo arrancado e
+jogado de lado (FroggyHits.onShield; ele não contorna mais o escudo do jogador); fôlego infinito; bicho do mar não é
+comida. Novos do LM (29/11): **"A, B, C..." tocando fora de hora** (perseguição, lugar sem tensão) e **tela anti-porte**
+(tela preta com código; esperando as respostas do LM sobre o que conta como porte e falso positivo; o código que ele
+mandou não vai em texto no repo público).
+
 **0.7.70** vozes (canal único de verdade: fala de morte x profecia, grito inteiro, cenas caladas, alfabeto, fala
 atrasada). **0.7.71** caminho (segue o rastro dela ao empacar: Scent.route + FroggyCombatGoal.followRoute; subir; porta
 antes da parede; faro não trava atrás de muro), armadura (FroggyHits), sapos, teia, gelo, estalactite. Dúvida aberta com
@@ -20,8 +28,8 @@ o LM: a raiva 2 "sincronizada com o áudio original" (os vídeos de referência 
 volta a cuidar da caçada (a 0.7.68 travava ele quando não via o alvo), perdeu de vista 8 s = faro pelo caminho dela,
 manhunt sabe o lugar exato (bússola do Dream, decisão nova do LM), sem espreita nem susto de longe no manhunt, espreita
 curta fora dele. Ferramenta: `[FROGGYTRACE]` (uma linha por segundo com `-Dfroggydude.debug`). Pendentes do LM (25-29/11),
-na conversa: os 45 s do manhunt (mapear/planejar; golpe tira 5 s), vida 500 e resistências (30% nas
-transformações, hitkill, TacZ, machado, escudo arrancado, fôlego infinito), ferramentas de agente (mapa de por onde o
+na conversa: os 45 s do manhunt (mapear/planejar; golpe tira 5 s), ~~vida 500 e resistências~~ (feito na 0.7.72),
+ferramentas de agente (mapa de por onde o
 jogador entrou + outras), autocorreção, perfis por jogador, plano de speedrun dele com o toast, tutorial no chat, tela
 anti-trapaça, desmontar tipo lego na 1ª morte, raiva do céu sem ondas na subida, som novo (vídeo b5a2260d), as
 animações ORIGINAIS dos emotes do Essential (Worshipping = marreta, Horror Chase = contorção, Knuckle Running = pulo +

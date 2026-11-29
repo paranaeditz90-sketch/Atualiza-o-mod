@@ -245,6 +245,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private static final float AVARITIA_GRAZE = 2.0F;
     /** (v0.7.32) Tiro de arma de mod: um décimo do dano (ele ama dor). */
     private static final float GUNSHOT_DAMAGE = 0.1F;
+    /** (v0.7.72) Bala na fase 2: quase nada, mas não zero (LM: "não ignora todos"). */
+    private static final float FRENZY_GUNSHOT_DAMAGE = 0.03F;
     private static final UUID FRENZY_TIRED_ID = UUID.fromString("1c1a9b0e-2d3f-4a5b-9c8d-7e6f5a4b3c2d");
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
@@ -390,8 +392,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         this.setPathfindingMalus(BlockPathTypes.DANGER_POWDER_SNOW, 16.0F);
     }
 
-    /** Vida (v0.6.2: era 150). */
-    public static final double MAX_HEALTH = 250.0D;
+    /**
+     * Vida (v0.6.2: era 150). (v0.7.72, LM 28/11: "os jogadores falaram que ele tem pouca vida"; o objetivo do jogador é
+     * o dragão, não ele) 250 -> 500. Quem já está no mundo sobe na mesma proporção (readAdditionalSaveData).
+     */
+    public static final double MAX_HEALTH = 500.0D;
 
     public static AttributeSupplier.Builder createAttributes() {
         return Monster.createMonsterAttributes()
@@ -922,11 +927,116 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (!known) brainLog("aprendi um perigo: " + what + " em " + at.toShortString() + " (o caminho agora desvia)");
     }
 
+    // ---------------------------------------------------------------- (v0.7.72) a resistência dele
+
+    /** Nenhum golpe tira mais que isso da vida máxima de uma vez (LM: "tem que baixar aos poucos"). */
+    private static final float HIT_CAP = 0.12F;
+    /**
+     * Chance do golpe gigante passar inteiro (LM: "ignora 98,9% danos hitkill (no máximo ele faz ragdoll. Para matar,
+     * precisa ser gradualmente abaixando a vida dele)").
+     */
+    private static final float HIT_CAP_LUCK = 0.011F;
+    /** Transformado (fase 2, raiva, disparada da raiva 2): ignora 30% (LM). */
+    private static final float TRANSFORMED_TAKEN = 0.7F;
+    /** O machado bate como uma espada de pedra (LM: 5 de dano). */
+    private static final float AXE_AS_STONE_SWORD = 5.0F;
+    /** Adaptado, o golpe que tentou matar ele de uma vez passa a tirar no máximo isso da vida máxima (metade do teto). */
+    private static final float ADAPTED_HIT = 0.06F;
+    /** As armas/danos que já tentaram matar ele de uma vez (ele se adaptou a eles; fica salvo no mundo). */
+    private final java.util.Set<String> adapted = new java.util.HashSet<>();
+
+    /**
+     * (v0.7.72, LM 28/11: "ele prioriza tensão/pânico ao invés de apenas matar"; o objetivo do jogador é o dragão) Como
+     * o golpe chega nele:
+     * <ul>
+     * <li>machado: o dano de uma espada de pedra;</li>
+     * <li>transformado (fase 2, raiva, disparada da raiva 2): ignora 30%;</li>
+     * <li>golpe que mataria ele de vida cheia (arma de mod que "mata de uma"; LM: "vai anular 100% o dano e vai se
+     * adaptar para ter uma experiência mais parecida com o FroggyDude original"): anulado, ele cai no ragdoll e se
+     * adapta: dali em diante aquela arma (ou aquele dano) tira no máximo 6% da vida por golpe, como uma arma forte
+     * comum (o golpe normal dela continua igual);</li>
+     * <li>golpe gigante (mais que 12% da vida): 98,9% das vezes vira 12% (a vida baixa aos poucos, nada de "metade da
+     * metade" de explosão); se foi bem grande, ele cai no ragdoll; 1,1% passa inteiro (sorte).</li>
+     * </ul>
+     */
+    private float resist(DamageSource source, float amount) {
+        if (Float.isNaN(amount)) return 0F; // dano quebrado de mod
+        LivingEntity melee = meleeBy(source);
+        if (melee != null && melee.getMainHandItem().getItem() instanceof net.minecraft.world.item.AxeItem) {
+            amount = Math.min(amount, AXE_AS_STONE_SWORD);
+        }
+        if (isFrenzyActive() || rageRun != null || rage2Rushing()) amount *= TRANSFORMED_TAKEN;
+        String key = adaptKey(source);
+        float max = this.getMaxHealth();
+        if (adapted.contains(key)) {
+            amount = Math.min(amount, max * ADAPTED_HIT);
+        } else if (amount >= max) {
+            adapted.add(key);
+            if (Ragdoll.canKnock(this)) Ragdoll.launch(this, source);
+            brainLog(String.format(java.util.Locale.ROOT, "golpe de matar de uma vez (%.0f, %s): anulei; me adaptei (esse golpe "
+                    + "agora tira no máximo %.0f)", amount, key, max * ADAPTED_HIT));
+            this.playSound(SoundEvents.ANVIL_LAND, 0.8F, 0.6F);
+            return 0F;
+        }
+        float cap = max * HIT_CAP;
+        if (amount > cap && this.getRandom().nextFloat() >= HIT_CAP_LUCK) {
+            if (amount >= max * 0.4F && Ragdoll.canKnock(this)) Ragdoll.launch(this, source);
+            brainLog(String.format(java.util.Locale.ROOT, "golpe gigante (%.0f): segurei em %.0f", amount, cap));
+            amount = cap;
+        }
+        if (Boolean.getBoolean("froggydude.debug")) {
+            System.out.println(String.format(java.util.Locale.ROOT, "[FROGGYDEBUG] dano nele: %.2f (%s), vida %.0f/%.0f",
+                    amount, key, this.getHealth(), max));
+        }
+        return amount;
+    }
+
+    /**
+     * A "assinatura" do golpe pra adaptação: de perto, a arma na mão de quem bateu; de longe, o que acertou (flecha,
+     * bala, tridente...); senão o tipo de dano (explosão, fogo...).
+     */
+    private static String adaptKey(DamageSource source) {
+        net.minecraft.world.entity.Entity direct = source.getDirectEntity();
+        LivingEntity melee = meleeBy(source);
+        if (melee != null && !melee.getMainHandItem().isEmpty()) {
+            var id = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(melee.getMainHandItem().getItem());
+            if (id != null) return id.toString();
+        } else if (direct != null && !(direct instanceof LivingEntity)) {
+            var id = net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(direct.getType());
+            if (id != null) return source.getMsgId() + "/" + id;
+        }
+        return source.getMsgId();
+    }
+
+    /** Quem bateu com a mão (golpe de perto, com o que estiver segurando); null pra tiro, explosão, magia... */
+    @Nullable
+    private static LivingEntity meleeBy(DamageSource source) {
+        if (!(source.getDirectEntity() instanceof LivingEntity le) || source.getEntity() != le) return null;
+        return source.is(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK)
+                || source.is(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK)
+                || source.is(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK_NO_AGGRO) ? le : null;
+    }
+
+    /** (v0.7.72, LM 28/11: "não toma dano de afogamento, fôlego infinito") */
+    @Override
+    public boolean canBreatheUnderwater() {
+        return true;
+    }
+
     // ---------------------------------------------------------------- (v0.7.71) terreno e família
 
     /** (v0.7.71, LM 28/11: "ele não ataca sapos de jeito nenhum") Sapo e girino: nem alvo, nem comida, nem dano dele. */
     public static boolean isKin(@Nullable Entity e) {
         return e instanceof net.minecraft.world.entity.animal.frog.Frog || e instanceof net.minecraft.world.entity.animal.frog.Tadpole;
+    }
+
+    /**
+     * (v0.7.72, LM 28/11: "ele ignora peixes/criaturas do mar até baterem nele") Peixe, lula, golfinho, axolote,
+     * tartaruga: não é comida (quem bater nele vira alvo pelo revide, como qualquer um).
+     */
+    public static boolean isSeaCreature(@Nullable Entity e) {
+        return e instanceof net.minecraft.world.entity.animal.WaterAnimal || e instanceof net.minecraft.world.entity.animal.axolotl.Axolotl
+                || e instanceof net.minecraft.world.entity.animal.Turtle;
     }
 
     private static final UUID WEB_SLOW_ID = UUID.fromString("2b6f0c1e-7d4a-4f2b-9e3c-5a1d8b7c6e40");
@@ -4427,17 +4537,29 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             return false;
         }
         boolean gunshot = com.froggydude.brain.ModWeapons.isGunshot(source);
-        if (isFrenzyActive() && (source.is(DamageTypeTags.IS_PROJECTILE) || gunshot)) {
-            // "nah bro's bulletproof now" (vs Grox, 5:30): flecha e bala não fazem nada na fase 2 (a bala do TaCZ não
-            // tem a marca de projétil do jogo: até a v0.7.31 ela passava)
+        if (isFrenzyActive() && source.is(DamageTypeTags.IS_PROJECTILE) && !gunshot) {
+            // "nah bro's bulletproof now" (vs Grox, 5:30): flecha não faz nada na fase 2
             this.playSound(SoundEvents.SHIELD_BLOCK, 0.8F, 0.6F);
             return false;
         }
         if (gunshot) {
             // (v0.7.32) ele AMA dor (LM: "tiros de armas são praticamente insignificantes"): bala de arma de mod faz
             // um décimo do dano (a AK do TaCZ: 9 -> 0,9; antes um pente matava ele). (v0.7.40) Caído depois do tiro
-            // (ragdoll): metade (LM: "da meio dano nele, mas ele fica mais bravo")
-            amount *= isRagdollDown() ? Ragdoll.DOWN_DAMAGE : GUNSHOT_DAMAGE;
+            // (ragdoll): metade (LM: "da meio dano nele, mas ele fica mais bravo"). (v0.7.72, LM 28/11: "mais
+            // resistente às balas do TacZ, toma menos dano, não ignora todos") na fase 2 não é mais imune: 3%
+            amount *= isFrenzyActive() ? FRENZY_GUNSHOT_DAMAGE : isRagdollDown() ? Ragdoll.DOWN_DAMAGE : GUNSHOT_DAMAGE;
+        }
+        // (v0.7.72) a resistência dele: machado, transformado, golpe gigante, adaptação
+        if (!this.level().isClientSide && !Revive.final_(source)) {
+            amount = resist(source, amount);
+            if (amount <= 0F) return false;
+            // na fase 2 a bala quica ("bulletproof"): som de escudo, sem gemido, sem empurrão e sem piscar vermelho; só
+            // lasca a vida. A que mataria passa pelo caminho normal (morte, renascer...)
+            if (gunshot && isFrenzyActive() && amount < this.getHealth()) {
+                this.playSound(SoundEvents.SHIELD_BLOCK, 0.5F, 0.7F);
+                this.setHealth(this.getHealth() - amount);
+                return false;
+            }
         }
 
         float before = this.getHealth();
@@ -4566,6 +4688,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             if (!s.isEmpty()) list.add(com.froggydude.brain.ModWeapons.unload(s).save(new CompoundTag()));
         }
         if (!list.isEmpty()) tag.put("Belly", list);
+        // (v0.7.72) o que ele já aprendeu a aguentar (sair e voltar não desfaz a adaptação)
+        if (!adapted.isEmpty()) {
+            net.minecraft.nbt.ListTag a = new net.minecraft.nbt.ListTag();
+            for (String k : adapted) a.add(net.minecraft.nbt.StringTag.valueOf(k));
+            tag.put("Adapted", a);
+        }
     }
 
     @Override
@@ -4615,6 +4743,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         for (FroggyState st : FroggyState.values()) {
             if (st.name().equals(tag.getString("DebugAttack"))) this.debugAttack = st;
         }
+        adapted.clear();
+        net.minecraft.nbt.ListTag a = tag.getList("Adapted", net.minecraft.nbt.Tag.TAG_STRING);
+        for (int i = 0; i < a.size(); i++) adapted.add(a.getString(i));
     }
 
     /** Mais sangue grudado nele (mordidas, braço, vítima devorada). */

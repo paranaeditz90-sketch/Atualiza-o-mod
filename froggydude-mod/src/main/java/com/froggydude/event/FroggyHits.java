@@ -12,6 +12,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -23,7 +24,9 @@ import net.minecraftforge.fml.common.Mod;
  * <li>"com armadura ele tira o mesmo que sem": antes da armadura agir, o golpe dele sobe o suficiente pra que, depois da
  * armadura e da Proteção das peças, sobre exatamente o dano de quem estivesse sem armadura (a Resistência de poção
  * continua valendo: ela não é armadura). A armadura gasta mais (o golpe foi mais forte);</li>
- * <li>"ele não ataca sapos de jeito nenhum": golpe dele em sapo ou girino não acontece.</li>
+ * <li>"ele não ataca sapos de jeito nenhum": golpe dele em sapo ou girino não acontece;</li>
+ * <li>(v0.7.72) "arranca o escudo e joga longe (tirando metade do HP do escudo)": o escudo segura esse golpe, mas sai da
+ * mão e voa de lado (cai a uns 8-10 blocos; dá pra pegar de volta depois de 2 s). Escudo já gasto arrebenta na mão.</li>
  * </ul>
  */
 @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -83,6 +86,45 @@ public final class FroggyHits {
             else hi = mid;
         }
         return hi;
+    }
+
+    /** (v0.7.72) Segurou o golpe dele no escudo: ele arranca o escudo da mão e joga longe, gastando metade dele. */
+    @SubscribeEvent
+    public static void onShield(ShieldBlockEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide || !fromFroggy(event.getDamageSource()) || !(victim instanceof Player p)) return;
+        if (!(event.getDamageSource().getEntity() instanceof FroggydudeEntity froggy)) return;
+        net.minecraft.world.InteractionHand hand = p.getUsedItemHand();
+        net.minecraft.world.item.ItemStack shield = p.getItemInHand(hand);
+        if (shield.isEmpty() || !shield.canPerformAction(net.minecraftforge.common.ToolActions.SHIELD_BLOCK)) return;
+        net.minecraft.world.item.ItemStack thrown = shield.copy();
+        p.setItemInHand(hand, net.minecraft.world.item.ItemStack.EMPTY);
+        p.stopUsingItem();
+        var level = p.level();
+        if (thrown.isDamageableItem()) {
+            int dmg = thrown.getDamageValue() + thrown.getMaxDamage() / 2;
+            if (dmg >= thrown.getMaxDamage()) {
+                // já estava gasto: arrebentou na mão
+                level.playSound(null, p.getX(), p.getY(), p.getZ(), net.minecraft.sounds.SoundEvents.SHIELD_BREAK,
+                        net.minecraft.sounds.SoundSource.PLAYERS, 1.0F, 0.8F);
+                froggy.brainLog("arrebentei o escudo de " + p.getScoreboardName());
+                return;
+            }
+            thrown.setDamageValue(dmg);
+        }
+        net.minecraft.world.phys.Vec3 away = p.position().subtract(froggy.position()).multiply(1, 0, 1);
+        away = away.lengthSqr() < 1.0E-4D ? new net.minecraft.world.phys.Vec3(1, 0, 0) : away.normalize();
+        // um tapa de lado (um pouco pra trás dela), alto: passa voando na frente dela e cai a uns 8-10 blocos
+        double side = froggy.getRandom().nextBoolean() ? 0.85D : -0.85D;
+        net.minecraft.world.phys.Vec3 sideV = new net.minecraft.world.phys.Vec3(-away.z, 0, away.x).scale(side);
+        net.minecraft.world.entity.item.ItemEntity item = new net.minecraft.world.entity.item.ItemEntity(level,
+                p.getX(), p.getEyeY() - 0.3D, p.getZ(), thrown);
+        item.setDeltaMovement(away.scale(0.35D).add(sideV).add(0, 0.55D, 0));
+        item.setPickUpDelay(40);
+        level.addFreshEntity(item);
+        level.playSound(null, p.getX(), p.getY(), p.getZ(), net.minecraft.sounds.SoundEvents.ITEM_BREAK,
+                net.minecraft.sounds.SoundSource.PLAYERS, 0.9F, 0.6F);
+        froggy.brainLog("arranquei o escudo de " + p.getScoreboardName() + " e joguei longe");
     }
 
     private static boolean fromFroggy(DamageSource source) {

@@ -118,13 +118,18 @@ public final class Ragdoll {
 
     /** Bala de arma de mod nele parado no chão, fora de qualquer outra coisa: voa. */
     static boolean canLaunch(FroggydudeEntity f) {
+        if (!canKnock(f)) return false;
+        Vec3 v = f.getDeltaMovement();
+        return v.x * v.x + v.z * v.z < STILL * STILL;
+    }
+
+    /** (v0.7.72) Golpe gigante: derruba mesmo correndo (o tiro só derruba parado, canLaunch). */
+    static boolean canKnock(FroggydudeEntity f) {
         if (f.tickCount < f.ragdollCooldownUntil()) return false;
         FroggyState s = f.getFroggyState();
         if (s != FroggyState.IDLE && s != FroggyState.CHASE && s != FroggyState.TAUNT) return false;
         if (!f.onGround() || f.isInWater() || f.isInLava() || f.isPassenger() || f.isVehicle()) return false;
-        if (f.isFrenzyActive() || f.isReviving() || f.getPinnedVictim() != null || f.isClimbing()) return false;
-        Vec3 v = f.getDeltaMovement();
-        return v.x * v.x + v.z * v.z < STILL * STILL;
+        return !f.isFrenzyActive() && !f.isReviving() && f.getPinnedVictim() == null && !f.isClimbing();
     }
 
     static void launch(FroggydudeEntity f, DamageSource source) {
