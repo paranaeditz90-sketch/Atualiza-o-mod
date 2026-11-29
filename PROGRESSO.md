@@ -11,12 +11,16 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
 
+**0.7.70** vozes (canal único de verdade: fala de morte x profecia, grito inteiro, cenas caladas, alfabeto, fala
+atrasada). **0.7.71** caminho (segue o rastro dela ao empacar: Scent.route + FroggyCombatGoal.followRoute; subir; porta
+antes da parede; faro não trava atrás de muro), armadura (FroggyHits), sapos, teia, gelo, estalactite. Dúvida aberta com
+o LM: a raiva 2 "sincronizada com o áudio original" (os vídeos de referência só têm o pessoal falando; propus ~13 s).
+
 **0.7.69** consertou as regressões da Mente (LM 25/11: "parado do nada", "no manhunt anda como mob normal"): o combate
 volta a cuidar da caçada (a 0.7.68 travava ele quando não via o alvo), perdeu de vista 8 s = faro pelo caminho dela,
 manhunt sabe o lugar exato (bússola do Dream, decisão nova do LM), sem espreita nem susto de longe no manhunt, espreita
 curta fora dele. Ferramenta: `[FROGGYTRACE]` (uma linha por segundo com `-Dfroggydude.debug`). Pendentes do LM (25-29/11),
-na conversa: vozes com bugs (comparar com a 0.7.43 do CurseForge), dano que compensa armadura, caminho/blocos errados,
-estalactite, sapos, teia, gelo, os 45 s do manhunt (mapear/planejar; golpe tira 5 s), vida 500 e resistências (30% nas
+na conversa: os 45 s do manhunt (mapear/planejar; golpe tira 5 s), vida 500 e resistências (30% nas
 transformações, hitkill, TacZ, machado, escudo arrancado, fôlego infinito), ferramentas de agente (mapa de por onde o
 jogador entrou + outras), autocorreção, perfis por jogador, plano de speedrun dele com o toast, tutorial no chat, tela
 anti-trapaça, desmontar tipo lego na 1ª morte, raiva do céu sem ondas na subida, som novo (vídeo b5a2260d), as
