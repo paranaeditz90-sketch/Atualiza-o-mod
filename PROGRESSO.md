@@ -11,13 +11,20 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
 
+**0.7.74** sons novos (vídeos do LM 29/11; os .ogg no pacote de voz, fora do Git): pulo do céu com "raratatato!" ao
+pular e grito da queda a partir do topo, preso nele e cortado no pouso; "po-po-po" galopando rápido na fase 1. Lição: o
+servidor só manda som pra quem está a 16 x volume blocos na hora; som que começa longe (lá no alto) precisa de volume
+alto e a queda de volume fica no sounds.json. Zip novo da voz (FroggyDude-Voz-0.7.74.zip) mandado pro LM trocar no
+link do segredo FROGGY_VOZ_URL. **0.7.73** o "A, B, C..." só quando ela está há 15 s sem ver ele, ele não corre, fora
+do manhunt e em lugar que dá medo (escuro, mata fechada, corredor); `-PabcTest` pra testar sem esperar.
+
 **0.7.72** resistência (FroggydudeEntity.resist): vida 500; golpe que mataria de vida cheia anulado + ragdoll +
 adaptação salva no mundo (aquele golpe passa a tirar no máximo 30); golpe acima de 60 vira 60 (1,1% passa, a sorte do
 "98,9%"); transformado ignora 30%; machado = 5; bala na fase 2 lasca a vida sem gemido nem empurrão; escudo arrancado e
 jogado de lado (FroggyHits.onShield; ele não contorna mais o escudo do jogador); fôlego infinito; bicho do mar não é
-comida. Novos do LM (29/11): **"A, B, C..." tocando fora de hora** (perseguição, lugar sem tensão) e **tela anti-porte**
-(tela preta com código; esperando as respostas do LM sobre o que conta como porte e falso positivo; o código que ele
-mandou não vai em texto no repo público).
+comida. Esperando o LM: **tela anti-porte** (tela preta com código; perguntei o que conta como porte, se o código fica
+lembrado; o código que ele mandou não vai em texto no repo público; a tela nunca impede fechar o jogo) e a duração da
+raiva 2 "sincronizada com o áudio original" (~13 s?).
 
 **0.7.70** vozes (canal único de verdade: fala de morte x profecia, grito inteiro, cenas caladas, alfabeto, fala
 atrasada). **0.7.71** caminho (segue o rastro dela ao empacar: Scent.route + FroggyCombatGoal.followRoute; subir; porta
