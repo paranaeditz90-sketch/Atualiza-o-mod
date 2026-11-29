@@ -1166,9 +1166,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /**
      * A troca de poses (1,6 s = tools/anim/build_anims.py RAGE2_GLITCH = a duração do som dele se contorcendo, ModSounds
-     * RAGE2) e o tempo parado na pose final (25 s, LM).
+     * RAGE2) e o tempo parado na pose final. (v0.7.77, LM 29/11: "sincronizado com o áudio original") 13 s, como no vídeo
+     * de referência (o mesmo vídeo do YouTube nas duas gravações do LM: as poses em 3:31,5 e o bote em 3:46; tirando as
+     * trocas, ~13 s parado). Antes 25 s.
      */
-    public static final int RAGE2_GLITCH = 32, RAGE2_HOLD = 500;
+    public static final int RAGE2_GLITCH = 32, RAGE2_HOLD = 260;
     /** Perto no fim da raiva 2 (blocos): o pulo absurdo; mais longe: a disparada. */
     private static final double RAGE2_NEAR = 12.0D;
     /** A disparada depois da raiva 2: +70% de velocidade por 12 s. */
@@ -1231,7 +1233,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         vocalCooldown = Math.max(vocalCooldown, RAGE2_GLITCH + 4);
         // (v0.7.49) o som original dele se contorcendo toca em cada cliente, junto com o começo das trocas
         // (client.cutscene.Rage2Blur); sem fala por cima: o mute do rage2Tick segura as falas
-        brainLog("raiva 2: louco, depois parado 25 s (" + p.getScoreboardName() + " foge)");
+        brainLog("raiva 2: louco, depois parado " + RAGE2_HOLD / 20 + " s (" + p.getScoreboardName() + " foge)");
         return true;
     }
 
@@ -4632,7 +4634,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         // (v0.7.44) na entrada também (só /kill e o fundo do mundo)
         if (getFroggyState() == FroggyState.INTRO && !Revive.final_(source)) return false;
-        // (v0.7.47) na raiva 2 também: parado 25 s e nada machuca (LM: "não recebe dano nessa posição")
+        // (v0.7.47) na raiva 2 também: parado na pose (13 s desde a v0.7.77) e nada machuca (LM: "não recebe dano nessa posição")
         if (getFroggyState() == FroggyState.RAGE2 && !Revive.final_(source)) return false;
         // (v0.7.54) acertaram ele escondido: a emboscada acaba e ele parte pra cima
         if (getFroggyState() == FroggyState.AMBUSH && !this.level().isClientSide && source.getEntity() instanceof ServerPlayer hitter) {

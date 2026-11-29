@@ -1,4 +1,4 @@
-# Froggydude - v0.7.76: o pulo do céu com o áudio original inteiro (sobre a v0.7.75)
+# Froggydude - v0.7.77: raiva 2 com o tempo do original (13 s) (sobre a v0.7.76)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,18 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.76):
+O que testar agora (v0.7.77):
+- **Raiva 2 no tempo do original** (LM 29/11: "sincronizado com o áudio original", "comparar lado a lado"): as tuas duas
+  gravações (23/11) são do mesmo vídeo do YouTube ("WHAT HAPPENED TO ME???", 3:26 e 3:41). As trocas de pose começam
+  em ~3:31,5 e ele sai da pose e se lança em ~3:46: tirando as trocas (1,6 s), **~13 s parado**. Era 25 s; agora 13 s.
+  - Mandei o vídeo lado a lado (original em cima, nosso embaixo): as trocas de pose alinhadas pelo som da contorção
+    (primeiro com o áudio do original, depois com o nosso), os ~7 s que o vídeo de referência pula, e o fim alinhado
+    na saída da pose. O fim bate: nos dois ele sai da pose de repente, fica em pé 1-2 quadros e se lança de braços
+    abertos (o vídeo de referência acaba logo depois do começo do bote; o resto, a gente não tem como comparar).
+  - Não achei uma "descida" nas tuas gravações: se for outra coisa (ele descendo de algum lugar), me diz o segundo do
+    vídeo.
+
+O que tinha pra testar na v0.7.76:
 - **Pulo do céu igual ao original** (LM 29/11: "é junto com o áudio original, não só voz"; "ele faz o 'raratatato' para
   avisar que vai pular"; um agente comparou o original com o nosso lado a lado e listou as diferenças):
   - agora é **um áudio só, o original inteiro** (4,6 s): o "raratatato!", o vento crescendo e o grito da queda, sem
