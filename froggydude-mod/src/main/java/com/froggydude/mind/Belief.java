@@ -76,6 +76,11 @@ public final class Belief {
         normalize();
     }
 
+    /** (v0.7.69) Esse lugar ele não alcança (sem caminho, não avança): sai da lista; o resto da chance vai pros outros. */
+    public void drop(Vec3 at) {
+        if (cells.remove(key(Mth2.floorDiv2(at.x), Mth2.floorDiv2(at.z))) != null) normalize();
+    }
+
     /** Viu agora: certeza ali. */
     public void collapse(Level level, Vec3 pos) {
         cells.clear();
@@ -100,6 +105,8 @@ public final class Belief {
 
     /** Onde dá pra ficar de pé nessa coluna perto da altura dada (3 pra cima, 3 pra baixo). */
     static int standY(Level level, int x, int z, int nearY) {
+        // (v0.7.69) pedaço do mapa que não está carregado: não conta (ler o bloco ali carregava o pedaço na hora, pesado)
+        if (!level.hasChunkAt(new BlockPos(x, nearY, z))) return Integer.MIN_VALUE;
         for (int i = 0; i <= 6; i++) {
             int y = nearY + ((i & 1) == 0 ? i / 2 : -(i + 1) / 2);
             BlockPos at = new BlockPos(x, y, z);

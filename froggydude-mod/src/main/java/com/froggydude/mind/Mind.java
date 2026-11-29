@@ -23,8 +23,9 @@ import java.util.UUID;
  * <li>quando perde de vista, não sabe mais onde ela está: tem uma CRENÇA ({@link Belief}) que nasce de onde a viu por
  * último e pra onde corria, e vaza com o tempo; procura ali ({@code FroggySearchGoal}), olha em volta, e pode perder de
  * verdade e desistir;</li>
- * <li>pistas de longe (o cheiro de sangue de quem está sem braço, a "bússola" do manhunt, o diretor) dão só a direção/a
- * região, com erro proporcional à distância, nunca o lugar exato.</li>
+ * <li>pistas de longe (o cheiro de sangue de quem está sem braço, o diretor) dão só a região, com erro proporcional à
+ * distância, nunca o lugar exato;</li>
+ * <li>(v0.7.69, LM 25/11) no manhunt é a bússola do Dream: ele sempre sabe onde tu está ({@link #tracksExactly}).</li>
  * </ul>
  * Cada mudança deixa um motivo em texto ({@link #thought()}; /froggydude pensamento e o log do mundo -dev).
  */
@@ -35,11 +36,13 @@ public final class Mind {
     /** Procurando sem achar nada por esse tempo: desiste (barulho sozinho: menos). */
     public static final int GIVE_UP = 900;
     public static final int GIVE_UP_NOISE = 400;
-    /** A bússola do manhunt (LM 24/11: só a direção, de tempos em tempos). */
-    static final int COMPASS_EVERY = 200;
+    /** A bússola do manhunt: olha a cada 1 s (v0.7.69: o lugar exato; a 0.7.68 dava só a direção a cada 10 s). */
+    static final int COMPASS_EVERY = 20;
 
     private final FroggydudeEntity f;
     private final Map<UUID, Float> aware = new HashMap<>();
+    /** (v0.7.69) Quando ele viu cada um pela última vez (antes era só o foco: um barulho de outro fazia ele "esquecer" o alvo). */
+    private final Map<UUID, Long> lastSeen = new HashMap<>();
     private final Belief belief = new Belief();
     /** Em quem ele está pensando (o alvo, ou quem ele ouviu e foi ver). */
     @Nullable
@@ -108,13 +111,23 @@ public final class Mind {
     }
 
     /**
-     * Ele PERCEBE essa pessoa agora: viu há pouco (até 2 s depois de sumir ainda corre pra onde ela foi) ou está colado
-     * nela. Fora disso, ele não sabe onde ela está: procura.
+     * Ele PERCEBE essa pessoa agora: viu há pouco (até 2 s depois de sumir ainda corre pra onde ela foi), está colado
+     * nela, ou é o manhunt ({@link #tracksExactly}). Fora disso, ele não sabe onde ela está.
      */
     public boolean perceives(LivingEntity t) {
         if (!(t instanceof Player p)) return true;
+        if (tracksExactly(p)) return true;
         if (f.distanceTo(p) <= Senses.TOUCH + 0.5D) return true;
-        return p.getUUID().equals(focus) && now() - seenAt <= CHASE_MEMORY;
+        Long at = lastSeen.get(p.getUUID());
+        return at != null && now() - at <= CHASE_MEMORY;
+    }
+
+    /**
+     * (v0.7.69, LM 25/11: "no manhunt ele precisa saber a localização exata do jogador, como a bússola do manhunt do
+     * Dream") Manhunt ligado: quem está fugindo (sobrevivência, vivo, no mesmo mundo que ele) ele sempre sabe onde está.
+     */
+    public boolean tracksExactly(Player p) {
+        return manhunt() && p.level() == f.level() && p.isAlive() && !p.isCreative() && !p.isSpectator();
     }
 
     /** A cada tick (no servidor), fora das cenas. */
@@ -146,6 +159,7 @@ public final class Mind {
         for (ServerPlayer p : sl.players()) {
             if (p.isCreative() || p.isSpectator() || !p.isAlive()) {
                 aware.remove(p.getUUID());
+                lastSeen.remove(p.getUUID());
                 continue;
             }
             double d = f.distanceTo(p);
@@ -153,8 +167,10 @@ public final class Mind {
             if (d < 100.0D && Senses.canSee(f, p)) {
                 a = Math.min(1.0F, a + Senses.gain(f, p));
                 if (a >= 1.0F) {
-                    saw(sl, p, t);
-                } else if (a >= 0.3F && (!p.getUUID().equals(focus) || t - seenAt > CHASE_MEMORY)) {
+                    lastSeen.put(p.getUUID(), t);
+                    // outro que ele vê enquanto caça alguém à vista não rouba o foco (nem a crença)
+                    if (!huntingOther(p)) saw(sl, p, t);
+                } else if (a >= 0.3F && !huntingOther(p) && (!p.getUUID().equals(focus) || t - seenAt > CHASE_MEMORY)) {
                     // viu alguma coisa de relance: vira a cabeça pra lá, antes de ter certeza
                     f.getLookControl().setLookAt(p.getX(), p.getEyeY(), p.getZ(), 30.0F, 30.0F);
                     if (focus == null) {
@@ -171,7 +187,13 @@ public final class Mind {
         }
     }
 
+    /** (v0.7.69) Ele está caçando OUTRA pessoa que está vendo agora (aí quem ele vê/ouve de lado não muda nada). */
+    private boolean huntingOther(Player p) {
+        return f.getTarget() instanceof Player tp && tp != p && perceives(tp);
+    }
+
     private void saw(ServerLevel sl, Player p, long t) {
+        lastSeen.put(p.getUUID(), t);
         boolean wasLost = searchSince >= 0 || !p.getUUID().equals(focus);
         Vec3 pos = p.position();
         seenVel = prevPos != null && t - seenAt <= 4 ? pos.subtract(prevPos).scale(1.0D / Math.max(1, t - seenAt)) : seenVel;
@@ -242,6 +264,7 @@ public final class Mind {
         if (!(f.level() instanceof ServerLevel sl)) return;
         long t = now();
         if (perceives(p) && p.getUUID().equals(focus)) return;
+        if (huntingOther(p)) return; // (v0.7.69) caçando alguém à vista: o barulho de outro não tira ele da caçada
         if (focus != null && !p.getUUID().equals(focus) && t - lastHeard < 100) return; // já está atrás de outro barulho
         double d = f.position().distanceTo(pos);
         double err = 1.0D + d * 0.12D;
@@ -276,20 +299,6 @@ public final class Mind {
         think(why + " (pra " + blk(p.position()) + ", +-" + (int) err + " blocos)");
     }
 
-    /** O faro de perto (FroggyTrackGoal): está aqui em volta, uns 2-3 blocos de erro. */
-    public void smell(Player p, String how) {
-        if (!(f.level() instanceof ServerLevel sl) || perceives(p)) return;
-        if (focus == null || !p.getUUID().equals(focus)) {
-            focus = p.getUUID();
-            belief.clear();
-            noiseOnly = false;
-        }
-        searchSince = now();
-        lastClue = jitter(p.position(), 2.0D);
-        belief.add(sl, lastClue, 0.8F, 3.0D);
-        think(how + ": " + p.getScoreboardName() + " por aqui");
-    }
-
     /** Machucou ele: sabe de onde veio (perto: quem; longe: a direção). */
     public void hurtBy(Player p) {
         if (!(f.level() instanceof ServerLevel sl)) return;
@@ -303,8 +312,20 @@ public final class Mind {
         }
     }
 
-    /** Pistas de tempos em tempos: o cheiro de sangue, a bússola do manhunt. */
+    /** Pistas de tempos em tempos: a bússola do manhunt, o cheiro de sangue. */
     private void clues(ServerLevel sl, long t) {
+        if (manhunt() && t - lastCompass >= COMPASS_EVERY) {
+            ServerPlayer near = null;
+            for (ServerPlayer p : sl.players()) {
+                if (!tracksExactly(p)) continue;
+                if (near == null || p.distanceTo(f) < near.distanceTo(f)) near = p;
+            }
+            if (near != null) {
+                lastCompass = t;
+                compass(sl, near, t);
+                return;
+            }
+        }
         Player s = subject();
         if (s != null && perceives(s)) return;
         // sangue: quem está sem braço deixa cheiro forte (LM: "ele sente o cheiro de longe") - só a região
@@ -316,37 +337,25 @@ public final class Mind {
                 break;
             }
         }
-        if (manhunt() && t - lastCompass >= COMPASS_EVERY) {
-            ServerPlayer near = null;
-            for (ServerPlayer p : sl.players()) {
-                if (p.isCreative() || p.isSpectator()) continue;
-                if (near == null || p.distanceTo(f) < near.distanceTo(f)) near = p;
-            }
-            if (near != null) {
-                lastCompass = t;
-                compass(sl, near);
-            }
-        }
     }
 
-    /** A bússola: só a direção (uma linha de pontos pra lá, nunca o lugar). */
-    private void compass(ServerLevel sl, Player p) {
-        Vec3 dir = p.position().subtract(f.position()).multiply(1, 0, 1);
-        double d = dir.length();
-        if (d < 1.0E-3D) return;
-        dir = dir.scale(1.0D / d);
-        if (focus == null || !p.getUUID().equals(focus)) {
-            focus = p.getUUID();
-            belief.clear();
-            searchSince = now();
-            noiseOnly = false;
+    /**
+     * (v0.7.69) A bússola do manhunt: o lugar exato de quem está mais perto, a cada 1 s (a crença vira certeza ali; nada de
+     * procurar). A 0.7.68 dava só a direção a cada 10 s e ele andava como um mob qualquer (LM 25/11).
+     */
+    private void compass(ServerLevel sl, Player p, long t) {
+        boolean changed = !p.getUUID().equals(focus) || searchSince >= 0;
+        focus = p.getUUID();
+        seenAt = t;
+        seenPos = p.position();
+        searchSince = -1L;
+        noiseOnly = false;
+        belief.collapse(sl, seenPos);
+        if (changed) {
+            Vec3 dir = seenPos.subtract(f.position()).multiply(1, 0, 1);
+            think("bússola: " + p.getScoreboardName() + " em " + blk(seenPos) + " (" + (int) f.distanceTo(p) + " blocos pro "
+                    + compassWord(dir.lengthSqr() < 1.0E-6D ? new Vec3(0, 0, 1) : dir.normalize()) + ")");
         }
-        double reach = Math.min(d + 16.0D, 64.0D);
-        lastClue = f.position().add(dir.scale(Math.min(d, 32.0D)));
-        for (double k = 12.0D; k <= reach; k += 10.0D) {
-            belief.add(sl, f.position().add(dir.scale(k)), 0.25F, 3.0D + k * 0.08D);
-        }
-        think("olhei a bússola: " + p.getScoreboardName() + " pra " + compassWord(dir));
     }
 
     private Vec3 jitter(Vec3 pos, double err) {

@@ -1,6 +1,6 @@
 # Onde paramos (pra retomar numa conversa nova)
 
-Atualizado em 16/11/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
+Atualizado em 29/11/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
 neste repositório, na branch `claude/froggydude-mod-research-pxrwch`, e escreve:
 **"lê o PROGRESSO.md e continua de onde parou"**.
 
@@ -9,7 +9,21 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (24/11): a Mente do FroggyDude (IA "consciente")
+## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
+
+**0.7.69** consertou as regressões da Mente (LM 25/11: "parado do nada", "no manhunt anda como mob normal"): o combate
+volta a cuidar da caçada (a 0.7.68 travava ele quando não via o alvo), perdeu de vista 8 s = faro pelo caminho dela,
+manhunt sabe o lugar exato (bússola do Dream, decisão nova do LM), sem espreita nem susto de longe no manhunt, espreita
+curta fora dele. Ferramenta: `[FROGGYTRACE]` (uma linha por segundo com `-Dfroggydude.debug`). Pendentes do LM (25-29/11),
+na conversa: vozes com bugs (comparar com a 0.7.43 do CurseForge), dano que compensa armadura, caminho/blocos errados,
+estalactite, sapos, teia, gelo, os 45 s do manhunt (mapear/planejar; golpe tira 5 s), vida 500 e resistências (30% nas
+transformações, hitkill, TacZ, machado, escudo arrancado, fôlego infinito), ferramentas de agente (mapa de por onde o
+jogador entrou + outras), autocorreção, perfis por jogador, plano de speedrun dele com o toast, tutorial no chat, tela
+anti-trapaça, desmontar tipo lego na 1ª morte, raiva do céu sem ondas na subida, som novo (vídeo b5a2260d), as
+animações ORIGINAIS dos emotes do Essential (Worshipping = marreta, Horror Chase = contorção, Knuckle Running = pulo +
+corrida de quatro, Possessed = raiva do céu, Backflip = levantar) e a descrição nova da página do mod.
+
+## Antes (24/11): a Mente do FroggyDude (IA "consciente")
 
 Plano, pesquisa e decisões do LM em `PLANO.md`, seção 13. **Etapa 1 feita na 0.7.68** (pacote `mind/`: Senses, Belief,
 Hearing, Mind; `entity/ai/FroggySearchGoal`; faro honesto; manhunt com bússola; `/froggydude pensamento`). Falta testar a

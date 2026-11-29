@@ -468,7 +468,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         // em volta até achar quem se escondeu (mesma prioridade do combate: um
         // precisa de alvo, o outro só roda sem alvo)
         this.goalSelector.addGoal(2, new FroggyTrackGoal(this));
-        // (v0.7.68) a Mente: procura onde ela provavelmente está quando não está vendo (no lugar de saber sempre)
+        // (v0.7.68) a Mente: procura onde ela provavelmente está quando não está vendo. (v0.7.69) Só sem alvo (barulho,
+        // pista): com alvo quem anda é o combate; perdeu de vista 8 s, o faro
         this.goalSelector.addGoal(2, new com.froggydude.entity.ai.FroggySearchGoal(this));
         // 1: IA Real (v0.6) - longe da presa, vai pro lugar que ela está pra voltar (o baú,
         // a cama, a mina) e espera lá dentro: no canto do teto ou no breu. Na frente do faro
@@ -644,7 +645,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         LivingEntity old = this.getTarget();
         super.setTarget(target);
         if (this.level().isClientSide) return;
-        // (v0.7.68) quem pôs o alvo sem ele ter visto (manhunt, diretor, faro, destravador): ele sabe só a REGIÃO
+        // (v0.7.68) quem pôs o alvo sem ele ter visto (diretor, faro, destravador): a Mente anota só a REGIÃO (no manhunt
+        // ela sabe o lugar exato e isso nem entra: Mind.tracksExactly)
         if (target instanceof Player tp && old != target && !mind.perceives(tp) && !mind.hasSpotted(tp)) {
             mind.rumor(tp, 6.0D, "sei mais ou menos por onde " + tp.getScoreboardName() + " anda");
         }
@@ -693,6 +695,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      */
     private boolean farScareRoll(LivingEntity target) {
         if (FroggyConfig.ai().real) return false;
+        // (v0.7.69) no manhunt não: o susto de longe (barulho escondido, some e fica uns 12 s longe) é de assombrar, não de
+        // caçada (LM 25/11: "no manhunt ele não procura de verdade")
+        if (this.level() instanceof ServerLevel sl && FroggyWorldData.get(sl).manhuntActive) return false;
         if (farRoll == null) {
             farRoll = this.distanceTo(target) > com.froggydude.entity.ai.FroggyCombatGoal.FAR_SPOT
                     && (debugFar == 1 || debugFar != 2 && this.getRandom().nextBoolean());
@@ -720,8 +725,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
                 : Strategy.values()[this.getRandom().nextInt(Strategy.values().length)];
         boolean up = target.getY() - this.getY() > 2.5D;
         // IA Real é "viu, vai" (v0.7.15, LM: "fica encarando o jogador, demorando agir"): sem o
-        // "apavorar" (seguir de longe encarando); o barulho de longe também não (farScareRoll)
-        if (s == Strategy.STALK && !debugStalk && (up || ai.real || debugAttack != null || this.getLastHurtByMob() == target)) {
+        // "apavorar" (seguir de longe encarando); o barulho de longe também não (farScareRoll).
+        // (v0.7.69) No manhunt também não (LM 25/11: "no manhunt ele anda como um mob normal"): é caçada, ele vem.
+        boolean manhunt = this.level() instanceof ServerLevel msl && FroggyWorldData.get(msl).manhuntActive;
+        if (s == Strategy.STALK && !debugStalk
+                && (up || ai.real || manhunt || debugAttack != null || this.getLastHurtByMob() == target)) {
             s = Strategy.RUSH;
         }
         // te viu lá de longe (v0.7.5): sorteia - ataca direto ou primeiro o barulho sem aparecer (LM)
@@ -736,7 +744,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
                     scare ? "primeiro o barulho sem aparecer" : "ataca direto"));
         }
         engagement = new Engagement(target.getUUID(), m.dominantStyle(), s, this.tickCount);
-        if (s == Strategy.STALK) startStalking(160 + this.getRandom().nextInt(140));
+        // (v0.7.69) 3 a 6 s (antes 8 a 15 s parado encarando: LM 25/11 "fica parado do nada")
+        if (s == Strategy.STALK) startStalking(60 + this.getRandom().nextInt(60));
         if (m.mockDue && debugAttack == null) {
             // matou demais esse jogador: dessa vez ele só zomba e vai embora
             mocking = target.getUUID();
@@ -1498,6 +1507,28 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * linha "[FROGGYDEBUG] destravei: ..." dizendo o que estava preso, pra achar a causa de verdade se alguém mandar o
      * latest.log.
      */
+    /**
+     * (v0.7.69) Depuração (só com -Dfroggydude.debug): uma linha por segundo do que ele está fazendo e por quê (estado,
+     * alvo, o que a Mente acha, metas rodando, se anda). Foi o que achou os "parado do nada" da 0.7.68.
+     */
+    private void traceLine() {
+        StringBuilder goals = new StringBuilder();
+        this.goalSelector.getRunningGoals().forEach(g -> goals.append(goals.length() > 0 ? "," : "")
+                .append(g.getGoal().getClass().getSimpleName()));
+        LivingEntity t = this.getTarget();
+        Player s = mind.subject();
+        com.froggydude.mind.Belief.Cell bc = mind.belief().best(this.position());
+        System.out.println(String.format(java.util.Locale.ROOT,
+                "[FROGGYTRACE] %d pos=%.1f,%.1f,%.1f st=%s alvo=%s d=%.1f foco=%s perc=%b busca=%d crenca=%d melhor=%s"
+                        + " metas=[%s] nav=%s vel=%.3f intencao=%s",
+                this.tickCount, getX(), getY(), getZ(), getFroggyState(), t == null ? "-" : t.getName().getString(),
+                t == null ? -1.0D : this.distanceTo(t), s == null ? "-" : s.getScoreboardName(),
+                s != null && mind.perceives(s), mind.searchSince() < 0 ? -1 : (this.level().getGameTime() - mind.searchSince()) / 20,
+                mind.belief().size(), bc == null ? "-" : String.format(java.util.Locale.ROOT, "%.0f,%.0f", bc.center().x, bc.center().z),
+                goals, this.getNavigation().isDone() ? "parada" : "andando", Math.sqrt(this.getDeltaMovement().horizontalDistanceSqr()),
+                decider.intent().label));
+    }
+
     private void watchdog() {
         if (!(this.level() instanceof ServerLevel server)) return;
         Vec3 pos = this.position();
@@ -3789,6 +3820,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (introPending && this.tickCount % 10 == 0) tryStartIntro();
         // (v0.7.42) a IA dinâmica: o decisor escolhe o que fazer; as vontades andam a cada 1 s
         mind.tick();
+        if (this.tickCount % 20 == 0 && Boolean.getBoolean("froggydude.debug")) traceLine();
         decider.tick();
         if (this.tickCount % 20 == 0) {
             com.froggydude.brain.Intent it = decider.intent();
@@ -3874,9 +3906,23 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             Player look = holdLookAt == null ? null : this.level().getPlayerByUUID(holdLookAt);
             if (look != null) faceTarget(look);
         }
-        // (v0.7.68) "Sumiu de vista por 8 s: larga o alvo" saiu: agora é a Mente. Ele não sabe mais onde ela está e procura
-        // (FroggySearchGoal) onde ela provavelmente foi; desiste quando perde de verdade (Mind.giveUp). Antes, nesses 8 s ele
-        // ia direto pra posição real dela, e no manhunt nunca perdia.
+        // (v0.7.69) Sumiu da vista dele (os olhos da Mente: na frente, na luz, sem parede) por 8 s: larga o alvo e vai no
+        // FARO (FroggyTrackGoal), pelo caminho que ela fez. A 0.7.68 tinha tirado isso: com alvo e sem ver, o combate
+        // (que escala, arromba e pula buraco) ficava travado e a procura nova só sabia andar - ele congelava (LM 25/11:
+        // "fica parado do nada"). No manhunt ele sempre sabe onde tu está (Mind.tracksExactly).
+        if (this.getTarget() instanceof Player tp && !isHolding() && !getFroggyState().isOnVictim()
+                && !combatGoal.isBreaking() && this.level() instanceof ServerLevel sl
+                && !FroggyWorldData.get(sl).manhuntActive) {
+            if (mind.perceives(tp) || this.distanceTo(tp) < 6.0F || combatGoal.holdsTarget()) {
+                unseenTicks = 0;
+            } else if (++unseenTicks > 160) {
+                unseenTicks = 0;
+                brainLog("perdi " + tp.getScoreboardName() + " de vista: no faro agora");
+                this.setTarget(null);
+            }
+        } else {
+            unseenTicks = 0;
+        }
         if (engagement != null && engagement.lostAt >= 0 && this.tickCount - engagement.lostAt > 1200) {
             endEngagement(FroggyBrain.Outcome.ESCAPED); // sumiu por 1 minuto: escapou
         }

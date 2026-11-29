@@ -482,7 +482,8 @@ ver, alfabeto caçando escondido, "can't hide" em toda varredura); bug: STALK vi
 
 Decisões do LM (24/11):
 - Manhunt: **bússola, só direção** de tempos em tempos (como o caçador do Dream); lugar exato só vendo, ouvindo ou
-  farejando. Dá pra despistar.
+  farejando. Dá pra despistar. **Mudou (LM 25/11): "ele precisa saber a localização exata do jogador, como a bússola do
+  manhunt do Dream"** — na 0.7.69 o manhunt sabe o lugar exato o tempo todo (`Mind.tracksExactly`).
 - Cenas que teleportam (emboscada, jumpscare, beco, reaparecer): **mantém o teleporte**.
 - Cenas que hoje saem por sorte (raiva do céu 30%, arrancar braço 35%, arremesso 18%, encarar 45%, jumpscare 40%,
   irritado do nada): **viram consequência** de um motivo visível; sem chance pura; nunca o mesmo truque seguido.

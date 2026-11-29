@@ -216,9 +216,12 @@ public final class Manhunt {
         } else {
             farTicks = 0;
         }
-        // (v0.7.68, a Mente; LM 24/11: "bússola, só direção") antes: punha o mais perto na mira a cada segundo (sabia onde
-        // tu estava). Agora a Mente olha a "bússola" de tempos em tempos (só a direção) e procura; acha vendo, ouvindo ou
-        // farejando.
+        // (v0.7.69, LM 25/11: "ele precisa saber a localização exata do jogador, como a bússola do manhunt do Dream") volta
+        // a pôr o mais perto na mira; a Mente sabe onde ele está (Mind.tracksExactly). A 0.7.68 dava só a direção e ele
+        // andava como um mob qualquer.
+        if (!froggy.isHolding() && (froggy.getTarget() == null || !froggy.getTarget().isAlive())) {
+            froggy.setTarget(nearest);
+        }
     }
 
     @Nullable

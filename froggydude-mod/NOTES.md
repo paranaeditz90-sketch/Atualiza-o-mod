@@ -1,4 +1,4 @@
-# Froggydude - v0.7.68: a Mente, etapa 1 (sentidos honestos, crença de onde tu está, procurar e perder) (sobre a v0.7.67)
+# Froggydude - v0.7.69: conserto urgente da 0.7.68 (parado do nada; manhunt sabe onde tu está) (sobre a v0.7.68)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,38 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.68):
+O que testar agora (v0.7.69):
+- **Conserto urgente da 0.7.68** (LM 25/11: "piora geral em bugs e inteligência, ele fica parado do nada; no manhunt anda
+  como um mob normal e não procura de verdade; ele precisa saber a localização exata, como a bússola do manhunt do Dream").
+  A causa (achada com um registro por segundo do que ele faz, nos testes no jogo):
+  - na 0.7.68, quando ele **não te via**, o combate (que escala, come bloco, arromba, sai de buraco, pula) ficava
+    **travado**, e quem agia era a procura nova, que **só sabia andar**. Caminho que falhava (cratera da raiva do céu,
+    parede, casa fechada) = ninguém agia = **parado**. E o alvo nunca era largado, então o **faro** (que segue o teu
+    rastro) também não ligava;
+  - no manhunt, a "bússola" dava só a direção a cada 10 s e ele procurava andando devagar.
+- **Manhunt = bússola do Dream**: ele **sempre sabe onde tu está** (qualquer modo), te põe na mira de novo sempre que fica
+  sem alvo (como antes da 0.7.68) e vem **direto**: **sem a espreita** (seguir devagar e encarar) e **sem o susto de longe**
+  (barulho escondido, sumir e ficar ~12 s longe) no manhunt. Testado: solto, te pegou em 3 s no campo aberto; tu atrás de
+  um muro a 60 blocos, ele contornou o muro e caiu do céu em ti em ~10 s, sem parar.
+- **Fora do manhunt**: o combate volta a cuidar da caçada (como na 0.7.67); a Mente continua nos olhos: ele só **começa** a
+  caçar quem viu (cone, luz, agachado), ouve barulho e vai ver. Te perdeu de vista por **8 s** (olhos da Mente): larga a
+  mira e vai no **faro, pelo caminho que tu fez**; cheiro bem perto ou atrás da parede = te põe na mira e **arromba** de
+  novo (a 0.7.68 tinha trocado isso por "procurar em volta"). Os alcances do faro voltaram (24 / 40 blocos).
+- **Procura** (barulho, pista de longe): só sem alvo; com rastro fresco de quem sumiu, o faro segue ele. Lugar que ele
+  não alcança (sem caminho, 2 s sem avançar) **sai da lista** e ele vai pro próximo (antes ficava parado ali). Anda
+  firme (não mais no passo de mob à toa) e olha em volta mais rápido.
+- **A espreita** ("apavorar": seguir de longe e ficar encarando) fora do manhunt: **3 a 6 s** (era 8 a 15 s parado te
+  encarando; no teste de noite, a 12 blocos, ficou 8 s parado na 0.7.68 e 4 s agora).
+- Caçando alguém que ele está vendo, **barulho ou vista de outra pessoa não tira ele da caçada** (antes trocava o foco e
+  ele "esquecia" o alvo).
+- A procura não carrega mais pedaço do mapa à toa (ler bloco em chunk descarregado carregava ele na hora: pesado no
+  celular).
+- **Teu vídeo 4** (vila de noite, "FUJA! AGORA!" na tela, ele parado na pose de braços "()"): é a **raiva 2**, os 25 s
+  parado que tu pediu (v0.7.47), não bug. Se quiser mais curto, é só falar.
+- Mundo -dev / `-Dfroggydude.debug`: uma linha `[FROGGYTRACE]` por segundo (estado, alvo, o que a Mente acha, metas, se
+  anda), pra achar o próximo "parado".
+
+O que tinha pra testar na v0.7.68:
 - **A Mente do FroggyDude, etapa 1** (LM 24/11: "uma IA que realmente pensa e não faz nada sem sentido"; plano em
   `PLANO.md` seção 13). Ele não sabe mais onde tu está sem perceber:
   - **olhos de verdade**: só vê o que está na frente dele (~130°), de longe menos, **no escuro e agachado bem menos**,
