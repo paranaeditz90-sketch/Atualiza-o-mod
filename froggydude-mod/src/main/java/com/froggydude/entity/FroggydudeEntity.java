@@ -3135,8 +3135,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case "froggydude.rage2" -> 37;
             case "froggydude.intro_howl" -> 36;
             case "froggydude.sky_scream" -> 53;
-            case "froggydude.sky_drop_ratata" -> 33;
-            case "froggydude.sky_drop_fall" -> 61;
+            case "froggydude.sky_drop" -> 96;
             case "froggydude.run_fours" -> 68;
             case "froggydude.sky_prophecy" -> 347;
             case "froggydude.scream" -> SCREAM_LEN;
@@ -3326,6 +3325,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** Derrubou: "give me your body!" na hora, cortando o que estivesse falando. */
     public void onPinStart() {
+        // (v0.7.76) caiu do pulo do céu em cima dela: o grito do pulo ainda está acabando, o "give me your body" não entra
+        if (skyDropYelling()) return;
         speak(VoiceSituation.PIN, true);
     }
 
@@ -3341,27 +3342,48 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** O baque do pulo altíssimo no chão. */
     public void onSkyLand() {
-        this.playSound(ModSounds.SKY_LAND.get(), 2.0F, 0.85F + this.getRandom().nextFloat() * 0.1F);
-        // (v0.7.74) o grito é só da queda (LM: "somente caindo"): pousou, acabou
-        if (voiceSound != null && voiceSound.equals(ModSounds.SKY_DROP_FALL.get().getLocation())) stopSpeaking();
-    }
-
-    /** (v0.7.74, vídeo do LM 29/11) Saiu do chão no pulo do céu: o "raratatato!" (corta o que estivesse falando). */
-    public void onSkyDropLaunch() {
-        if (muteTicks > 0) return;
-        voice(ModSounds.SKY_DROP_RATATA.get(), 2.5F, 1.0F, voiceTicks(ModSounds.SKY_DROP_RATATA.get()), true); // alcance 40
+        // (v0.7.76) com o grito do pulo do céu ainda tocando, sem o baque: no original o grito atravessa o impacto
+        if (!skyDropYelling()) this.playSound(ModSounds.SKY_LAND.get(), 2.0F, 0.85F + this.getRandom().nextFloat() * 0.1F);
     }
 
     /**
-     * (v0.7.74) Lá no alto começou a cair: o grito da queda. Toca preso nele (o som anda junto), então lá em cima sai
-     * baixo e vai crescendo conforme ele desce em cima dela (LM: "no alto fica baixo o volume e aumenta quando ele começa
-     * a cair"). Corta o "raratatato" se ainda estiver no fim. O volume 4 é o alcance: o servidor só manda o som pra quem
-     * está a 16 x volume blocos dele na hora (no alto ele está a ~35-45 blocos; com 1 ninguém ouvia); no cliente o
-     * sounds.json (12 x 4 = 48 blocos) faz o som ir de ~25% lá em cima a 100% no pouso.
+     * (v0.7.76, LM 29/11: "o 'raratatato' é pra avisar que vai pular"; "é junto com o áudio original, não só voz"; um
+     * agente comparou o original com o nosso) O pulo do céu começou (o agachar antes de sair do chão): o áudio original
+     * inteiro, de uma vez só, como no vídeo: o "raratatato!" de aviso, o vento crescendo e o grito da queda, que segue
+     * ~1 s depois do impacto (4,6 s). Pra quem é o alvo, toca "na cabeça" (preso nela, volume cheio, como no vídeo); pra
+     * quem está em volta, sai dele. Corta o que estivesse falando.
      */
-    public void onSkyDropFall() {
-        if (muteTicks > 0) return;
-        voice(ModSounds.SKY_DROP_FALL.get(), 4.0F, 1.0F, voiceTicks(ModSounds.SKY_DROP_FALL.get()), true);
+    public void onSkyDropWarn(@Nullable LivingEntity target) {
+        if (muteTicks > 0 || !(this.level() instanceof ServerLevel server)) return;
+        if (vocalCooldown > 0 || screamTicks > 0) stopSpeaking(server);
+        SoundEvent yell = ModSounds.SKY_DROP_YELL.get();
+        long seed = this.getRandom().nextLong();
+        ServerPlayer victim = target instanceof ServerPlayer sp ? sp : null;
+        if (victim != null) {
+            victim.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundEntityPacket(
+                    net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(yell), this.getSoundSource(),
+                    victim, 1.0F, 1.0F, seed));
+        }
+        // os outros ouvem saindo dele (o alvo não, senão ouve dobrado)
+        server.playSeededSound(victim, this, net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(yell),
+                this.getSoundSource(), 2.5F, 1.0F, seed);
+        int ticks = voiceTicks(yell);
+        if (Boolean.getBoolean("froggydude.debug")) {
+            System.out.println("[FROGGYDEBUG] VOZ t=" + this.level().getGameTime() + " som=" + yell.getLocation().getPath() + " dura=" + ticks);
+        }
+        speakingLine = null;
+        voiceSound = yell.getLocation();
+        vocalCooldown = Math.max(vocalCooldown, ticks);
+    }
+
+    /** (v0.7.76) O pulo do céu não saiu (sem chão, sem céu...): o aviso para na hora. */
+    public void cancelSkyDropYell() {
+        if (skyDropYelling()) stopSpeaking();
+    }
+
+    /** (v0.7.76) O áudio do pulo do céu ainda está tocando. */
+    public boolean skyDropYelling() {
+        return vocalCooldown > 0 && voiceSound != null && voiceSound.equals(ModSounds.SKY_DROP_YELL.get().getLocation());
     }
 
     /** Mastigando o braço. */

@@ -1,4 +1,4 @@
-# Froggydude - v0.7.75: tela anti-porte e aviso de direitos autorais (sobre a v0.7.74)
+# Froggydude - v0.7.76: o pulo do céu com o áudio original inteiro (sobre a v0.7.75)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,25 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.75):
+O que testar agora (v0.7.76):
+- **Pulo do céu igual ao original** (LM 29/11: "é junto com o áudio original, não só voz"; "ele faz o 'raratatato' para
+  avisar que vai pular"; um agente comparou o original com o nosso lado a lado e listou as diferenças):
+  - agora é **um áudio só, o original inteiro** (4,6 s): o "raratatato!", o vento crescendo e o grito da queda, sem
+    cortar os graves (antes eram dois pedaços só com a voz, sem o vento);
+  - o "raratatato" é o **aviso**: começa no agachar, **antes de sair do chão** (antes começava no pulo);
+  - o grito **não para no pouso**: segue ~1 s depois do impacto, como no vídeo (antes era cortado no chão). Sem o baque
+    do pouso e sem o "give me your body" por cima enquanto o grito acaba (no original não tem pancada);
+  - pra quem é o alvo, o som toca **"na cabeça"**, no volume cheio, como no vídeo (antes, de longe, chegava 10 a 24 dB
+    mais baixo). Quem está em volta ouve saindo dele. O "baixo lá em cima, alto caindo" agora vem do próprio áudio
+    original, que cresce uns 11 dB do começo do grito até o fim;
+  - se o pulo não sair (sem céu, sem chão), o aviso para na hora.
+  - Testado: um som só, do agachar até ~1 s depois do pouso, sem buraco no meio e sem fala por cima. Mandei o vídeo
+    lado a lado (original em cima, nosso embaixo, alinhados), primeiro com o áudio do original, depois com o nosso.
+  - Não dá pra copiar (é edição do vídeo do TikTok): os cortes de câmera (rosto, vista de cima, a criatura, tela preta).
+- O som novo está no pacote de voz: troca o zip do link do segredo FROGGY_VOZ_URL pelo FroggyDude-Voz-0.7.76.zip
+  (mandei na conversa); os dois sons da 0.7.74 do pulo saíram.
+
+O que tinha pra testar na v0.7.75:
 - **Tela anti-porte** (LM 29/11: "qualquer mínima mudança no código do mod, ele simplesmente trava"; "apenas naquela
   instalação"). O jar agora leva dentro uma lista com a impressão digital (SHA-256) de cada classe e arquivo do mod. Ao
   abrir o jogo, o mod relê o próprio jar e confere:

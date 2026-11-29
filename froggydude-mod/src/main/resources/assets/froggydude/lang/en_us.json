@@ -238,7 +238,6 @@
   "froggydude.cmd.thought_none": "FroggyDude is not in the world.",
   "froggydude.cmd.thought": "FroggyDude is thinking: %s",
   "froggydude.cmd.skyrage": "The sky rage: he rises and dives at you.",
-  "subtitles.froggydude.sky_drop_ratata": "FroggyDude yells as he jumps",
-  "subtitles.froggydude.sky_drop_fall": "FroggyDude screams falling",
-  "subtitles.froggydude.run_fours": "FroggyDude chants as he gallops"
+  "subtitles.froggydude.run_fours": "FroggyDude chants as he gallops",
+  "subtitles.froggydude.sky_drop": "FroggyDude yells and leaps"
 }

@@ -1160,36 +1160,19 @@
       }
     ]
   },
-  "froggydude.sky_drop_ratata": {
-    "subtitle": "subtitles.froggydude.sky_drop_ratata",
+  "froggydude.run_fours": {
+    "subtitle": "subtitles.froggydude.run_fours",
+    "sounds": []
+  },
+  "froggydude.sky_drop": {
+    "subtitle": "subtitles.froggydude.sky_drop",
     "sounds": [
       {
         "name": "minecraft:mob/frog/long_jump1",
         "pitch": 0.6,
         "volume": 1.0,
-        "attenuation_distance": 20
+        "attenuation_distance": 24
       }
     ]
-  },
-  "froggydude.sky_drop_fall": {
-    "subtitle": "subtitles.froggydude.sky_drop_fall",
-    "sounds": [
-      {
-        "name": "minecraft:mob/phantom/swoop1",
-        "pitch": 0.7,
-        "volume": 1.0,
-        "attenuation_distance": 12
-      },
-      {
-        "name": "minecraft:mob/phantom/swoop2",
-        "pitch": 0.7,
-        "volume": 1.0,
-        "attenuation_distance": 12
-      }
-    ]
-  },
-  "froggydude.run_fours": {
-    "subtitle": "subtitles.froggydude.run_fours",
-    "sounds": []
   }
 }

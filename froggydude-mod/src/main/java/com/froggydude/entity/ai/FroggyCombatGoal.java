@@ -236,8 +236,8 @@ public class FroggyCombatGoal extends Goal {
     private boolean fired1;
     private boolean fired2;
     private boolean launched;
-    /** (v0.7.74) O grito da queda do pulo do céu já começou. */
-    private boolean fallYelled;
+    /** (v0.7.76) O aviso do pulo do céu (o áudio inteiro) já começou. */
+    private boolean skyWarned;
     /** Bote do teto (ceilingDive): true = só empurra. */
     private boolean diveShove;
     private int stateLength;
@@ -1626,7 +1626,7 @@ public class FroggyCombatGoal extends Goal {
         fired1 = false;
         fired2 = false;
         launched = false;
-        fallYelled = false;
+        skyWarned = false;
         froggy.faceTarget(target);
         froggy.getNavigation().stop();
         froggy.setFroggyState(s);
@@ -2371,6 +2371,11 @@ public class FroggyCombatGoal extends Goal {
         if (t < SKY_LAUNCH) {
             froggy.faceTarget(target);
             froggy.getNavigation().stop();
+            // (v0.7.76) o "raratatato" é o aviso: começa no agachar, antes de sair do chão (como no original)
+            if (!skyWarned) {
+                skyWarned = true;
+                froggy.onSkyDropWarn(target);
+            }
         }
         if (!launched && t >= SKY_LAUNCH && arcLand != null) {
             launched = true;
@@ -2381,6 +2386,7 @@ public class FroggyCombatGoal extends Goal {
             else arcLand = land;
             if (v == null || !froggy.onGround()) {
                 arcLand = null;
+                froggy.cancelSkyDropYell();
                 abort(FroggyState.SKY_DROP);
                 return true;
             }
@@ -2389,12 +2395,12 @@ public class FroggyCombatGoal extends Goal {
             froggy.setDeltaMovement(v);
             froggy.setNoFallTicks(200);
             froggy.hasImpulse = true;
-            froggy.onSkyDropLaunch();
             return false;
         }
         if (!launched && t >= SKY_LAUNCH) {
             launched = true;
             if (!froggy.onGround() || !canSkyDrop(target)) {
+                froggy.cancelSkyDropYell();
                 abort(FroggyState.SKY_DROP);
                 return true;
             }
@@ -2403,7 +2409,6 @@ public class FroggyCombatGoal extends Goal {
             froggy.setDeltaMovement(dir.x, SKY_VY, dir.z);
             froggy.setNoFallTicks(120);
             froggy.hasImpulse = true;
-            froggy.onSkyDropLaunch();
             return false;
         }
         if (launched && !fired1) {
@@ -2425,11 +2430,6 @@ public class FroggyCombatGoal extends Goal {
             if (t > SKY_LAUNCH + 1) {
                 if (arcLand != null) real.steerArc(target, arcLand);
                 else steerSkyDrop(target);
-                // (v0.7.74) passou do ponto mais alto: o grito da queda
-                if (!fallYelled && !froggy.onGround() && froggy.getDeltaMovement().y < 0.0D) {
-                    fallYelled = true;
-                    froggy.onSkyDropFall();
-                }
             }
             if (froggy.onGround() && t >= SKY_LAUNCH + 6) {
                 fired1 = true;

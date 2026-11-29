@@ -80,11 +80,10 @@ public class ModSounds {
     /** (v0.7.65) O grito do mergulho do céu (o "UHHH!!!" do vídeo do LM, esticado pra 2,44 s; do pacote de voz). */
     public static final RegistryObject<SoundEvent> SKY_SCREAM = register("froggydude.sky_scream");
     /**
-     * (v0.7.74, vídeo do LM 29/11) O pulo do céu (o ataque): o "raratatato!" na hora de pular (1,5 s) e o grito caindo
-     * (2,8 s, só na queda; toca preso nele, então lá em cima sai baixo e cresce quando ele desce). Do pacote de voz.
+     * (v0.7.76, vídeo do LM 29/11) O pulo do céu (o ataque): o áudio original inteiro, de uma vez (4,6 s): o
+     * "raratatato!" de aviso no agachar, o vento e o grito da queda, que passa do impacto. Do pacote de voz.
      */
-    public static final RegistryObject<SoundEvent> SKY_DROP_RATATA = register("froggydude.sky_drop_ratata");
-    public static final RegistryObject<SoundEvent> SKY_DROP_FALL = register("froggydude.sky_drop_fall");
+    public static final RegistryObject<SoundEvent> SKY_DROP_YELL = register("froggydude.sky_drop");
     /** (v0.7.74, vídeo do LM 29/11) O "po-po-po-po!" galopando de quatro bem rápido (3,2 s; do pacote de voz). */
     public static final RegistryObject<SoundEvent> RUN_FOURS = register("froggydude.run_fours");
     /** Braço sendo arrancado. */
