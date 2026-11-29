@@ -211,6 +211,15 @@ public class FroggyCombatGoal extends Goal {
     private double bestDist = Double.MAX_VALUE;
     private int stuckTicks;
     private static final int STUCK_TICKS = 60;
+    /** (v0.7.71) Seguindo o caminho que ela fez (o rastro): o ponto de agora e até quando insiste nele. */
+    @javax.annotation.Nullable
+    private Vec3 routeGoal;
+    private int routeUntil, routeRetryAt;
+    /** A menor distância até o ponto do caminho (avançando = continua; 3 s sem avançar = replaneja dali). */
+    private double routeBest;
+    /** (v0.7.71) Subindo até ela: desde quando tenta, de que altura, e até quando desistiu de subir. */
+    private int climbTrySince = -1, climbGiveUpUntil;
+    private double climbTryY;
     private int repathTicks;
     /** Colado atrás de quem foge (vídeo da zebra: ~0,4 s correndo junto antes do bote). */
     private int tailTicks;
@@ -282,6 +291,8 @@ public class FroggyCombatGoal extends Goal {
 
     @Override
     public void stop() {
+        routeGoal = null; // (v0.7.71) o caminho e a subida eram dessa caçada
+        climbTrySince = -1;
         moves.reset();
         real.reset();
         farScare.stop();
@@ -449,7 +460,9 @@ public class FroggyCombatGoal extends Goal {
         // lento" (LM). Agora é galope o caminho todo, como o guepardo do original.
         if (dist > 2.0D) {
             double speed = chaseSpeed();
-            if (dodgeAim(target, dist, speed) || beeline(target, dist, speed)) {
+            if (routeStep(target, speed) || climbStep(target, speed)) {
+                repathTicks = 0;
+            } else if (dodgeAim(target, dist, speed) || beeline(target, dist, speed)) {
                 repathTicks = 0;
             } else if (--repathTicks <= 0) {
                 repathTicks = FroggyConfig.ai().ticks(4);
@@ -470,8 +483,12 @@ public class FroggyCombatGoal extends Goal {
         // preso: come a passagem, arromba a porta - ou põe bloco
         // não consegue chegar nela: raiva
         if (stuckFor(target, dist) >= STUCK_TICKS / 2 && froggy.tickCount % 40 == 0) froggy.ribbit(2.0F);
+        // (v0.7.71, LM 28/11: "ele se perde e quebra os blocos errados em vez de seguir o caminho que ela fez"; "ficou
+        // quebrando blocos com a língua, sendo que dava pra subir") a ordem agora: o caminho dela (o rastro), subir (ela lá
+        // em cima, com parede até ela), a porta da toca dela, e só então a parede em linha reta ou a torre
         if (!jumpFirst && stuckFor(target, dist) >= STUCK_TICKS
-                && ((FroggyConfig.ai().breakIn && (startEatObstacle(target) || approachDoor(target)))
+                && (followRoute(target) || climbToward(target)
+                || (FroggyConfig.ai().breakIn && (startEatObstacle(target) || approachDoor(target)))
                 || moves.startBuilding(target))) return;
         if (froggy.tickCount % 10 == 0) {
             net.minecraft.world.level.pathfinder.Path path = froggy.getNavigation().getPath();
@@ -737,6 +754,118 @@ public class FroggyCombatGoal extends Goal {
     }
 
     /**
+     * (v0.7.71, LM 28/11: "ele se perde e quebra os blocos errados, em vez de seguir o caminho que ela fez") Empacou:
+     * antes de quebrar parede, vai pelo CAMINHO DELA (o rastro de cheiro, na ordem em que ela passou: a porta por onde
+     * entrou, a escada que subiu, a volta que deu). Pega o ponto mais adiantado do rastro que dá pra alcançar andando
+     * daqui (o caminho do jogo desiste em rota longa ou torta; de ponto em ponto ele chega).
+     */
+    private boolean followRoute(LivingEntity target) {
+        if (!(target instanceof net.minecraft.server.level.ServerPlayer p)
+                || !(froggy.level() instanceof net.minecraft.server.level.ServerLevel sl)) return false;
+        if (froggy.tickCount < routeRetryAt) return false;
+        routeRetryAt = froggy.tickCount + 20;
+        java.util.List<Vec3> route = com.froggydude.brain.Scent.route(sl, p.getUUID(), froggy.position(), 16.0D);
+        if (route.size() < 2) return false;
+        // o ponto do caminho dela a ~20, 12, 6 e 3 blocos daqui (medido PELO caminho): o mais adiantado que dá pra
+        // alcançar andando. Pontos perto um do outro: ele não larga o caminho no meio (antes ia 45 blocos de uma vez,
+        // o tempo vencia no meio e ele voltava pro ponto mais perto em linha reta: o vai e volta)
+        double[] along = new double[route.size()];
+        for (int i = 1; i < route.size(); i++) along[i] = along[i - 1] + route.get(i).distanceTo(route.get(i - 1));
+        int last = -1;
+        for (double want : new double[]{20.0D, 12.0D, 6.0D, 3.0D}) {
+            int i = 0;
+            while (i < route.size() - 1 && along[i] < want) i++;
+            if (i == last) continue;
+            last = i;
+            Vec3 m = route.get(i);
+            if (m.distanceToSqr(froggy.position()) < 4.0D) continue;
+            net.minecraft.world.level.pathfinder.Path path = froggy.getNavigation().createPath(BlockPos.containing(m), 0);
+            if (path == null || !path.canReach()) continue;
+            routeGoal = m;
+            routeBest = froggy.position().distanceTo(m);
+            routeUntil = froggy.tickCount + 60;
+            froggy.getNavigation().moveTo(path, chaseSpeed());
+            stuckTicks = 0;
+            froggy.brainLog(String.format(java.util.Locale.ROOT, "seguindo o caminho que %s fez (%.0f blocos adiante no rastro)",
+                    p.getScoreboardName(), along[i]));
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Indo pelo caminho dela: chegou no ponto, o próximo; viu ela perto, vai direto. Enquanto avança, insiste; 3 s sem
+     * avançar, replaneja dali (sem voltar pro começo).
+     */
+    private boolean routeStep(LivingEntity target, double speed) {
+        if (routeGoal == null) return false;
+        if (froggy.distanceTo(target) < 10.0D && froggy.hasLineOfSight(target)) {
+            routeGoal = null;
+            return false;
+        }
+        double d = froggy.position().distanceTo(routeGoal);
+        if (d < 2.0D || froggy.tickCount >= routeUntil) {
+            routeGoal = null;
+            routeRetryAt = 0;
+            return followRoute(target);
+        }
+        if (d < routeBest - 0.5D) {
+            routeBest = d;
+            routeUntil = froggy.tickCount + 60;
+        }
+        if (froggy.tickCount % 10 == 0 || froggy.getNavigation().isDone()) {
+            froggy.getNavigation().moveTo(routeGoal.x, routeGoal.y, routeGoal.z, speed);
+        }
+        return true;
+    }
+
+    /**
+     * (v0.7.71, LM 28/11: "ficou quebrando os blocos com a língua, sendo que dava pra subir") Ela está lá em cima e tem
+     * parede até ela (muro, torre, casa): sobe, em vez de quebrar. Liga o modo "subindo" ({@link #climbStep}).
+     */
+    private boolean climbToward(LivingEntity target) {
+        if (froggy.tickCount < climbGiveUpUntil || target.getY() - froggy.getY() <= 1.5D || !froggy.canClimbTo(target)) {
+            return false;
+        }
+        if (climbTrySince < 0) {
+            climbTrySince = froggy.tickCount;
+            climbTryY = froggy.getY();
+            froggy.brainLog("dá pra subir até " + target.getName().getString() + ": subindo (sem quebrar nada)");
+        }
+        stuckTicks = 0;
+        return true;
+    }
+
+    /**
+     * Subindo até ela, a cada tick: de perto vai reto até a parede (encostando, a escalada liga sozinha); de longe, o
+     * caminho até o pé dela. 5 s sem ganhar altura: desiste por 10 s (a porta, a língua e a torre tentam).
+     */
+    private boolean climbStep(LivingEntity target, double speed) {
+        if (climbTrySince < 0) return false;
+        if (target.getY() - froggy.getY() <= 1.0D) {
+            climbTrySince = -1; // chegou lá em cima
+            return false;
+        }
+        if (froggy.getY() > climbTryY + 1.0D) {
+            climbTrySince = froggy.tickCount;
+            climbTryY = froggy.getY();
+        } else if (froggy.tickCount - climbTrySince > 100) {
+            climbGiveUpUntil = froggy.tickCount + 200;
+            climbTrySince = -1;
+            froggy.brainLog("não consegui subir até " + target.getName().getString() + ": outro jeito");
+            return false;
+        }
+        double dx = target.getX() - froggy.getX(), dz = target.getZ() - froggy.getZ();
+        if (dx * dx + dz * dz < 36.0D || froggy.isClimbing()) {
+            froggy.getNavigation().stop();
+            froggy.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), speed);
+        } else if (froggy.tickCount % 10 == 0 || froggy.getNavigation().isDone()) {
+            froggy.getNavigation().moveTo(target.getX(), target.getY(), target.getZ(), speed);
+        }
+        return true;
+    }
+
+    /**
      * Ele já está no ponto mais perto que dá pra chegar andando (o fim do caminho
      * parcial), a vítima ainda longe e à vista: andar não resolve mais.
      */
@@ -768,6 +897,8 @@ public class FroggyCombatGoal extends Goal {
                 below = true;
             }
         }
+        // (v0.7.71) a porta da toca dela primeiro (é por onde ela entrou); a parede em linha reta só sem porta ao alcance
+        if (pick == null) pick = doorInReach(level, target);
         if (pick == null) {
             Vec3 from = froggy.position().add(0, 0.5D, 0);
             for (double y : new double[]{0.5D, 1.5D}) {
@@ -781,8 +912,6 @@ public class FroggyCombatGoal extends Goal {
                 }
             }
         }
-        // parede que ele não quebra (pedra dura, obsidiana): arromba a porta, se der pra mirar nela
-        if (pick == null) pick = doorInReach(level, target);
         if (pick == null) return false;
         eating = pick;
         eatProgress = 0;
@@ -1006,6 +1135,11 @@ public class FroggyCombatGoal extends Goal {
     /** Derrubando algo que tapa o caminho (não larga o alvo por não ver: ele está ali atrás). */
     public boolean isBreaking() {
         return eating != null;
+    }
+
+    /** (v0.7.71) Indo pelo caminho que ela fez, ou subindo até ela: também não larga o alvo por não ver (o muro tapa). */
+    public boolean isOnRoute() {
+        return routeGoal != null || climbTrySince >= 0;
     }
 
     // ---------------------------------------------------------------- apavorar

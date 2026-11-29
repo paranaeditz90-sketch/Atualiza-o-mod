@@ -268,8 +268,15 @@ public class FroggyTrackGoal extends Goal {
             if (hd < bestTrailDist - 0.5D) {
                 bestTrailDist = hd;
                 trailStuck = 0;
-            } else if ((trailStuck += 10) >= 60 && hd < 10.0D) {
-                startSearch(at, end);
+            } else if ((trailStuck += 10) >= 60) {
+                if (hd < 10.0D) {
+                    startSearch(at, end);
+                    return;
+                }
+                // (v0.7.71) longe e sem chegar mais perto (o rastro passa do outro lado de um muro, de uma casa): antes ele
+                // ficava parado ali pra sempre. Agora vai pra cima dela pelo CAMINHO QUE ELA FEZ (o combate segue o rastro
+                // ponto a ponto, sobe, arromba a porta)
+                found(p, "rastro do outro lado de um obstáculo: vou pelo caminho dela");
                 return;
             }
             if (lastGoal == null || lastGoal.distanceToSqr(at) > 1.0D) {

@@ -644,6 +644,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     /** Quando acha uma vítima nova: som de caça (froggydude.hunt). */
     @Override
     public void setTarget(@Nullable LivingEntity target) {
+        // (v0.7.71, LM 28/11: "ele não ataca sapos de jeito nenhum") sapo e girino são da família: nunca na mira
+        if (isKin(target)) target = null;
         // continuou comendo apesar de quem bateu (o sorteio de hurt): não troca de alvo agora
         if (target != null && target.getId() == ignoreAttackerId && this.tickCount < ignoreAttackerUntil
                 && busyWithPrey()) {
@@ -918,6 +920,60 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         data.dangers.mark(dim, at, radius, server.getGameTime());
         data.setDirty();
         if (!known) brainLog("aprendi um perigo: " + what + " em " + at.toShortString() + " (o caminho agora desvia)");
+    }
+
+    // ---------------------------------------------------------------- (v0.7.71) terreno e família
+
+    /** (v0.7.71, LM 28/11: "ele não ataca sapos de jeito nenhum") Sapo e girino: nem alvo, nem comida, nem dano dele. */
+    public static boolean isKin(@Nullable Entity e) {
+        return e instanceof net.minecraft.world.entity.animal.frog.Frog || e instanceof net.minecraft.world.entity.animal.frog.Tadpole;
+    }
+
+    private static final UUID WEB_SLOW_ID = UUID.fromString("2b6f0c1e-7d4a-4f2b-9e3c-5a1d8b7c6e40");
+    /** Ainda dentro de teia (o jogo avisa a cada tick em que ele encosta nela). */
+    private int webTicks;
+
+    /**
+     * (v0.7.71, LM 28/11: "velocidade reduzida, uns 15%, em teias de aranha") A teia normal zera o embalo e corta 75% da
+     * velocidade de qualquer bicho; nele, só 15% (um modificador de velocidade enquanto encosta nela).
+     */
+    @Override
+    public void makeStuckInBlock(BlockState state, Vec3 multiplier) {
+        if (state.is(net.minecraft.world.level.block.Blocks.COBWEB)) {
+            this.resetFallDistance();
+            webTicks = 2;
+            return;
+        }
+        super.makeStuckInBlock(state, multiplier);
+    }
+
+    /** A teia (a lentidão de 15% só enquanto encosta) e as estalactites/estalagmites que prendem ele. */
+    private void tickTerrain() {
+        var speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) {
+            boolean slow = webTicks > 0;
+            if (slow && speed.getModifier(WEB_SLOW_ID) == null) {
+                speed.addTransientModifier(new AttributeModifier(WEB_SLOW_ID, "froggy_web_slow", -0.15D,
+                        AttributeModifier.Operation.MULTIPLY_TOTAL));
+            } else if (!slow && speed.getModifier(WEB_SLOW_ID) != null) {
+                speed.removeModifier(WEB_SLOW_ID);
+            }
+        }
+        if (webTicks > 0) webTicks--;
+        // (v0.7.71, LM 28/11: "fica preso em estalactites") encostou numa ponta de espeleotema (de cima ou de baixo):
+        // arrebenta ela, como arromba o resto (o caminho do jogo desvia delas, mas numa caverna cheia ele engancha)
+        if (this.tickCount % 4 != 0 || !(this.level() instanceof ServerLevel sl)) return;
+        if (!this.horizontalCollision && !this.verticalCollision && !this.isClimbing()) return;
+        if (!net.minecraftforge.event.ForgeEventFactory.getMobGriefingEvent(sl, this)) return; // regra do mundo
+        net.minecraft.world.phys.AABB box = this.getBoundingBox().inflate(0.35D, 0.6D, 0.35D);
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ),
+                BlockPos.containing(box.maxX, box.maxY, box.maxZ))) {
+            BlockState st = sl.getBlockState(pos);
+            if (!st.is(net.minecraft.world.level.block.Blocks.POINTED_DRIPSTONE)) continue;
+            if (!net.minecraftforge.event.ForgeEventFactory.onEntityDestroyBlock(this, pos, st)) continue;
+            sl.destroyBlock(pos.immutable(), true, this);
+            brainLog("arrebentei uma ponta de espeleotema que me prendia");
+        }
     }
 
     /** (v0.7.42) As vontades dele (IA dinâmica). */
@@ -2236,10 +2292,22 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     /**
      * Sobe mais rápido que a aranha (0,2): 0,3 bloco por tick, 0,42 na fase 2.
      * Parado na parede (mordendo lá de cima), fica grudado em vez de escorregar.
+     * <p>
+     * (v0.7.71, LM 28/11: "ele deve correr normalmente no gelo; hoje corre lento/se atrapalha") No gelo (atrito baixo) o
+     * jogo tira a aceleração e ele escorrega nas curvas, passando dos pontos do caminho. Nele, o gelo vale como chão
+     * normal: acelera como no chão e o embalo some no mesmo ritmo (quem chama multiplica pelo atrito do gelo depois;
+     * aqui isso é desfeito de antemão).
      */
     @Override
     public Vec3 handleRelativeFrictionAndCalculateMovement(Vec3 input, float friction) {
-        Vec3 v = super.handleRelativeFrictionAndCalculateMovement(input, friction);
+        Vec3 v;
+        if (friction > 0.6F && this.onGround()) {
+            v = super.handleRelativeFrictionAndCalculateMovement(input, 0.6F);
+            double k = 0.6D / friction;
+            v = new Vec3(v.x * k, v.y, v.z * k);
+        } else {
+            v = super.handleRelativeFrictionAndCalculateMovement(input, friction);
+        }
         if (isClimbing() && this.horizontalCollision) {
             return new Vec3(v.x, isFrenzyActive() ? 0.42D : 0.3D, v.z);
         }
@@ -3965,6 +4033,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (this.tickCount % 20 == 10) maybeAmbush();
         tickRage2Rush();
         breakVehicle();
+        tickTerrain();
         if (holdTicks > 0) {
             holdTicks--;
             if (getFroggyState() != FroggyState.IDLE && !isFrenzyActive()) setFroggyState(FroggyState.IDLE);
@@ -3978,7 +4047,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         // (que escala, arromba e pula buraco) ficava travado e a procura nova só sabia andar - ele congelava (LM 25/11:
         // "fica parado do nada"). No manhunt ele sempre sabe onde tu está (Mind.tracksExactly).
         if (this.getTarget() instanceof Player tp && !isHolding() && !getFroggyState().isOnVictim()
-                && !combatGoal.isBreaking() && this.level() instanceof ServerLevel sl
+                && !combatGoal.isBreaking() && !combatGoal.isOnRoute() && this.level() instanceof ServerLevel sl
                 && !FroggyWorldData.get(sl).manhuntActive) {
             if (mind.perceives(tp) || this.distanceTo(tp) < 6.0F || combatGoal.holdsTarget()) {
                 unseenTicks = 0;

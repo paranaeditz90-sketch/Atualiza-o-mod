@@ -1,4 +1,4 @@
-# Froggydude - v0.7.70: vozes sem falar por cima nem fora de hora (sobre a v0.7.69)
+# Froggydude - v0.7.71: segue o caminho que tu fez, armadura, sapos, teia, gelo, estalactite (sobre a v0.7.70)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,28 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.70):
+O que testar agora (v0.7.71):
+- **Ele segue o caminho que tu fez** (LM 28/11: "ele se perde pra chegar no jogador e quebra os blocos errados, em vez
+  de seguir o caminho que ele fez"). Quando ele empaca (o caminho do jogo desiste em rota longa ou torta), a ordem agora
+  é: **o teu caminho** (o teu rastro, ponto a ponto, de ~20 em ~20 blocos), **subir** (tu lá em cima, com parede até
+  ti), **a porta da tua toca** (antes da parede do lado) e só então a parede em linha reta ou a torre de blocos.
+  - Testado: um muro de 120 blocos com uma passagem só, lá no fim; tu dá a volta e para do outro lado. Ele foi pelo teu
+    caminho até a passagem, te viu pelo vão e caiu em ti, **sem quebrar nada** (antes: língua no muro em linha reta).
+  - **Sem vai e volta**: ele insiste no caminho enquanto está avançando e, se travar, replaneja dali (no 1º teste ele
+    voltava pro ponto mais perto em linha reta e ia de novo).
+  - **O faro não trava mais** quando o cheiro fica do outro lado de um muro: antes ficava parado ali pra sempre; agora
+    passa pro "caminho dela".
+  - Tu numa torre: ele sobe; se a subida trava, a língua no bloco embaixo de ti continua sendo o plano B.
+- **Armadura** (LM: "com armadura ele tira o mesmo que sem"): o golpe dele sobe o bastante pra que, depois da armadura
+  e da Proteção, sobre o dano de quem está sem armadura (a Resistência de poção ainda vale). Testado com diamante
+  completo e Proteção IV: golpe de 5 chegou 5, de 8 chegou 8. A armadura gasta mais.
+- **Estalactite/estalagmite**: as pontas que encostam nele ele arrebenta (testado: túnel de caverna de teto baixo com
+  4 fileiras de pontas, passou direto).
+- **Sapos**: nunca ataca nem come sapo ou girino (testado: com fome, passou do lado de 3 sapos e comeu o porco).
+- **Teia**: só 15% mais devagar (antes 75%, e perdia o embalo a cada passo).
+- **Gelo**: corre como no chão normal (testado: mesma velocidade da grama; antes escorregava e passava dos pontos).
+
+O que tinha pra testar na v0.7.70:
 - **Vozes** (LM 29/11: "fala por cima ou fora de hora"; comparei com a 0.7.43 e medi cada som do pacote de voz). As falas
   da fila são chamadas nos mesmos lugares da 0.7.43; o que mudou depois foi o monte de som novo da voz dele (grito,
   profecia, alfabeto, grito do beco...) e nem todos respeitavam o "canal único" (uma voz por vez):

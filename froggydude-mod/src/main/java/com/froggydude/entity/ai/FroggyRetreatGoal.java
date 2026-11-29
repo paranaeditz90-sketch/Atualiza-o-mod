@@ -260,7 +260,7 @@ public class FroggyRetreatGoal extends Goal {
         Vec3 her = p.position();
         double now = froggy.distanceTo(p);
         List<Animal> animals = level.getEntitiesOfClass(Animal.class,
-                froggy.getBoundingBox().inflate(48.0D, 8.0D, 48.0D), Animal::isAlive);
+                froggy.getBoundingBox().inflate(48.0D, 8.0D, 48.0D), a -> a.isAlive() && !FroggydudeEntity.isKin(a));
         List<Vec3> spots = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             Vec3 c = DefaultRandomPos.getPosAway(froggy, 32, 7, her);

@@ -105,6 +105,34 @@ public final class Scent {
         return best;
     }
 
+    /**
+     * (v0.7.71, LM 28/11: "ele se perde e quebra os blocos errados, em vez de seguir o caminho que ela fez") O CAMINHO
+     * que essa pessoa fez a partir do ponto do rastro mais perto de {@code from} (até {@code maxStart} blocos), na ordem
+     * em que ela passou, até a marca mais nova. Vazio se não tem rastro com cheiro perto.
+     */
+    public static java.util.List<Vec3> route(ServerLevel level, UUID player, Vec3 from, double maxStart) {
+        ArrayDeque<Mark> trail = TRAILS.get(player);
+        java.util.List<Vec3> out = new java.util.ArrayList<>();
+        if (trail == null || trail.isEmpty()) return out;
+        long now = level.getGameTime();
+        java.util.List<Vec3> live = new java.util.ArrayList<>();
+        for (Mark m : trail) {
+            if (m.strength(now) > 0F && m.dim == level.dimension()) live.add(m.pos);
+        }
+        int start = -1;
+        double best = maxStart * maxStart;
+        for (int i = 0; i < live.size(); i++) {
+            double d = live.get(i).distanceToSqr(from);
+            if (d <= best) {
+                best = d;
+                start = i;
+            }
+        }
+        if (start < 0) return out;
+        out.addAll(live.subList(start, live.size()));
+        return out;
+    }
+
     /** A última marca dessa pessoa (onde o rastro termina), se ainda tem cheiro. */
     @Nullable
     public static Mark newest(UUID player, long now) {
