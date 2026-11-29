@@ -11,6 +11,16 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
 
+**0.7.77** raiva 2 com 13 s parado (as 2 gravações de referência são do mesmo vídeo do YouTube, 3:26 e 3:41; comparado
+lado a lado). **0.7.76** pulo do céu com o áudio original inteiro (um clipe de 4,6 s com o vento, começando no agachar
+como aviso, sem cortar no pouso, "na cabeça" do alvo); um agente comparou o original com o nosso (LM pediu um só, pra
+economizar). **0.7.75** anti-porte: lista SHA-256 de cada classe/arquivo dentro do jar (tarefa gradle `integridade`,
+finalizer do reobfJar), conferida no jogo (integrity/Integridade); alterado = tela preta com o texto do LM e campo de
+código (client/porte); o código só existe como PBKDF2 com sal; libera só aquela instalação (marca em config/); jar
+ilegível não trava; fechar o jogo funciona. Testar com `-PintegridadeJar=arquivo.jar`. COPYRIGHT.md (raiz e mod) e
+cabeçalho de direitos autorais em todos os .java. Zip da voz atual: FroggyDude-Voz-0.7.76.zip (o LM precisa trocar no
+link do FROGGY_VOZ_URL).
+
 **0.7.74** sons novos (vídeos do LM 29/11; os .ogg no pacote de voz, fora do Git): pulo do céu com "raratatato!" ao
 pular e grito da queda a partir do topo, preso nele e cortado no pouso; "po-po-po" galopando rápido na fase 1. Lição: o
 servidor só manda som pra quem está a 16 x volume blocos na hora; som que começa longe (lá no alto) precisa de volume
@@ -22,9 +32,9 @@ do manhunt e em lugar que dá medo (escuro, mata fechada, corredor); `-PabcTest`
 adaptação salva no mundo (aquele golpe passa a tirar no máximo 30); golpe acima de 60 vira 60 (1,1% passa, a sorte do
 "98,9%"); transformado ignora 30%; machado = 5; bala na fase 2 lasca a vida sem gemido nem empurrão; escudo arrancado e
 jogado de lado (FroggyHits.onShield; ele não contorna mais o escudo do jogador); fôlego infinito; bicho do mar não é
-comida. Esperando o LM: **tela anti-porte** (tela preta com código; perguntei o que conta como porte, se o código fica
-lembrado; o código que ele mandou não vai em texto no repo público; a tela nunca impede fechar o jogo) e a duração da
-raiva 2 "sincronizada com o áudio original" (~13 s?).
+comida. Fila (29/11): manhunt 45 s mapeando (golpe tira 5 s, sem imunidade, aviso do dragão), tela anti-trapaça (Wheel of
+Adaptation e variantes), Mente etapa 2, lego na 1ª morte, raiva do céu sem ondas na subida, som novo b5a2260d,
+descrição da página, emotes do Essential, pente fino.
 
 **0.7.70** vozes (canal único de verdade: fala de morte x profecia, grito inteiro, cenas caladas, alfabeto, fala
 atrasada). **0.7.71** caminho (segue o rastro dela ao empacar: Scent.route + FroggyCombatGoal.followRoute; subir; porta
