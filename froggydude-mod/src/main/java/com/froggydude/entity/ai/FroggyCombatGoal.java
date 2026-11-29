@@ -229,6 +229,8 @@ public class FroggyCombatGoal extends Goal {
     private boolean fired1;
     private boolean fired2;
     private boolean launched;
+    /** (v0.7.74) O grito da queda do pulo do céu já começou. */
+    private boolean fallYelled;
     /** Bote do teto (ceilingDive): true = só empurra. */
     private boolean diveShove;
     private int stateLength;
@@ -1617,6 +1619,7 @@ public class FroggyCombatGoal extends Goal {
         fired1 = false;
         fired2 = false;
         launched = false;
+        fallYelled = false;
         froggy.faceTarget(target);
         froggy.getNavigation().stop();
         froggy.setFroggyState(s);
@@ -2379,7 +2382,7 @@ public class FroggyCombatGoal extends Goal {
             froggy.setDeltaMovement(v);
             froggy.setNoFallTicks(200);
             froggy.hasImpulse = true;
-            froggy.onLeapLaunch();
+            froggy.onSkyDropLaunch();
             return false;
         }
         if (!launched && t >= SKY_LAUNCH) {
@@ -2393,7 +2396,7 @@ public class FroggyCombatGoal extends Goal {
             froggy.setDeltaMovement(dir.x, SKY_VY, dir.z);
             froggy.setNoFallTicks(120);
             froggy.hasImpulse = true;
-            froggy.onLeapLaunch();
+            froggy.onSkyDropLaunch();
             return false;
         }
         if (launched && !fired1) {
@@ -2415,6 +2418,11 @@ public class FroggyCombatGoal extends Goal {
             if (t > SKY_LAUNCH + 1) {
                 if (arcLand != null) real.steerArc(target, arcLand);
                 else steerSkyDrop(target);
+                // (v0.7.74) passou do ponto mais alto: o grito da queda
+                if (!fallYelled && !froggy.onGround() && froggy.getDeltaMovement().y < 0.0D) {
+                    fallYelled = true;
+                    froggy.onSkyDropFall();
+                }
             }
             if (froggy.onGround() && t >= SKY_LAUNCH + 6) {
                 fired1 = true;

@@ -1124,6 +1124,28 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * rápido, sem estar falando nem no meio do grito da transformação), de vez em quando ele grita/ri furioso. Os dois
      * gritos do vídeo estão no pacote de voz (sem a voz, o rugido do ravager agudo). A cada 8-14 s no máximo.
      */
+    /** (v0.7.74) Quando pode cantar o "po-po-po" de novo (tickCount) e há quantos ticks ele galopa rápido. */
+    private int runFoursAt;
+    private int fastRunTicks;
+    /** (v0.7.74) Galope "rápido" (blocos/tick): caçando ele vai a ~0,2-0,3; o galope de longe, até ~0,75. */
+    private static final double RUN_FOURS_SPEED = 0.24D;
+
+    /**
+     * (v0.7.74, vídeo do LM 29/11: "novo som quando ele corre de 4 em velocidade alta") na fase 1, galopando de quatro
+     * rápido há meio segundo, sem estar falando: o "po-po-po-po!" (a fase 2 tem o grito dela, frenzyRunYell). A cada
+     * 12-24 s no máximo, pra não virar barulho de fundo.
+     */
+    private void runFoursChant() {
+        boolean fast = isRunning() && !isFrenzyActive() && this.onGround() && getFroggyState() == FroggyState.CHASE
+                && this.getDeltaMovement().horizontalDistanceSqr() >= RUN_FOURS_SPEED * RUN_FOURS_SPEED;
+        fastRunTicks = fast ? fastRunTicks + 1 : 0;
+        if (fastRunTicks < 10 || this.tickCount < runFoursAt || vocalCooldown > 0 || screamTicks > 0 || muteTicks > 0) return;
+        // volume 3 = alcance de 48 blocos (o servidor só manda pra quem está a 16 x volume; galopando ele vem de longe)
+        if (!voice(ModSounds.RUN_FOURS.get(), 3.0F, 0.95F + this.getRandom().nextFloat() * 0.1F, voiceTicks(ModSounds.RUN_FOURS.get()), false)) return;
+        runFoursAt = this.tickCount + 240 + this.getRandom().nextInt(240);
+        brainLog("po-po-po galopando");
+    }
+
     private void frenzyRunYell() {
         if (!isFrenzyActive() || getFroggyState() != FroggyState.CHASE || !(this.getTarget() instanceof Player)) return;
         if (this.tickCount < frenzyYellAt || vocalCooldown > 0 || screamTicks > 0 || muteTicks > 0) return;
@@ -3106,6 +3128,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case "froggydude.rage2" -> 37;
             case "froggydude.intro_howl" -> 36;
             case "froggydude.sky_scream" -> 53;
+            case "froggydude.sky_drop_ratata" -> 33;
+            case "froggydude.sky_drop_fall" -> 61;
+            case "froggydude.run_fours" -> 68;
             case "froggydude.sky_prophecy" -> 347;
             case "froggydude.scream" -> SCREAM_LEN;
             default -> 30;
@@ -3310,6 +3335,26 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     /** O baque do pulo altíssimo no chão. */
     public void onSkyLand() {
         this.playSound(ModSounds.SKY_LAND.get(), 2.0F, 0.85F + this.getRandom().nextFloat() * 0.1F);
+        // (v0.7.74) o grito é só da queda (LM: "somente caindo"): pousou, acabou
+        if (voiceSound != null && voiceSound.equals(ModSounds.SKY_DROP_FALL.get().getLocation())) stopSpeaking();
+    }
+
+    /** (v0.7.74, vídeo do LM 29/11) Saiu do chão no pulo do céu: o "raratatato!" (corta o que estivesse falando). */
+    public void onSkyDropLaunch() {
+        if (muteTicks > 0) return;
+        voice(ModSounds.SKY_DROP_RATATA.get(), 2.5F, 1.0F, voiceTicks(ModSounds.SKY_DROP_RATATA.get()), true); // alcance 40
+    }
+
+    /**
+     * (v0.7.74) Lá no alto começou a cair: o grito da queda. Toca preso nele (o som anda junto), então lá em cima sai
+     * baixo e vai crescendo conforme ele desce em cima dela (LM: "no alto fica baixo o volume e aumenta quando ele começa
+     * a cair"). Corta o "raratatato" se ainda estiver no fim. O volume 4 é o alcance: o servidor só manda o som pra quem
+     * está a 16 x volume blocos dele na hora (no alto ele está a ~35-45 blocos; com 1 ninguém ouvia); no cliente o
+     * sounds.json (12 x 4 = 48 blocos) faz o som ir de ~25% lá em cima a 100% no pouso.
+     */
+    public void onSkyDropFall() {
+        if (muteTicks > 0) return;
+        voice(ModSounds.SKY_DROP_FALL.get(), 4.0F, 1.0F, voiceTicks(ModSounds.SKY_DROP_FALL.get()), true);
     }
 
     /** Mastigando o braço. */
@@ -4182,6 +4227,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         if (this.tickCount % 20 == 0) watchdog();
         frenzyRunYell();
+        runFoursChant();
         if (this.tickCount % 20 == 0) hiddenSing();
         if (this.tickCount % 5 == 0) abcInterrupt();
         if (this.tickCount % 20 == 0) maybeRage2();

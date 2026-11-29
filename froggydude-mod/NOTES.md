@@ -1,4 +1,4 @@
-# Froggydude - v0.7.73: o "A, B, C..." só na hora certa (sobre a v0.7.72)
+# Froggydude - v0.7.74: sons novos do pulo do céu e do galope (sobre a v0.7.73)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,23 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.73):
+O que testar agora (v0.7.74):
+- **Pulo do céu (o ataque), sons novos** (vídeo do LM 29/11): na hora de pular, o **"raratatato!"**; lá no alto, quando
+  ele começa a cair, o **grito da queda ("Ooaaarhh!!")**, que sai **baixo lá em cima e cresce** enquanto ele desce em
+  cima de ti (o som anda junto com ele); **pousou, o grito acaba** (só na queda). O "ya" de antes ficou só pros pulos
+  comuns.
+  - Testado: o "raratatato" sai junto com o pulo, o grito começa no ponto mais alto (~35 blocos acima) e para no pouso.
+  - Achei e consertei um detalhe: lá em cima ele fica longe demais e, com o volume normal, o jogo nem mandava o som pra
+    ti (o servidor só manda pra quem está a 16 blocos x volume). Agora o grito alcança 64 blocos e no teu fone vai de
+    ~25% lá em cima até 100% no pouso.
+- **Galopando de quatro rápido** (vídeo do LM 29/11): o **"po-po-po-po!"** (3,2 s). Só na fase 1 (a fase 2 tem o grito
+  de correr dela), quando ele está há meio segundo galopando rápido atrás de alguém e sem falar outra coisa; no máximo a
+  cada 12-24 s, pra não virar barulho de fundo. Uma fala importante (tipo o "I see you") ainda corta ele.
+  - Testado: tocou galopando atrás de mim, inteiro, ouvindo de longe.
+- Os três sons estão no pacote de voz (dentro do jar). O jar do GitHub Actions só leva eles se o zip da voz do segredo
+  FROGGY_VOZ_URL for trocado pelo novo (FroggyDude-Voz-0.7.74.zip, mandei na conversa).
+
+O que tinha pra testar na v0.7.73:
 - **"A, B, C, D, E, F, G..." fora de hora** (LM 29/11: "toca quando o jogador já está sendo perseguido / num local nada
   a ver pra ter tensão"). A causa: bastava ele estar caçando alguém a 8-40 blocos e a pessoa não estar olhando pra ele
   **naquele segundo**. Quem foge olha pra frente, então ele cantava correndo atrás de ti, até de dia no campo aberto.
