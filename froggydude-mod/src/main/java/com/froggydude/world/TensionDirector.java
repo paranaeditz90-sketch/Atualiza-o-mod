@@ -450,7 +450,8 @@ public final class TensionDirector {
         // a trégua do recuo (60 s) ainda pode estar valendo: sem tirar, setTarget larga ela e ele fica parado na cama
         endTruce(data, prey);
         f.setTarget(prey);
-        prey.serverLevel().playSound(null, f.getX(), f.getY(), f.getZ(), ModSounds.RIBBIT.get(), SoundSource.HOSTILE, 1.6F, 0.8F);
+        // (v0.7.70) pelo canal da voz dele (antes tocava direto, por cima do que ele estivesse falando)
+        f.voice(ModSounds.RIBBIT.get(), 1.6F, 0.8F, FroggydudeEntity.voiceTicks(ModSounds.RIBBIT.get()), false);
         log(server, "falso alívio: ela foi dormir, ele voltou");
     }
 

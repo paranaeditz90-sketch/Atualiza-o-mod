@@ -549,12 +549,15 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             // "Yeah, shoot me...") é com ele caído, quando o jogador chega perto armado (entity.Ragdoll); caído levando
             // bala, às vezes um "I love pain" no meio.
             if (isRagdollDown() && vocalCooldown <= 0 && r < 0.25F && speak(VoiceSituation.PAIN)) return;
-            if (vocalCooldown <= 0 && shotMoanCooldown <= 0) {
-                this.playSound(ModSounds.SHOT_MOAN.get(), 1.4F, 0.95F + this.getRandom().nextFloat() * 0.1F);
+            // (v0.7.70) pelo canal da voz (antes tocava direto e a fala seguinte podia entrar por cima) e calado nas cenas
+            if (muteTicks <= 0 && shotMoanCooldown <= 0
+                    && voice(ModSounds.SHOT_MOAN.get(), 1.4F, 0.95F + this.getRandom().nextFloat() * 0.1F, voiceTicks(ModSounds.SHOT_MOAN.get()), false)) {
                 shotMoanCooldown = 7;
             }
             return;
         }
+        // (v0.7.70) cena com a voz dele (profecia do céu, raiva 2, ribbits subindo, entrada): apanha calado
+        if (muteTicks > 0) return;
         float love = 0.35F;
         if (vocalCooldown <= 0 && r < love && speak(VoiceSituation.PAIN)) return;
         if (r >= love && r < 0.7F && ribbit(1.8F)) return;
@@ -567,7 +570,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * uma fala e não metralha (1,5 s entre um e outro).
      */
     public boolean ribbit(float volume) {
-        if (this.level().isClientSide || vocalCooldown > 0 || ribbitCooldown > 0) return false;
+        if (this.level().isClientSide || vocalCooldown > 0 || ribbitCooldown > 0 || muteTicks > 0) return false;
         if (!voice(ModSounds.RIBBIT.get(), volume, 0.9F + this.getRandom().nextFloat() * 0.2F, voiceTicks(ModSounds.RIBBIT.get()), false)) {
             return false;
         }
@@ -580,7 +583,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     protected SoundEvent getDeathSound() {
         if (this.level() instanceof ServerLevel server) {
             stopSpeaking(server);
-            return ModSounds.VOICE.get(nextLine(server, VoiceSituation.DEATH)).get();
+            VoiceLine line = nextLine(server, VoiceSituation.DEATH);
+            // (v0.7.70) a fala de morte entra no canal da voz: nada fala por cima dela, e a raiva do céu (que começa no
+            // mesmo tick, com a voz de profecia) consegue cortar ela. Antes as duas tocavam juntas (LM 29/11: "fala por
+            // cima").
+            speakingLine = line;
+            voiceSound = null;
+            vocalCooldown = line.ticks + 10;
+            return ModSounds.VOICE.get(line).get();
         }
         return ModSounds.DEATH.get();
     }
@@ -1402,6 +1412,19 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (!voice(ModSounds.ABC.get(), 2.5F, 1.0F, voiceTicks(ModSounds.ABC.get()), false)) return; // 6,2 s sem nada por cima
         abcAt = this.tickCount + 1200 + this.getRandom().nextInt(1200);
         brainLog("cantando o alfabeto escondido de " + p.getScoreboardName());
+    }
+
+    /**
+     * (v0.7.70) Cantando o alfabeto escondido e a briga começou, ou ela viu ele: a música para. Antes continuava os 6 s
+     * inteiros, cantando enquanto mordia (LM 29/11: "fala fora de hora").
+     */
+    private void abcInterrupt() {
+        if (vocalCooldown <= 0 || voiceSound == null || !voiceSound.equals(ModSounds.ABC.get().getLocation())) return;
+        boolean seen = this.getTarget() instanceof ServerPlayer p && com.froggydude.player.PlayerSight.sees(p, this);
+        if (isFightingNow() || seen) {
+            brainLog("parei de cantar: " + (seen ? "ela me viu" : "a briga começou"));
+            stopSpeaking();
+        }
     }
 
     // ---------------------------------------------------------------- (v0.7.44) a cutscene de entrada
@@ -2796,6 +2819,15 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     // ---------------- sons dos golpes (chamados pelas Goals) ----------------
 
+    /** (v0.7.70) Depuração (-Dfroggydude.debug): todo som que sai dele, pra medir voz por cima de voz. */
+    @Override
+    public void playSound(SoundEvent sound, float volume, float pitch) {
+        super.playSound(sound, volume, pitch);
+        if (!this.level().isClientSide && Boolean.getBoolean("froggydude.debug")) {
+            System.out.println("[FROGGYSOM] t=" + this.level().getGameTime() + " som=" + sound.getLocation().getPath());
+        }
+    }
+
     /**
      * Grunhe/geme (som de categoria), mas não por cima de outra fala (evita encavalar a voz).
      * De boca fechada: a boca aberta é só da língua e de arrancar membro (LM, v0.7.6).
@@ -2826,21 +2858,51 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         return true;
     }
 
-    /** Quanto cada som de voz segura o canal (a maior duração das variações no pacote de voz, em ticks, +4). */
-    private static int voiceTicks(SoundEvent sound) {
+    /**
+     * Quanto cada som de voz segura o canal (a maior duração das variações no pacote de voz, em ticks, +4). (v0.7.70)
+     * Medido de novo em todos os sons do pacote (os que faltavam ficavam com 1,5 s e o canal soltava antes do som acabar).
+     */
+    public static int voiceTicks(SoundEvent sound) {
         ResourceLocation id = sound.getLocation();
         String p = id.getPath();
         return switch (p) {
             case "froggydude.ambient" -> 56;
-            case "froggydude.ribbit" -> 21;
+            case "froggydude.ribbit" -> 22;
             case "froggydude.hurt" -> 16;
-            case "froggydude.pain", "froggydude.contort_grunt" -> 51;
-            case "froggydude.love_pain" -> 57;
+            case "froggydude.pain" -> 51;
+            case "froggydude.contort_grunt" -> 51;
+            case "froggydude.love_pain" -> 58;
             case "froggydude.frenzy_run" -> 58;
             case "froggydude.abc", "froggydude.ambush_line" -> 128;
-            case "froggydude.smash_tai" -> 7;
+            case "froggydude.smash_tai" -> 11;
+            case "froggydude.shot_moan" -> 13;
+            case "froggydude.hunt" -> 50;
+            case "froggydude.taste" -> 63;
+            case "froggydude.death" -> 55;
+            case "froggydude.leap" -> 23;
+            case "froggydude.rage2" -> 37;
+            case "froggydude.intro_howl" -> 36;
+            case "froggydude.sky_scream" -> 53;
+            case "froggydude.sky_prophecy" -> 347;
+            case "froggydude.scream" -> SCREAM_LEN;
             default -> 30;
         };
+    }
+
+    /** O grito da fase 2 no pacote de voz: 13,6 s (+4 ticks). */
+    public static final int SCREAM_LEN = 276;
+
+    /**
+     * (v0.7.70) Um som da voz dele que tocou por outro caminho (pacote direto, cópia no ouvido, cena no cliente): marca o
+     * canal pela duração, pra nada falar por cima, e deixa ele cortável ({@link #stopSpeaking()}).
+     */
+    public void holdVoice(SoundEvent sound, int ticks) {
+        if (Boolean.getBoolean("froggydude.debug")) {
+            System.out.println("[FROGGYDEBUG] VOZ t=" + this.level().getGameTime() + " som=" + sound.getLocation().getPath() + " dura=" + ticks);
+        }
+        speakingLine = null;
+        voiceSound = sound.getLocation();
+        vocalCooldown = Math.max(vocalCooldown, ticks);
     }
 
 
@@ -3636,6 +3698,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             irkPending = false;
             irkTicks = 0;
             mute(IRK_TICKS + 4); // nada de "I'm hungry" no meio dos ribbits
+            holdVoice(ModSounds.RIBBIT.get(), IRK_TICKS + 4); // (v0.7.70) nem grunhido/gemido por cima
         }
         for (int i = 0; i < IRK_RIBBITS.length; i++) {
             if (irkTicks != IRK_RIBBITS[i]) continue;
@@ -3695,8 +3758,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             System.out.println("[FROGGYDEBUG] VOZ t=" + this.level().getGameTime() + " som=scream dura=" + quietTicks);
         }
         voiceSound = ModSounds.SCREAM.get().getLocation();
-        vocalCooldown = Math.max(vocalCooldown, quietTicks); // não fala por cima do grito
-        screamTicks = Math.max(screamTicks, quietTicks);     // nem o "give me your body" que corta
+        // (v0.7.70) o canal fica com o grito INTEIRO (13,6 s): antes, com 2,5-3 s (a raiva, o grito de reserva da fase 2),
+        // a próxima fala entrava por cima do grito que ainda tocava. Na janela quieta nem o que corta entra; depois dela,
+        // o que corta ("give me your body") corta o grito
+        vocalCooldown = Math.max(vocalCooldown, Math.max(quietTicks, SCREAM_LEN));
+        screamTicks = Math.max(screamTicks, quietTicks);
     }
 
     // ----- pulos -----
@@ -3894,6 +3960,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (this.tickCount % 20 == 0) watchdog();
         frenzyRunYell();
         if (this.tickCount % 20 == 0) hiddenSing();
+        if (this.tickCount % 5 == 0) abcInterrupt();
         if (this.tickCount % 20 == 0) maybeRage2();
         if (this.tickCount % 20 == 10) maybeAmbush();
         tickRage2Rush();
@@ -3956,7 +4023,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             if (--pendingSpeechTicks <= 0 && vocalCooldown <= 0) {
                 speak(pendingSpeech);
                 pendingSpeech = null;
-            } else if (pendingSpeechTicks < -120) {
+            } else if (pendingSpeechTicks < -60) {
+                // (v0.7.70) 3 s no máximo (antes 6 s: "want more" saía quando ele já estava em outra; LM 29/11: "fora de hora")
                 pendingSpeech = null;
             }
         }

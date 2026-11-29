@@ -181,7 +181,9 @@ public final class SkyRage {
         }
         Run run = new Run(killer.getUUID(), froggy.tickCount, runners);
         run.phaseAt = froggy.tickCount;
-        froggy.beginSkyRage(run);
+        froggy.beginSkyRage(run); // corta a fala de morte (ela começou no mesmo tick: as duas tocavam juntas)
+        // (v0.7.70) a profecia segura o canal da voz pelo tempo dela (17 s): nada fala por cima
+        froggy.holdVoice(ModSounds.SKY_PROPHECY.get(), FroggydudeEntity.voiceTicks(ModSounds.SKY_PROPHECY.get()));
         froggy.level().playSound(null, froggy.getX(), froggy.getY() + 1.0D, froggy.getZ(), ModSounds.CONTORT_CRACK.get(),
                 SoundSource.HOSTILE, 3.0F, 0.8F);
         froggy.brainLog("raiva do céu: " + killer.getScoreboardName() + " me matou; subo e mergulho nele"
@@ -456,6 +458,7 @@ public final class SkyRage {
                 ModSounds.SKY_SCREAM.get()), SoundSource.HOSTILE, killer, 1.0F, 1.0F, froggy.getRandom().nextLong()));
         froggy.level().playSound(killer, froggy.getX(), froggy.getY(), froggy.getZ(), ModSounds.SKY_SCREAM.get(),
                 SoundSource.HOSTILE, 8.0F, 1.0F);
+        froggy.holdVoice(ModSounds.SKY_SCREAM.get(), FroggydudeEntity.voiceTicks(ModSounds.SKY_SCREAM.get())); // (v0.7.70)
         froggy.brainLog("raiva do céu: mergulho em " + killer.getScoreboardName());
     }
 

@@ -394,11 +394,15 @@ final class NoEscape {
      */
     private void yell(ServerPlayer p) {
         yelled = true;
-        froggy.level().playSound(null, froggy.getX(), froggy.getY() + 1.0D, froggy.getZ(), ModSounds.FRENZY_RUN.get(),
-                SoundSource.HOSTILE, 6.0F, 1.0F);
+        // (v0.7.70) a MESMA semente nas três cópias: antes a do lugar dele sorteava a variação dela e às vezes saíam dois
+        // gritos diferentes juntos (LM 29/11: "fala por cima")
+        long seed = froggy.getRandom().nextLong();
+        froggy.level().playSeededSound(null, froggy.getX(), froggy.getY() + 1.0D, froggy.getZ(),
+                net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(ModSounds.FRENZY_RUN.get()),
+                SoundSource.HOSTILE, 6.0F, 1.0F, seed);
+        froggy.holdVoice(ModSounds.FRENZY_RUN.get(), com.froggydude.entity.FroggydudeEntity.voiceTicks(ModSounds.FRENZY_RUN.get()));
         // duas cópias iguais (mesma semente = o mesmo clipe, juntos) no ouvido dela: ~6 dB mais alto, estourado como a
         // referência
-        long seed = froggy.getRandom().nextLong();
         for (int k = 0; k < 2; k++) {
             p.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
                     net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(ModSounds.FRENZY_RUN.get()),

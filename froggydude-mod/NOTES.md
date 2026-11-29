@@ -1,4 +1,4 @@
-# Froggydude - v0.7.69: conserto urgente da 0.7.68 (parado do nada; manhunt sabe onde tu está) (sobre a v0.7.68)
+# Froggydude - v0.7.70: vozes sem falar por cima nem fora de hora (sobre a v0.7.69)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,30 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.69):
+O que testar agora (v0.7.70):
+- **Vozes** (LM 29/11: "fala por cima ou fora de hora"; comparei com a 0.7.43 e medi cada som do pacote de voz). As falas
+  da fila são chamadas nos mesmos lugares da 0.7.43; o que mudou depois foi o monte de som novo da voz dele (grito,
+  profecia, alfabeto, grito do beco...) e nem todos respeitavam o "canal único" (uma voz por vez):
+  - **morte com a raiva do céu**: o "no, no, noooo" e a voz de profecia começavam juntos (testado: os dois no mesmo
+    tick). Agora a fala de morte entra no canal e a profecia corta ela; no renascer ela toca inteira, sem nada por cima;
+  - **o grito da transformação (13,6 s)** segurava o canal só 2,5-3 s em dois casos (a raiva depois do ragdoll e o grito
+    de reserva da fase 2): a fala seguinte entrava por cima do grito. Agora segura o grito inteiro (o que corta, tipo
+    "give me your body", ainda corta depois da janela quieta);
+  - **cenas com a voz dele** (profecia do céu, raiva 2, ribbits subindo do irritado, entrada): apanhando ali ele fica
+    calado (antes o gemido/grunhido entrava por cima);
+  - **gemido do tiro** e **ribbit do diretor** agora passam pelo canal; o **grito do beco sem saída** saía em 3 cópias
+    e a do lugar dele sorteava outra variação (às vezes dois gritos diferentes juntos): agora é o mesmo clipe;
+  - **o alfabeto escondido** para quando a briga começa ou quando tu vê ele (antes ele cantava mordendo);
+  - **fala atrasada** ("want more" depois de comer, "hiding") espera no máximo 3 s (antes 6 s: saía quando ele já
+    estava em outra);
+  - a duração de cada som da voz foi medida no pacote (os que faltavam ficavam com 1,5 s e o canal soltava antes do
+    som acabar).
+  - Testado no jogo com um registro de todo som dele: transformação (ribbits, contorção, grito inteiro, gritos
+    correndo) e morte com raiva do céu: nenhuma voz por cima (só os ribbits do irritado encostam um no outro, de
+    propósito: é o crescendo). Se ainda ouvir fala FORA DE HORA, me diz a situação (o que ele estava fazendo e o que
+    falou) que eu acho.
+
+O que tinha pra testar na v0.7.69:
 - **Conserto urgente da 0.7.68** (LM 25/11: "piora geral em bugs e inteligência, ele fica parado do nada; no manhunt anda
   como um mob normal e não procura de verdade; ele precisa saber a localização exata, como a bússola do manhunt do Dream").
   A causa (achada com um registro por segundo do que ele faz, nos testes no jogo):
