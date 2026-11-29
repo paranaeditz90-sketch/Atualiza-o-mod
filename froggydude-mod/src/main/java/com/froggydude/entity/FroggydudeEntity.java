@@ -1561,6 +1561,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** Quando pode cantar de novo (tickCount). */
     private int abcAt = 600;
+    /** (v0.7.73) Ela tem que estar há 15 s sem ver ele: senão ela sabe que está sendo caçada. */
+    private static final int ABC_UNSEEN = 300;
+    /** (v0.7.73) Luz (0-15) nos olhos dela até onde é "escuro" (noite lá fora dá 4; caverna sem tocha, 0). */
+    private static final int ABC_DARK = 7;
+    /** (v0.7.73) Mais rápido que isso (blocos/tick) ele está correndo atrás dela (perseguindo ~0,2-0,3; andando ~0,07). */
+    private static final double ABC_MAX_SPEED = 0.15D;
 
     /**
      * (v0.7.46, vídeos do LM 23/11, FroggyDude VS Grox: ele canta "A, B, C, D, E, F, G..." escondido no labirinto, sem o
@@ -1569,15 +1575,54 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * as falas e os tiros do Grox); sem a voz, um som de caverna baixo.
      */
     private void hiddenSing() {
-        if (this.tickCount < abcAt || !(this.getTarget() instanceof ServerPlayer p) || isFrenzyActive() || isFightingNow()
-                || rage2RushUntil >= 0) return;
+        boolean test = Boolean.getBoolean("froggydude.abcTest"); // dev: sem a espera nem o sorteio, 3 s sem ver em vez de 15
+        if ((this.tickCount < abcAt && !test) || !(this.getTarget() instanceof ServerPlayer p) || isFrenzyActive() || isFightingNow()
+                || rage2Rushing()) return;
         if (vocalCooldown > 0 || muteTicks > 0 || screamTicks > 0) return;
         double d = this.distanceTo(p);
         if (d < 8.0D || d > 40.0D || com.froggydude.player.PlayerSight.sees(p, this)) return;
-        if (this.getRandom().nextInt(6) != 0) return; // não sempre que dá: o susto é não saber quando
+        // (v0.7.73, LM 29/11: "toca quando o jogador já está sendo perseguido / num local nada a ver pra ter tensão") só
+        // pra quem não sabe onde ele está: 15 s sem ver ele (antes bastava não estar olhando naquele segundo, e quem foge
+        // olha pra frente), ele sem correr e fora do manhunt (lá ela sempre está sendo caçada)
+        if (this.level() instanceof ServerLevel sl && FroggyWorldData.get(sl).manhuntActive) return;
+        int unseen = com.froggydude.player.PlayerSight.unseenFor(p, this);
+        if (unseen >= 0 ? unseen < (test ? 60 : ABC_UNSEEN) : !isStalking()) return;
+        // nem correndo atrás dela (correr é perseguição; o alfabeto é de quem anda escondido)
+        Vec3 v = this.getDeltaMovement();
+        if (v.x * v.x + v.z * v.z > ABC_MAX_SPEED * ABC_MAX_SPEED) return;
+        if (!test && this.getRandom().nextInt(6) != 0) return; // não sempre que dá: o susto é não saber quando
+        // e num lugar que dá medo (o labirinto do vídeo): campo aberto de dia não
+        String spot = tenseSpot(p);
+        if (spot == null) return;
         if (!voice(ModSounds.ABC.get(), 2.5F, 1.0F, voiceTicks(ModSounds.ABC.get()), false)) return; // 6,2 s sem nada por cima
         abcAt = this.tickCount + 1200 + this.getRandom().nextInt(1200);
-        brainLog("cantando o alfabeto escondido de " + p.getScoreboardName());
+        brainLog("cantando o alfabeto escondido de " + p.getScoreboardName() + " (" + spot + ")");
+    }
+
+    /** (v0.7.73) Onde ela está dá medo? O nome do lugar (pro registro); null = campo aberto de dia, vila clara... */
+    @Nullable
+    private String tenseSpot(ServerPlayer p) {
+        if (this.level().getMaxLocalRawBrightness(BlockPos.containing(p.getEyePosition())) <= ABC_DARK) return "escuro";
+        if (denseForest(p)) return "mata fechada";
+        if (enclosed(p)) return "corredor";
+        return null;
+    }
+
+    /**
+     * (v0.7.73) Corredor, labirinto, caverna com tocha, dentro de casa: na altura dos olhos dela, 6 das 8 direções tapadas
+     * a menos de 8 blocos (vidro não tapa: dá pra ver através).
+     */
+    private boolean enclosed(ServerPlayer p) {
+        Vec3 eye = p.getEyePosition();
+        int blocked = 0;
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.PI / 4.0D;
+            Vec3 to = eye.add(Math.cos(a) * 8.0D, 0.0D, Math.sin(a) * 8.0D);
+            var hit = this.level().clip(new net.minecraft.world.level.ClipContext(eye, to,
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && ++blocked >= 6) return true;
+        }
+        return false;
     }
 
     /**

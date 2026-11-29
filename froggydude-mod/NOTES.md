@@ -1,4 +1,4 @@
-# Froggydude - v0.7.72: resistência (vida 500, golpe que mata de uma vez, escudo, machado, fôlego, peixes) (sobre a v0.7.71)
+# Froggydude - v0.7.73: o "A, B, C..." só na hora certa (sobre a v0.7.72)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,23 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.72):
+O que testar agora (v0.7.73):
+- **"A, B, C, D, E, F, G..." fora de hora** (LM 29/11: "toca quando o jogador já está sendo perseguido / num local nada
+  a ver pra ter tensão"). A causa: bastava ele estar caçando alguém a 8-40 blocos e a pessoa não estar olhando pra ele
+  **naquele segundo**. Quem foge olha pra frente, então ele cantava correndo atrás de ti, até de dia no campo aberto.
+  Agora ele só canta quando:
+  - tu está há **15 s sem ver ele** (não sabe onde ele está);
+  - ele **não está correndo** atrás de ti (está andando escondido, espreitando ou esperando);
+  - **não é manhunt** (lá tu sempre está sendo caçado);
+  - o lugar **dá medo**: escuro (noite, caverna), mata fechada, ou corredor/labirinto/caverna/casa (6 das 8 direções
+    tapadas a menos de 8 blocos);
+  - e continua raro (no máximo a cada 1-2 min, e não toda vez que dá).
+  - Testado: a perseguição de dia no campo aberto que fazia ele cantar (reproduzi antes de consertar) agora fica
+    calada; num corredor de pedra de dia e no campo à noite ele canta. No teste os 15 s viraram 3 s (senão ele me
+    alcançava antes).
+  - Consequência: o alfabeto vai tocar bem menos. Se achar que sumiu demais, me fala.
+
+O que tinha pra testar na v0.7.72:
 - **Vida 500** (LM 29/11: "os jogadores falaram que ele tem pouca vida"; antes 250). O FroggyDude que já está no mundo
   sobe na mesma proporção (com metade da vida, continua com metade).
 - **Golpe que mataria ele de vida cheia** (arma de mod que "mata de uma"; LM: "vai anular 100% o dano e vai se adaptar"):

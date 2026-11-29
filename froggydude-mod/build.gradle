@@ -52,6 +52,10 @@ minecraft {
             if (project.hasProperty('tackleAlways')) {
                 property 'froggydude.tackleAlways', 'true'
             }
+            // O alfabeto escondido sem a espera nem o sorteio (-PabcTest)
+            if (project.hasProperty('abcTest')) {
+                property 'froggydude.abcTest', 'true'
+            }
             if (project.hasProperty('playerName')) {
                 args '--username', project.property('playerName')
             }
