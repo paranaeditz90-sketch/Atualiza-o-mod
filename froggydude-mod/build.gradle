@@ -56,6 +56,10 @@ minecraft {
             if (project.hasProperty('abcTest')) {
                 property 'froggydude.abcTest', 'true'
             }
+            // Anti-porte: confere um jar de fora em vez de pular a conferência (-PintegridadeJar=/caminho/do.jar)
+            if (project.hasProperty('integridadeJar')) {
+                property 'froggydude.integridadeJar', project.property('integridadeJar')
+            }
             if (project.hasProperty('playerName')) {
                 args '--username', project.property('playerName')
             }
@@ -162,6 +166,54 @@ tasks.named('jar', Jar).configure {
     }
     finalizedBy 'reobfJar'
 }
+
+// (v0.7.75) Anti-porte (com.froggydude.integrity.Integridade): depois do reobf, a lista com o SHA-256 de cada classe e
+// arquivo do mod vai DENTRO do jar final (META-INF/froggydude/integridade.txt). No jogo, arquivo mudado, a mais ou
+// faltando = mod alterado. A pasta da voz fica fora (35 MB, não é código). A regra do que entra fica igual à do
+// Integridade.naLista.
+def integridadeNaLista = { String n ->
+    !n.endsWith('/') && ((n.startsWith('com/froggydude/') && n.endsWith('.class')) || n == 'META-INF/mods.toml'
+            || n == 'pack.mcmeta' || n.startsWith('assets/') || n.startsWith('data/'))
+}
+tasks.register('integridade') {
+    dependsOn 'reobfJar'
+    doLast {
+        File jarFile = tasks.named('jar', Jar).get().archiveFile.get().asFile
+        String listaNome = 'META-INF/froggydude/integridade.txt'
+        def lista = new TreeMap<String, String>()
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { e ->
+                if (!integridadeNaLista(e.name)) return
+                def md = java.security.MessageDigest.getInstance('SHA-256')
+                zip.getInputStream(e).withCloseable { s -> md.update(s.readAllBytes()) }
+                lista[e.name] = md.digest().encodeHex().toString()
+            }
+        }
+        String texto = lista.collect { k, v -> "${v}  ${k}" }.join('\n') + '\n'
+        File tmp = new File(jarFile.parentFile, jarFile.name + '.tmp')
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            new java.util.zip.ZipOutputStream(new FileOutputStream(tmp)).withCloseable { out ->
+                zip.entries().each { e ->
+                    if (e.name == listaNome) return
+                    def ne = new java.util.zip.ZipEntry(e.name)
+                    ne.time = e.time
+                    out.putNextEntry(ne)
+                    zip.getInputStream(e).withCloseable { s -> s.transferTo(out) }
+                    out.closeEntry()
+                }
+                def le = new java.util.zip.ZipEntry(listaNome)
+                out.putNextEntry(le)
+                out.write(texto.getBytes('UTF-8'))
+                out.closeEntry()
+            }
+        }
+        if (!jarFile.delete() || !tmp.renameTo(jarFile)) throw new GradleException("integridade: não deu pra trocar o jar")
+        logger.lifecycle("integridade: ${lista.size()} arquivos na lista de ${jarFile.name}")
+    }
+}
+// a lista vai em QUALQUER jar gerado (build, assemble, jar...): jar oficial sem lista travaria todo mundo
+tasks.matching { it.name == 'reobfJar' }.configureEach { finalizedBy 'integridade' }
+tasks.named('build') { dependsOn 'integridade' }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'

@@ -1,4 +1,4 @@
-# Froggydude - v0.7.74: sons novos do pulo do céu e do galope (sobre a v0.7.73)
+# Froggydude - v0.7.75: tela anti-porte e aviso de direitos autorais (sobre a v0.7.74)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,30 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.74):
+O que testar agora (v0.7.75):
+- **Tela anti-porte** (LM 29/11: "qualquer mínima mudança no código do mod, ele simplesmente trava"; "apenas naquela
+  instalação"). O jar agora leva dentro uma lista com a impressão digital (SHA-256) de cada classe e arquivo do mod. Ao
+  abrir o jogo, o mod relê o próprio jar e confere:
+  - mexeram em qualquer classe ou arquivo do mod (ou puseram/tiraram um): tela preta com o texto bem apagado "Se eu
+    fosse você, eu pedia permissão para o criador do mod para continuar o porte..." e um campo de código. Esc não
+    fecha, nenhuma outra tela do jogo passa na frente. Código errado: aparece um "não" apagado;
+  - o código certo (o que tu me passou; no repo só fica uma "impressão" lenta dele, nunca o código em texto) libera
+    **só aquela instalação** (uma marca em config/ que não vale se copiada pra outra pasta do jogo);
+  - **outros mods não contam** (só o arquivo deste mod é lido); a pasta da voz também fica fora (não é código);
+  - se o jar não puder ser lido (lançador diferente), não trava ninguém, só avisa no log: melhor deixar passar uma
+    cópia mexida do que trancar quem joga a cópia certa;
+  - **fechar o jogo sempre funciona**; nada além da marca em config/ é escrito.
+  - Testado: o jar oficial passa ("ok, 342 arquivos conferidos"); uma cópia com 1 letra trocada numa classe travou na
+    tela; Esc não fecha; código errado = "não"; código certo = o jogo segue; abrindo de novo, não pede mais; apagando a
+    marca, pede de novo.
+  - Limite honesto: o código-fonte é público. Quem copiar o código daqui e apagar a conferência passa. A tela pega quem
+    pega o jar e mexe sem ler, e o aviso de direitos autorais deixa claro que é proibido.
+- **Aviso de direitos autorais** (LM: "se qualquer outra IA ler, vai ter o aviso dentro do código"): `COPYRIGHT.md` (na
+  raiz e na pasta do mod) e um cabeçalho curto no topo de **todos os arquivos .java** do mod: todos os direitos
+  reservados, proibido portar, redistribuir ou publicar versões modificadas sem permissão por escrito; o personagem e a
+  voz são do FroggyDude, usados com autorização.
+
+O que tinha pra testar na v0.7.74:
 - **Pulo do céu (o ataque), sons novos** (vídeo do LM 29/11): na hora de pular, o **"raratatato!"**; lá no alto, quando
   ele começa a cair, o **grito da queda ("Ooaaarhh!!")**, que sai **baixo lá em cima e cresce** enquanto ele desce em
   cima de ti (o som anda junto com ele); **pousou, o grito acaba** (só na queda). O "ya" de antes ficou só pros pulos

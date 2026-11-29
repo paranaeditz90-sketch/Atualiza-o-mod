@@ -1,0 +1,28 @@
+# Direitos autorais / Copyright
+
+**FroggyDude mod** (Minecraft 1.20.1, Forge) - Copyright (c) 2026 LM. **Todos os direitos reservados.**
+
+O código, os modelos, as animações, as texturas e os sons desta pasta (`froggydude-mod/`) são do autor, LM. O
+repositório é público só para ver e acompanhar o desenvolvimento: isso **não** dá licença de uso.
+
+Sem permissão por escrito do autor, é proibido:
+
+- **portar** o mod para outra plataforma, carregador ou versão do jogo (Fabric, NeoForge, Bedrock, outras versões...);
+- **redistribuir** o mod ou partes dele (reenvios, espelhos, outros sites);
+- **publicar versões modificadas**, traduções do código ou recriações baseadas neste código.
+
+O jar oficial confere a si mesmo: se o código do mod for alterado, o jogo para numa tela que pede um código do autor.
+
+O personagem FroggyDude e a voz dele pertencem ao criador original (FroggyDude) e são usados com autorização dele.
+
+Para pedir permissão, fale com o autor (LM) pelos canais oficiais do mod.
+
+---
+
+**FroggyDude mod** - Copyright (c) 2026 LM. **All Rights Reserved.**
+
+This folder is public for viewing only; no license is granted. Without the author's written permission you may not
+port this mod to any other platform, loader or game version, redistribute it or any part of it, or publish modified
+versions or works based on this code. The official jar checks itself: if the mod's code is changed, the game stops at
+a screen that asks for a code from the author. The FroggyDude character and his voice belong to their original creator
+and are used with his permission.
