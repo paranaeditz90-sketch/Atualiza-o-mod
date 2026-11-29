@@ -107,6 +107,35 @@ public final class Manhunt {
         return -1;
     }
 
+    /** (v0.7.78) Quem bateu nele na contagem: até quando o aviso amarelo fica na barra (a contagem não passa por cima). */
+    private static final java.util.Map<java.util.UUID, Long> WARNED_UNTIL = new java.util.concurrent.ConcurrentHashMap<>();
+    /** (v0.7.78) Quanto cada golpe na contagem tira (LM: "cada golpe tira 5 segundos do contador"). */
+    private static final long HIT_PENALTY = 100L;
+
+    /** (v0.7.78) A contagem do começo está correndo (ele parado, ainda não solto). */
+    public static boolean countingDown(MinecraftServer server) {
+        FroggyWorldData data = FroggyWorldData.get(server);
+        return data.manhuntActive && !data.released;
+    }
+
+    /**
+     * (v0.7.78, LM: "durante os 45 s ele fica imune a qualquer dano, e se o jogador tentar bater, aparece em baixo na
+     * hotbar 'Se preocupe com o ender dragon, não com ele.' em amarelo"; "cada golpe tira 5 segundos do contador") Quem
+     * bateu nele na contagem: o aviso pra essa pessoa e 5 s a menos pra todo mundo.
+     */
+    public static void hitDuringCountdown(MinecraftServer server, ServerPlayer hitter) {
+        FroggyWorldData data = FroggyWorldData.get(server);
+        if (!data.manhuntActive || data.released) return;
+        long now = server.overworld().getGameTime();
+        data.releaseAt = Math.max(now, data.releaseAt - HIT_PENALTY);
+        data.setDirty();
+        Component warn = Component.translatable(data.manhuntMode == ManhuntMode.SPEEDRUN
+                ? "froggydude.manhunt.hit_warn" : "froggydude.manhunt.hit_warn.survive")
+                .withStyle(st -> st.withColor(TextColor.fromRgb(0xFFFF55)));
+        hitter.displayClientMessage(warn, true);
+        WARNED_UNTIL.put(hitter.getUUID(), now + 40L);
+    }
+
     /** A cada segundo: contagem, dias, e o FroggyDude sempre no teu rastro. */
     public static void tick(MinecraftServer server) {
         FroggyWorldData data = FroggyWorldData.get(server);
@@ -128,12 +157,15 @@ public final class Manhunt {
                 int color = countdownColor(left);
                 if (color >= 0) msg = msg.copy().withStyle(st -> st.withColor(TextColor.fromRgb(color)).withBold(left <= 2));
                 for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                    Long until = WARNED_UNTIL.get(p.getUUID());
+                    if (until != null && now < until) continue; // o aviso do golpe ainda na barra
                     p.displayClientMessage(msg, true);
                 }
                 return;
             }
             data.released = true;
             data.setDirty();
+            WARNED_UNTIL.clear();
             FroggydudeEntity froggy = FroggyKeeper.find(server);
             if (froggy != null) {
                 froggy.holdStill(0, null);

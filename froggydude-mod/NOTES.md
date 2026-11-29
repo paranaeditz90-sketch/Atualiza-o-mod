@@ -1,4 +1,4 @@
-# Froggydude - v0.7.77: raiva 2 com o tempo do original (13 s) (sobre a v0.7.76)
+# Froggydude - v0.7.78: manhunt, imune na contagem e -5 s por golpe (sobre a v0.7.77)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,18 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.77):
+O que testar agora (v0.7.78):
+- **Manhunt, os 45 s antes de ele ser solto** (LM: "durante os 45 s ele fica imune a qualquer dano, e se o jogador
+  tentar bater, aparece em baixo na hotbar 'Se preocupe com o ender dragon, não com ele.' em amarelo"; "cada golpe tira
+  5 segundos do contador"):
+  - nada machuca ele na contagem (só o /kill e o fundo do mundo);
+  - quem bate nele vê o aviso amarelo em cima da hotbar por 2 s (no modo sobrevivência: "Se preocupe em sobreviver,
+    não com ele.", já que lá o objetivo não é o dragão);
+  - **cada golpe tira 5 s da contagem** pra todo mundo (bater sem parar solta ele na hora).
+  - Testado: 3 golpes (um de 5000) e a vida ficou em 500; a contagem caiu 15 s; o aviso apareceu em amarelo.
+  - Ainda falta (próxima versão): ele **mapear a área e planejar** nesses 45 s.
+
+O que tinha pra testar na v0.7.77:
 - **Raiva 2 no tempo do original** (LM 29/11: "sincronizado com o áudio original", "comparar lado a lado"): as tuas duas
   gravações (23/11) são do mesmo vídeo do YouTube ("WHAT HAPPENED TO ME???", 3:26 e 3:41). As trocas de pose começam
   em ~3:31,5 e ele sai da pose e se lança em ~3:46: tirando as trocas (1,6 s), **~13 s parado**. Era 25 s; agora 13 s.

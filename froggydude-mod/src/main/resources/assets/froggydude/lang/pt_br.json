@@ -239,5 +239,7 @@
   "froggydude.cmd.thought": "O FroggyDude está pensando: %s",
   "froggydude.cmd.skyrage": "A raiva do céu: ele sobe e mergulha em ti.",
   "subtitles.froggydude.run_fours": "FroggyDude cantarola galopando",
-  "subtitles.froggydude.sky_drop": "FroggyDude grita e pula"
+  "subtitles.froggydude.sky_drop": "FroggyDude grita e pula",
+  "froggydude.manhunt.hit_warn": "Se preocupe com o ender dragon, não com ele.",
+  "froggydude.manhunt.hit_warn.survive": "Se preocupe em sobreviver, não com ele."
 }

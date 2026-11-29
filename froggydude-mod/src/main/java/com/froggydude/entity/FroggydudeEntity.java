@@ -4622,6 +4622,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        // (v0.7.78) manhunt, na contagem antes de ele ser solto: nada machuca; quem bate leva o aviso e tira 5 s
+        if (this.level() instanceof ServerLevel hsl && !Revive.final_(source)
+                && com.froggydude.world.Manhunt.countingDown(hsl.getServer())) {
+            if (source.getEntity() instanceof ServerPlayer hitter && !hitter.isSpectator()) {
+                com.froggydude.world.Manhunt.hitDuringCountdown(hsl.getServer(), hitter);
+            }
+            return false;
+        }
         // (v0.7.35) remontando: "é cinema", nada machuca (só o /kill e o fundo do mundo)
         if (isReviving() && !Revive.final_(source)) return false;
         // (v0.7.62) na raiva do céu nada pega nele; (v0.7.63) só tonto, depois de errar o mergulho, ele apanha
