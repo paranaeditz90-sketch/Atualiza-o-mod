@@ -11,6 +11,14 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.85** tela anti-trapaça (integrity/ModsDeTrapaca + client/trapaca: mod de trapaça instalado = toda tela vira a
+TrapacaScreen, preta, "Odeio trapaças, que tal jogar limpo? / Humano." em vermelho 2x, sem botão, sem Esc, sem música;
+o anti-porte vem antes). Ids lidos nos jars de verdade: adaptationwheel, mahoragawheel, mahoraga_mod, mahoraga,
+mahoragarebuild, viltrumitecore, viltrumiteflight, turtles_viltrumites, invincible_craft, invincible_inc; variante nova
+por "mahoraga", "viltrum", "adaptationwheel", "wheelofadaptation" no id ou no nome. Teste: jar falso lowcodefml com o id
+viltrumitecore em run/mods (scratchpad/viltrumite-falso-teste.jar; tirar depois) ou -PtrapacaTeste. LM 30/11: depois
+disso, **as animações** (#80, os emotes originais do Essential), antes do resto da fila.
+
 **0.7.84** o "corta caminho e espera" do manhunt (FroggyCombatGoal.tickCut/startCut/cutHide: ela fugindo, ele de 8 a 40
 blocos atrás; esconderijo marcado de 24 a 56 blocos na frente dela a até 6 do rumo; só vai se chegar e se acomodar
 antes de ela estar a 14 blocos (cutRunBpt = caca_blocos x 0,9, caminho x 1,1); canto tapado pela conta do ClientSight de

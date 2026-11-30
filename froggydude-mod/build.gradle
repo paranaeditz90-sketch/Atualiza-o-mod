@@ -56,6 +56,10 @@ minecraft {
             if (project.hasProperty('abcTest')) {
                 property 'froggydude.abcTest', 'true'
             }
+            // Tela anti-trapaça: finge um mod de trapaça instalado (-PtrapacaTeste; ver integrity.ModsDeTrapaca)
+            if (project.hasProperty('trapacaTeste')) {
+                property 'froggydude.trapacaTeste', 'true'
+            }
             // Anti-porte: confere um jar de fora em vez de pular a conferência (-PintegridadeJar=/caminho/do.jar)
             if (project.hasProperty('integridadeJar')) {
                 property 'froggydude.integridadeJar', project.property('integridadeJar')

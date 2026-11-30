@@ -1,4 +1,4 @@
-# Froggydude - v0.7.84: manhunt, o "corta caminho e espera" (sobre a v0.7.83)
+# Froggydude - v0.7.85: tela anti-trapaça (Viltrumite, roda de adaptação) (sobre a v0.7.84)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,30 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.84):
+O que testar agora (v0.7.85):
+- **Tela anti-trapaça** (LM 26/11: "se o jogador usar mods como 'viltrumite' e semelhantes (como aquele mod de adaptação
+  da âncora), antes de iniciar o Minecraft aparece uma tela em preto escrito em vermelho: 'Odeio trapaças, que tal jogar
+  limpo? Humano.'"; 29/11: "Wheel of Adaptation e algumas variantes. E sim, bloqueia qualquer botão do jogo do menu,
+  apenas aquela mensagem que falei").
+  - Com um desses mods na pasta, o jogo abre direto numa tela preta com o texto em vermelho, grande ("Humano." na linha
+    de baixo). Não tem botão, o Esc não sai, nenhuma outra tela passa na frente (nem a inicial, nem o menu de pausa,
+    nem a de outro mod) e a música do menu não toca. Abrindo direto num mundo, o mundo carrega por trás e só aparece
+    a tela. Fechar o jogo funciona normal. Tirou o mod da pasta, o jogo volta ao normal.
+  - **Quais mods** (os ids eu li dentro dos jars de verdade, baixados do CurseForge e do Modrinth):
+    - a roda de adaptação (o Mahoraga) e as variantes: Adaptation Wheel, Mahoraga Wheel, Wheel of Mahoraga,
+      Mahoraga's Wheel of Adaptation, Mahoraga Mod, Mahoraga / Mahoraga Adaptation, Mahoraga: Rebuild;
+    - o Viltrumite e o voo dele (Viltrumite Flight), e os "semelhantes" com os poderes de viltrumita: Turtles:
+      Viltrumites, Invincible Craft e o Official Invincible Mod;
+    - variante nova de outro autor: pega pelo nome ou pelo id com "mahoraga", "viltrum", "adaptation wheel" ou "wheel
+      of adaptation". Só "adaptation" não pega (tem mod honesto com essa palavra, tipo o Mystical Adaptations).
+  - O que foi detectado fica escrito no `latest.log` ("mods de trapaça instalados..."); a tela mostra só a mensagem.
+  - Mod alterado (o anti-porte da 0.7.75) continua vindo primeiro: a tela do código aparece antes desta.
+  - Testado: com um jar falso (só a ficha do mod, com o id do Viltrumite, sem código nenhum), a tela inicial virou a
+    tela preta; Esc, clique onde ficam os botões e a tecla do chat não abriram nada; direto num mundo, também. Sem o
+    jar, o jogo abre normal. A regra dos nomes acertou 19 de 19 casos (10 de trapaça, 9 honestos parecidos).
+  - Pra testar sem baixar mod de trapaça: `./gradlew runClient -PtrapacaTeste` (finge um).
+
+O que tinha pra testar na v0.7.84:
 - **Manhunt: o "corta caminho e espera"** (LM 30/11 escolheu: "de vez em quando (~a cada 2 min), quando tu foge na
   frente dele, ele adivinha teu rumo, corre fora da tua vista até um esconderijo marcado na tua frente e te espera;
   passou perto sem ver = bote. Mudou de rumo ou viu ele: volta a caçar normal").
