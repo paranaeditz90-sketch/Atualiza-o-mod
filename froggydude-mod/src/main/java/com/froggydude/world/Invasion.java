@@ -22,7 +22,7 @@ import java.util.List;
 
 /**
  * "Froggy's in your world" (v0.7.16, respostas do LM de 27/10 - ver TAREFA.md): ligado no
- * config, cada mundo sorteia escondido o dia em que ele chega (4 a 10). No dia, uns minutos
+ * config, cada mundo sorteia escondido o dia em que ele chega (5 a 10). No dia, uns minutos
  * depois do amanhecer: a mensagem de mentira de "jogo local hospedado" (nenhuma rede abre
  * de verdade), "FroggyDude entrou no jogo" em amarelo e, uns segundos depois - o tempo dele
  * vir de longe -, ele aparece fora da tua vista e caça direto (com a IA do config). Sabe
@@ -33,7 +33,8 @@ import java.util.List;
 public final class Invasion {
 
     public static final String NAME = "FroggyDudeMC";
-    private static final int FIRST_DAY = 4;
+    /** (v0.7.87) do dia 5 ao 10 (LM 25/11, no tutorial: "espere entre 5 a 10 dias"; era 4 a 10). */
+    private static final int FIRST_DAY = 5;
     private static final int LAST_DAY = 10;
     /** Te pegou: some esse tempo (LM: "uns 4 minutos"). */
     private static final long AWAY_AFTER_KILL = 4L * 60L * 20L;

@@ -11,6 +11,12 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.87** tutorial no chat (world/Tutorial: 3 s depois de entrar, sem manhunt e sem ele no mundo; comando clicável
+SUGGEST_COMMAND; "mundo" com dica conforme a invasão; froggydude.tutorial.*); invasão sorteia 5 a 10 (era 4 a 10).
+Começo da Mente etapa 2 (#84, LM 25/11). Falta dela: autocorreção ("demorando demais" → muda o caminho → sai
+escondido; parado 1 min → recarrega), mapa de "como ela chegou ali", perfis, teleporte sempre escondido e com motivo,
+reagir às conquistas, o plano de zerar antes dela (comer o dragão).
+
 **0.7.86** a tela anti-trapaça no idioma do jogo (froggydude.trapaca.linha1/linha2 em pt_br, pt_pt e en_us; LM 30/11:
 Invincible continua travando, mensagem "pelo idioma do jogo"). Animações (#80): os emotes do Essential NÃO são
 extraídos (são da Essential, vários pagos, o patcher destrava o pago, o repo é público); refazemos pelo vídeo, como

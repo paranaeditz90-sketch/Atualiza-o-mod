@@ -1,4 +1,4 @@
-# Froggydude - v0.7.86: a tela anti-trapaça no idioma do jogo (sobre a v0.7.85)
+# Froggydude - v0.7.87: o tutorial no chat (sobre a v0.7.86)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,20 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.86):
+O que testar agora (v0.7.87):
+- **O tutorial no chat** (LM 25/11: "tem muita gente que nem entende como funciona e fica esperando o froggydude
+  aparecer"). Entrou num mundo onde ainda não aconteceu nada (sem manhunt e sem ele no mundo), 3 s depois aparece no
+  chat: "Para começar, digite: "/froggydude manhunt speedrun" para começar. Ou, espere entre 5 a 10 dias para ele surgir
+  automaticamente no mundo".
+  - O comando é clicável: clicou, ele vai pro chat e falta só dar Enter.
+  - O "mundo" tem dica com o mouse em cima: com a invasão desligada, "Ative a configuração no mod para ele surgir";
+    ligada, "Esta opção está ativada nas configurações, ele surgirá entre 5 a 10 dias (aleatório)".
+  - Aparece toda vez que alguém entra e ainda não aconteceu nada; começou a caçada ou ele já chegou, não aparece mais.
+    Em inglês pra quem joga em inglês.
+  - A invasão agora sorteia o dia entre 5 e 10 (era 4 a 10), pra bater com o que o tutorial fala.
+  - Testado no jogo em português e em inglês: o aviso, a dica no "mundo" e o clique no comando.
+
+O que tinha pra testar na v0.7.86:
 - **A tela anti-trapaça no idioma do jogo** (LM 30/11: os dois do Invincible continuam travando; a mensagem "pelo idioma
   do jogo"): quem joga em português (do Brasil ou de Portugal) vê a tua frase, "Odeio trapaças, que tal jogar limpo?" e
   "Humano." embaixo; em qualquer outro idioma, em inglês: "I hate cheating, how about playing fair?" e "Human.". Testado

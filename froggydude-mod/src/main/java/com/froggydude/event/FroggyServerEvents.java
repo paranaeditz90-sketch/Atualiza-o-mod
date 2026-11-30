@@ -52,6 +52,7 @@ public class FroggyServerEvents {
         if (event.phase != TickEvent.Phase.END) return;
         Manhunt.tick(event.getServer());
         com.froggydude.world.Invasion.tick(event.getServer());
+        com.froggydude.world.Tutorial.tick(event.getServer());
         com.froggydude.world.TensionDirector.tick(event.getServer());
         long now = event.getServer().overworld().getGameTime();
         if (now % 20 == 0) {
@@ -80,6 +81,7 @@ public class FroggyServerEvents {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         Sabotage.clear();
+        com.froggydude.world.Tutorial.clear();
         com.froggydude.brain.Scent.clear();
         com.froggydude.world.Hunt.reset();
         com.froggydude.world.TensionDirector.reset();
@@ -106,5 +108,7 @@ public class FroggyServerEvents {
         if (FroggyWorldData.isDev(p.getServer())) {
             p.sendSystemMessage(Component.translatable("froggydude.dev.world").withStyle(ChatFormatting.YELLOW));
         }
+        // (v0.7.87) o tutorial: como começar (o manhunt clicável) ou esperar ele chegar
+        com.froggydude.world.Tutorial.onLogin(p);
     }
 }

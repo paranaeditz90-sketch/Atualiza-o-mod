@@ -43,7 +43,7 @@ public final class FroggyConfig {
                 .defineInRange("volta_segundos", 60, 10, 1200);
         b.pop();
 
-        b.comment("Froggy's in your world: ele entra no teu mundo num dia sorteado (4 a 10) e te caça até o dragão morrer.").push("invasao");
+        b.comment("Froggy's in your world: ele entra no teu mundo num dia sorteado (5 a 10) e te caça até o dragão morrer.").push("invasao");
         INVASAO = b.comment("Liga o modo. Cada mundo sorteia o dia dele (escondido) na primeira vez.")
                 .define("ligado", false);
         b.pop();
