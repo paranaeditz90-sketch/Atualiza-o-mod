@@ -1,4 +1,4 @@
-# Froggydude - v0.7.78: manhunt, imune na contagem e -5 s por golpe (sobre a v0.7.77)
+# Froggydude - v0.7.79: o "tai tai tai" da marreta com o áudio original (sobre a v0.7.78)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,27 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.78):
+O que testar agora (v0.7.79):
+- **O "tai tai tai" da marreta igual ao original** (LM 29/11: "o 'tai tai tai' dele tá errado, aqui o original"; "só
+  pega a parte da marreta", 2 vídeos):
+  - antes, cada soco sorteava um "tai" solto (de 4) com o tom mudando um pouco: soava picado. Agora é **o áudio original
+    de uma vez**, a voz e as pancadas juntas, como tu pediu no pulo do céu ("é junto com o áudio original");
+  - os teus 2 vídeos têm o canto no mesmo ritmo: **4 "tai" por segundo**, o mesmo dos socos do mod (1 a cada 0,25 s). Cortei
+    só a marreta de cada um (sem o fim do 1º e o começo do 2º, que tu disse que gravou errado) e emendei os dois no vão
+    entre duas sílabas: **2 versões de 6 s com 24 "tai"**, uma pra cada um dos 24 socos (sorteia uma por marreta);
+  - o canto entra **no 1º soco** e para quando a marreta acaba (soltou, comer vivo, ragdoll, alvo morreu). Enquanto ele
+    toca, o soco não tem som próprio (o original já tem a pancada). Medi na gravação: cada sílaba cai a até 0,05 s da
+    pancada (no original também começa um tico antes da pancada);
+  - na marreta ele não fala mais o "give me your body" no começo nem as falas de "em cima" no meio: é só o canto, como
+    nos vídeos. O "give me your body" segue no bote normal e no comer vivo;
+  - caiu do pulo do céu direto na marreta: o grito do pulo termina primeiro (~1 s) e o canto entra no soco seguinte;
+  - o som fica pré-carregado: sem isso, na 1ª marreta da partida o canto entrava ~0,14 s atrasado (o jogo carregando o
+    arquivo na hora).
+  - Sem a voz no jar (o jar do GitHub sem o segredo), fica como antes: pancada + "tai" do Minecraft por soco.
+- O som novo está no pacote de voz: troca o zip do link do segredo FROGGY_VOZ_URL pelo **FroggyDude-Voz-0.7.79.zip**
+  (mandei na conversa). Os 4 "tai" soltos continuam no pacote (são o jeito antigo, sem uso com a voz).
+
+O que tinha pra testar na v0.7.78:
 - **Manhunt, os 45 s antes de ele ser solto** (LM: "durante os 45 s ele fica imune a qualquer dano, e se o jogador
   tentar bater, aparece em baixo na hotbar 'Se preocupe com o ender dragon, não com ele.' em amarelo"; "cada golpe tira
   5 segundos do contador"):

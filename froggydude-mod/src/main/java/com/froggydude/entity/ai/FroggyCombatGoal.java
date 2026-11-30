@@ -2600,7 +2600,7 @@ public class FroggyCombatGoal extends Goal {
         stateLength = FroggyState.SMASH.durationTicks;
         hits = 0;
         froggy.setFroggyState(FroggyState.SMASH);
-        froggy.onPinStart();
+        froggy.onSmashStart();
         froggy.onPinnedVictim(target);
         pinTalked = false;
     }
@@ -2629,7 +2629,8 @@ public class FroggyCombatGoal extends Goal {
             return;
         }
         holdOver(victim, SMASH_DISTANCE);
-        talkOnTop(victim, t);
+        // (v0.7.79) com a voz no jar quem fala na marreta é o canto ("tai tai tai"), do 1º soco ao fim
+        if (!froggy.smashChantMode()) talkOnTop(victim, t);
         if (t % 3 == 0) {
             double vx = victim.getX() - froggy.getX(), vz = victim.getZ() - froggy.getZ();
             float toV = (float) (Math.atan2(vz, vx) * 180.0D / Math.PI) - 90F;
@@ -2656,6 +2657,7 @@ public class FroggyCombatGoal extends Goal {
 
     /** Do esmagamento direto pra comer vivo, sem soltar (ela continua no chão). */
     private void devourAlive(LivingEntity victim) {
+        froggy.endSmashChant();
         placeBeside(victim, PIN_DISTANCE);
         knockDown(victim, PIN_TICKS, 0.8F);
         stateLength = PIN_TICKS;
@@ -2786,6 +2788,7 @@ public class FroggyCombatGoal extends Goal {
 
     /** Sai de cima da vítima e continua a caçada (não recua: ele não foge de ninguém). */
     private void endOnVictim() {
+        froggy.endSmashChant();
         jumpscareRelease = false;
         releaseVictim();
         froggy.setAttackCooldown(20);

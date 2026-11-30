@@ -1539,6 +1539,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** O relógio do canal de voz (quanto falta da fala/grito de agora e do silêncio). */
     private void tickVoiceClock() {
+        // (v0.7.79) o canto da marreta só existe na marreta: saiu dela por qualquer caminho (ragdoll, alvo morreu...), cala
+        if (getFroggyState() != FroggyState.SMASH && smashChanting()) stopSpeaking();
         if (vocalCooldown > 0 && --vocalCooldown == 0) {
             speakingLine = null;
             voiceSound = null;
@@ -3139,6 +3141,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case "froggydude.sky_scream" -> 53;
             case "froggydude.sky_drop" -> 96;
             case "froggydude.run_fours" -> 68;
+            case "froggydude.smash_chant" -> 124;
             case "froggydude.sky_prophecy" -> 347;
             case "froggydude.scream" -> SCREAM_LEN;
             default -> 30;
@@ -3332,14 +3335,55 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         speak(VoiceSituation.PIN, true);
     }
 
-    /** Cada soco do esmagamento. */
+    /** (v0.7.79) O canto desta marreta já começou (toca uma vez só por marreta, não recomeça). */
+    private boolean smashChantUsed;
+
+    /**
+     * (v0.7.79) Começou a marreta. Com a voz no jar, quem fala é o canto ({@link #onSmashHit()}), que entra no 1º soco: o
+     * "give me your body" de quando derruba fica pro fim (o comer vivo que vem depois diz). Sem a voz, como antes.
+     */
+    public void onSmashStart() {
+        smashChantUsed = false;
+        if (!ModSounds.voicePack()) onPinStart();
+    }
+
+    /**
+     * Cada soco da marreta.
+     * <p>
+     * (v0.7.79, LM 29/11: "o 'tai tai tai' dele tá errado, aqui o original") Com a voz no jar: no 1º soco entra o áudio
+     * original do canto inteiro, de uma vez (a voz e as pancadas, 4 sílabas por segundo, uma em cada soco), cortando o
+     * que estivesse falando; enquanto ele toca, o soco não tem som próprio (o original já tem a pancada). Esperam: o grito
+     * do pulo do céu (ainda acabando quando ele cai em cima) e o grito da transformação: o canto entra no 1º soco depois.
+     * Antes era um "tai" solto sorteado por soco, com tom variando, o que o LM apontou como errado.
+     */
     public void onSmashHit() {
+        boolean pack = ModSounds.voicePack();
+        if (pack && !smashChantUsed && muteTicks <= 0 && screamTicks <= 0 && !skyDropYelling()) {
+            SoundEvent chant = ModSounds.SMASH_CHANT.get();
+            smashChantUsed = voice(chant, 1.5F, 1.0F, voiceTicks(chant), true);
+        }
+        if (smashChanting()) return;
         this.playSound(ModSounds.SMASH.get(), 1.3F, 0.8F + this.getRandom().nextFloat() * 0.25F);
-        // a cada soco ele solta um "tai!" (nos vídeos: "tai tai tai tai tai"); gritando, soca calado
+        // sem a voz no jar: a cada soco um "tai!" do Minecraft; gritando, soca calado
         // (v0.7.56) e no meio de uma fala ("give me your body", "wanna eat you") soca calado: não encavala
-        if (screamTicks <= 0 && vocalCooldown <= 0) {
+        if (!pack && screamTicks <= 0 && vocalCooldown <= 0) {
             this.playSound(ModSounds.SMASH_TAI.get(), 1.4F, 0.95F + this.getRandom().nextFloat() * 0.1F);
         }
+    }
+
+    /** (v0.7.79) O canto da marreta está tocando. */
+    public boolean smashChanting() {
+        return vocalCooldown > 0 && voiceSound != null && voiceSound.equals(ModSounds.SMASH_CHANT.get().getLocation());
+    }
+
+    /** (v0.7.79) A marreta acabou (comer vivo, soltou, cutscene do susto no fim): o canto para junto. */
+    public void endSmashChant() {
+        if (smashChanting()) stopSpeaking();
+    }
+
+    /** (v0.7.79) Com a voz no jar, a marreta fala pelo canto (sem as falas de "em cima" no meio dela). */
+    public boolean smashChantMode() {
+        return ModSounds.voicePack();
     }
 
     /** O baque do pulo altíssimo no chão. */

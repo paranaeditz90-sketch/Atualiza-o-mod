@@ -1,6 +1,6 @@
 # Onde paramos (pra retomar numa conversa nova)
 
-Atualizado em 29/11/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
+Atualizado em 30/11/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
 neste repositório, na branch `claude/froggydude-mod-research-pxrwch`, e escreve:
 **"lê o PROGRESSO.md e continua de onde parou"**.
 
@@ -10,6 +10,16 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 ---
 
 ## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
+
+**0.7.79** o "tai tai tai" da marreta com o áudio original (2 vídeos do LM 29/11, só a parte da marreta): 2 emendas de
+6 s com 24 sílabas a 4/s (o ritmo dos socos, SMASH_EVERY 5), um som só (froggydude.smash_chant, pré-carregado) que
+entra no 1º soco e para no fim da marreta (FroggydudeEntity.onSmashHit/endSmashChant e uma rede de segurança no
+tickVoiceClock); sem o "give me your body" nem as falas de "em cima" na marreta; sem a voz no jar, o jeito antigo
+(ModSounds.voicePack()). Zip da voz atual: **FroggyDude-Voz-0.7.79.zip** (o LM precisa trocar no FROGGY_VOZ_URL).
+Achado sem mexer (no teste e no código; perguntar ao LM): com jogador, a marreta não passa pro "comer vivo" (o prender
+da vítima, PinTracker, acaba no mesmo tick do fim da marreta, então ela é solta). **0.7.78** manhunt: imune nos 45 s, aviso amarelo, -5 s da contagem por golpe.
+Fila nova (30/11, por ordem de pedido, depois do resto): comandos `/manhunt` (caçada até o dragão), `/survive` (5 dias)
+e `/summon FroggydudeMC`.
 
 **0.7.77** raiva 2 com 13 s parado (as 2 gravações de referência são do mesmo vídeo do YouTube, 3:26 e 3:41; comparado
 lado a lado). **0.7.76** pulo do céu com o áudio original inteiro (um clipe de 4,6 s com o vento, começando no agachar

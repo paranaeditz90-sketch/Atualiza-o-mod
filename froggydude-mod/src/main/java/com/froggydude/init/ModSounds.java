@@ -86,6 +86,11 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> SKY_DROP_YELL = register("froggydude.sky_drop");
     /** (v0.7.74, vídeo do LM 29/11) O "po-po-po-po!" galopando de quatro bem rápido (3,2 s; do pacote de voz). */
     public static final RegistryObject<SoundEvent> RUN_FOURS = register("froggydude.run_fours");
+    /**
+     * (v0.7.79, 2 vídeos do LM 29/11) O "tai tai tai" da marreta: o áudio original de uma vez (a voz e as pancadas), 24
+     * sílabas a 4 por segundo, uma em cada soco (6 s; duas emendas dos dois vídeos). Do pacote de voz.
+     */
+    public static final RegistryObject<SoundEvent> SMASH_CHANT = register("froggydude.smash_chant");
     /** Braço sendo arrancado. */
     public static final RegistryObject<SoundEvent> RIP = register("froggydude.rip");
     /** Ossos estalando na contorção da fase 2 (vs Grox, 5:16: "hughghuguuhuh *crack*"). */
@@ -139,6 +144,29 @@ public class ModSounds {
         for (VoiceLine line : VoiceLine.values()) {
             VOICE.put(line, register(line.soundName()));
         }
+    }
+
+    @javax.annotation.Nullable
+    private static volatile Boolean voicePack;
+
+    /**
+     * (v0.7.79) O jar tem a voz original dentro (o pacote interno, ver ClientModEvents#addVoicePack)? O jar do GitHub sem
+     * o segredo da voz não tem: aí os sons que só existem lá (o canto da marreta) não tocam e o mod usa o jeito antigo.
+     * Vale no servidor também (é o mesmo jar).
+     */
+    public static boolean voicePack() {
+        Boolean v = voicePack;
+        if (v == null) {
+            boolean found = false;
+            try {
+                var file = net.minecraftforge.fml.ModList.get().getModFileById(ModEntityTypes.MOD_ID);
+                found = file != null && java.nio.file.Files.isDirectory(file.getFile().findResource("resourcepacks", "froggydude_voz"));
+            } catch (RuntimeException ignored) {
+                // sem a lista de mods (não deveria acontecer): sem a voz
+            }
+            voicePack = v = found;
+        }
+        return v;
     }
 
     private static RegistryObject<SoundEvent> register(String name) {

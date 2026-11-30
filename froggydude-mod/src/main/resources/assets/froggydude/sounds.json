@@ -1164,6 +1164,10 @@
     "subtitle": "subtitles.froggydude.run_fours",
     "sounds": []
   },
+  "froggydude.smash_chant": {
+    "subtitle": "subtitles.froggydude.smash_chant",
+    "sounds": []
+  },
   "froggydude.sky_drop": {
     "subtitle": "subtitles.froggydude.sky_drop",
     "sounds": [
