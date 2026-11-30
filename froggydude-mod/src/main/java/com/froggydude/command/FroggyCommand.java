@@ -610,10 +610,10 @@ public final class FroggyCommand {
     private static int thought(CommandSourceStack src) {
         FroggydudeEntity f = FroggyKeeper.find(src.getServer());
         if (f == null) {
-            src.sendFailure(t("cmd.thought_none"));
+            src.sendFailure(t("thought_none"));
             return 0;
         }
-        src.sendSuccess(() -> t("cmd.thought", f.mind().describe()), false);
+        src.sendSuccess(() -> t("thought", f.mind().describe()), false);
         return 1;
     }
 
@@ -624,7 +624,7 @@ public final class FroggyCommand {
     private static int voiceDirector(CommandSourceStack src) {
         FroggydudeEntity f = FroggyKeeper.find(src.getServer());
         if (f == null) {
-            src.sendFailure(t("cmd.thought_none"));
+            src.sendFailure(t("thought_none"));
             return 0;
         }
         StringBuilder b = new StringBuilder();
