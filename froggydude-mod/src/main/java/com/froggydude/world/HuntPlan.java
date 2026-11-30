@@ -17,7 +17,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.lang.ref.WeakReference;
@@ -32,8 +31,8 @@ import java.util.UUID;
 
 /**
  * (v0.7.80, LM 29/11: "durante os 45 segundos, o froggydude fica mapeando a área e planejando o melhor jeito possível
- * para assustar/matar os jogadores"; 30/11: ele fica perto, olhando e farejando, e o plano é segredo, só no
- * {@code /froggydude pensamento}) O levantamento da contagem do manhunt e o plano que sai dele.
+ * para assustar/matar os jogadores"; 30/11: o plano é segredo, só no {@code /froggydude pensamento}; à vista ele só
+ * encara os jogadores, v0.7.81) O levantamento da contagem do manhunt e o plano que sai dele.
  * <p>
  * <b>Mapear.</b> Enquanto a contagem corre, um pouco por tick (pra não pesar no celular), ele lê o terreno em volta de
  * cada jogador (um disco de 40 blocos, de 4 em 4, do mais perto pro mais longe, e de novo quando o jogador anda):
@@ -288,17 +287,7 @@ public final class HuntPlan {
         list.add(new Spot(kind, pos.immutable()));
     }
 
-    // ---------------------------------------------------------------- o que ele olha
-
-    /** Um lugar marcado pra ele olhar enquanto mapeia (o n-ésimo, girando entre os tipos), ou null se nada ainda. */
-    @Nullable
-    public static Vec3 lookSpot(int n) {
-        List<Spot> all = new ArrayList<>();
-        for (List<Spot> l : SPOTS.values()) all.addAll(l);
-        if (all.isEmpty()) return null;
-        Spot s = all.get(Math.floorMod(n * 7, all.size()));
-        return Vec3.atBottomCenterOf(s.pos());
-    }
+    // ---------------------------------------------------------------- o que ele marcou
 
     /** Os lugares marcados (cópia), pro resto da caçada. */
     public static List<Spot> spots() {

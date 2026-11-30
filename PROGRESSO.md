@@ -11,12 +11,17 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.81** nos 45 s ele volta a só encarar (LM: o agachar farejando parecia bug); o mapa e o plano seguem por baixo.
+Próximo (LM escolheu 30/11): **"corta caminho e espera"**: quando ela foge na frente dele, ele adivinha o rumo, corre
+fora da vista até um esconderijo marcado na frente dela e espera; passou perto sem ver = bote (uns 2 min entre um e
+outro); mudou de rumo ou viu ele = caça normal. Precisa o HuntPlan seguir mapeando em volta dela depois de solto.
+
 **0.7.80** manhunt: nos 45 s ele mapeia e planeja (world/HuntPlan: lê o terreno em volta de cada jogador um pouco
 por tick; à vista ele olha os lugares, agacha farejando e encara cada um; na soltura escolhe quem caçar primeiro e o 1º
 ataque pelo terreno: mata = some da vista e emboscada; céu aberto = pulo do céu; embaixo da terra = some no escuro e o
 susto; segredo, só no /froggydude pensamento). Decisões do LM (30/11): perto/olhando/farejando; planejar quem caçar,
-esconderijos/atalhos e o 1º ataque; plano secreto. **Falta (0.7.81): usar os esconderijos/atalhos marcados durante a
-caçada inteira.** Marreta emenda no comer vivo (SMASH_PIN_SPARE). FroggyKeeper.groundAt: com o jogador embaixo da
+esconderijos/atalhos e o 1º ataque; plano secreto. **Falta: usar os esconderijos/atalhos marcados durante a
+caçada inteira (ver o "próximo" acima).** Marreta emenda no comer vivo (SMASH_PIN_SPARE). FroggyKeeper.groundAt: com o jogador embaixo da
 terra, procura o chão perto da altura dele primeiro. Teste: `CLEAN_DATA=1` no run_trace.sh (scratchpad) limpa o
 froggydude.dat do mundo de teste (patch_data.py: sem diretor de tensão, entrada já vista).
 

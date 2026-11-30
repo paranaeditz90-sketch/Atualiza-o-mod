@@ -1,4 +1,4 @@
-# Froggydude - v0.7.80: manhunt, os 45 s mapeando e planejando; marreta emenda no comer vivo (sobre a v0.7.79)
+# Froggydude - v0.7.81: manhunt, nos 45 s ele volta a só encarar (sobre a v0.7.80)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,16 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.80):
+O que testar agora (v0.7.81):
+- **Nos 45 s do manhunt ele só encara** (LM 30/11, com print dele agachado de quatro: "acho que é o certo ele ficar
+  encarando os jogadores, fica parecendo bug ele assim"): saiu o agachar farejando e o olhar em volta. Ele fica em pé
+  te encarando a contagem inteira; com mais de um jogador, encara um de cada vez (uns 3 s cada), e nos últimos 3 s
+  quem está mais perto. De vez em quando só o som de farejar. O mapa e o plano continuam rodando por baixo, em
+  segredo, igual na 0.7.80 (quem caçar primeiro e o 1º ataque pelo terreno).
+  - Testado: 45 s em pé, virado pro jogador o tempo todo (a mira da cabeça ficou em 0° em todas as amostras); o plano
+    saiu e o 1º ataque foi o pulo do céu, como antes.
+
+O que tinha pra testar na v0.7.80:
 - **Manhunt: nos 45 s ele mapeia a área e planeja** (LM 29/11: "durante os 45 segundos, o froggydude fica mapeando a área
   e planejando o melhor jeito possível para assustar/matar os jogadores"; 30/11 tu escolheu: perto, olhando e
   farejando; planejar quem caçar primeiro, esconderijos e atalhos e o 1º ataque pelo terreno; o plano é segredo):

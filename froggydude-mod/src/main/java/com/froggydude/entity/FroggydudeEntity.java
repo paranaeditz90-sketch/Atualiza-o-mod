@@ -1423,90 +1423,44 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     // ---------------- (v0.7.80) os 45 s do manhunt: mapeando à vista, e o plano ----------------
 
-    /** O "passo" do levantamento: olhar um lugar, farejar agachado ou medir alguém. */
-    private enum SurveyBeat { LOOK, SNIFF, MEASURE }
-
-    private SurveyBeat surveyBeat = SurveyBeat.MEASURE;
+    /** Até quando ele encara quem está encarando agora, e quem é (com mais de um jogador, ele alterna). */
     private int surveyBeatEnd;
-    private int surveyBeatN;
     private int surveyWhoTurn;
     @Nullable
-    private Vec3 surveyLook;
-    @Nullable
     private UUID surveyWho;
-    /** Agachado de quatro farejando (a pose parada da caçada) por mais tantos ticks. */
-    private int surveyCrouch;
 
     /**
-     * (v0.7.80, LM 30/11: "perto, olhando e farejando") A contagem do manhunt: ele fica onde apareceu, mas não parado
-     * encarando: olha devagar pros lugares que está marcando (a mata, o breu, a água, o mirante), agacha de quatro e
-     * fareja, e de tempos em tempos encara um jogador uns segundos (medindo). Nos últimos 3 s, encara o mais perto. O
-     * mapa e o plano são segredo ({@link HuntPlan}; só no /froggydude pensamento).
+     * (v0.7.80) A contagem do manhunt: o mapa e o plano rodam por baixo, em segredo ({@link HuntPlan}; só no
+     * /froggydude pensamento). (v0.7.81, LM 30/11: "acho que é o certo ele ficar encarando os jogadores, fica parecendo
+     * bug ele assim", sobre ele agachado de quatro farejando) À vista, ele só encara: com vários jogadores, uns 3 s cada
+     * um, medindo; nos últimos 3 s, quem está mais perto. De vez em quando, só o som de farejar.
      */
     private void surveyTick(ServerLevel level, @Nullable Player starter) {
         HuntPlan.tick(level, this);
         long left = Manhunt.ticksLeft(level.getServer());
-        if (this.tickCount >= surveyBeatEnd) nextSurveyBeat(level, starter, left);
-        switch (surveyBeat) {
-            case MEASURE -> {
-                Player who = surveyWho == null ? null : level.getPlayerByUUID(surveyWho);
-                if (who == null) who = starter;
-                if (who != null) surveyLookAt(who.getX(), who.getEyeY(), who.getZ(), 14F, 6F);
-            }
-            case LOOK -> {
-                if (surveyLook != null) surveyLookAt(surveyLook.x, surveyLook.y, surveyLook.z, 5F, 3F);
-            }
-            case SNIFF -> {
-                surveyCrouch = Math.max(0, surveyBeatEnd - this.tickCount);
-                if (surveyLook != null) surveyLookAt(surveyLook.x, this.getY(), surveyLook.z, 3F, 3F);
-                int t = surveyBeatEnd - this.tickCount;
-                if (t == 44 || t == 18) this.playSound(ModSounds.SNIFF.get(), 1.1F, 0.85F + this.getRandom().nextFloat() * 0.3F);
-            }
-        }
-        if (surveyBeat != SurveyBeat.SNIFF) surveyCrouch = 0;
+        if (this.tickCount >= surveyBeatEnd) nextStare(level, starter, left);
+        Player who = surveyWho == null ? null : level.getPlayerByUUID(surveyWho);
+        if (who == null) who = starter;
+        if (who != null) surveyLookAt(who.getX(), who.getEyeY(), who.getZ(), 14F, 6F);
+        if (this.tickCount % 120 == 60) this.playSound(ModSounds.SNIFF.get(), 0.9F, 0.85F + this.getRandom().nextFloat() * 0.3F);
         if (this.tickCount % 20 == 0) mind.setPlan(HuntPlan.progress());
     }
 
-    private void nextSurveyBeat(ServerLevel level, @Nullable Player starter, long left) {
-        surveyBeatN++;
+    /** O próximo a encarar: os jogadores em volta, um de cada vez; no fim da contagem, o mais perto. */
+    private void nextStare(ServerLevel level, @Nullable Player starter, long left) {
         if (left <= 60) {
-            // o fim da contagem: encara quem está mais perto (o plano não aparece)
-            surveyBeat = SurveyBeat.MEASURE;
             Player near = level.getNearestPlayer(this, 128.0D);
             surveyWho = near != null ? near.getUUID() : starter != null ? starter.getUUID() : null;
             surveyBeatEnd = this.tickCount + (int) left + 40;
             return;
         }
-        switch (surveyBeatN % 5) {
-            case 1 -> {
-                surveyBeat = SurveyBeat.MEASURE;
-                List<ServerPlayer> all = new ArrayList<>();
-                for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
-                    if (p.level() == this.level() && p.isAlive() && !p.isSpectator() && !p.isCreative()) all.add(p);
-                }
-                all.sort(java.util.Comparator.comparing(ServerPlayer::getUUID));
-                surveyWho = all.isEmpty() ? (starter != null ? starter.getUUID() : null) : all.get(Math.floorMod(surveyWhoTurn++, all.size())).getUUID();
-                surveyBeatEnd = this.tickCount + 50 + this.getRandom().nextInt(21);
-            }
-            case 3 -> {
-                surveyBeat = SurveyBeat.SNIFF;
-                surveyLook = surveySpot();
-                surveyBeatEnd = this.tickCount + 50;
-            }
-            default -> {
-                surveyBeat = SurveyBeat.LOOK;
-                surveyLook = surveySpot();
-                surveyBeatEnd = this.tickCount + 35 + this.getRandom().nextInt(21);
-            }
+        List<ServerPlayer> all = new ArrayList<>();
+        for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
+            if (p.level() == this.level() && p.isAlive() && !p.isSpectator() && !p.isCreative()) all.add(p);
         }
-    }
-
-    /** Pra onde olhar: um lugar que ele marcou; sem nada marcado ainda, um rumo em volta (uma volta inteira aos poucos). */
-    private Vec3 surveySpot() {
-        Vec3 spot = HuntPlan.lookSpot(surveyBeatN);
-        if (spot != null) return spot;
-        double a = Math.toRadians(surveyBeatN * 137.5D);
-        return new Vec3(this.getX() + Math.cos(a) * 20.0D, this.getEyeY(), this.getZ() + Math.sin(a) * 20.0D);
+        all.sort(java.util.Comparator.comparing(ServerPlayer::getUUID));
+        surveyWho = all.isEmpty() ? (starter != null ? starter.getUUID() : null) : all.get(Math.floorMod(surveyWhoTurn++, all.size())).getUUID();
+        surveyBeatEnd = this.tickCount + 50 + this.getRandom().nextInt(21);
     }
 
     /**
@@ -1533,7 +1487,6 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * sem sorteio, por até 3 minutos.
      */
     public void applyHuntPlan(HuntPlan.Plan plan) {
-        surveyCrouch = 0;
         this.setXRot(0F);
         mind.setPlan(plan.targetName() + " primeiro: " + plan.why());
         int window = 20 * 180;
@@ -4474,8 +4427,6 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             Player look = holdLookAt == null ? null : this.level().getPlayerByUUID(holdLookAt);
             if (this.level() instanceof ServerLevel hl && HuntPlan.surveying(hl.getServer())) surveyTick(hl, look);
             else if (look != null) faceTarget(look);
-        } else {
-            surveyCrouch = 0;
         }
         // (v0.7.69) Sumiu da vista dele (os olhos da Mente: na frente, na luz, sem parede) por 8 s: larga o alvo e vai no
         // FARO (FroggyTrackGoal), pelo caminho que ela fez. A 0.7.68 tinha tirado isso: com alvo e sem ver, o combate
@@ -4769,7 +4720,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         double dx = this.getX() - this.xo;
         double dz = this.getZ() - this.zo;
         double speed = Math.sqrt(dx * dx + dz * dz);
-        boolean chasing = this.getTarget() != null || isFrenzyActive() || tracking || surveyCrouch > 0;
+        boolean chasing = this.getTarget() != null || isFrenzyActive() || tracking;
 
         if (speed > 0.02D) movingHold = 8;
         else if (movingHold > 0) movingHold--;
