@@ -11,6 +11,8 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.96** a decolagem do pulo do céu (#80, 2ª parte do 1º emote; prévia aprovada pelo LM): o começo do emote (0-1,17 s) comprimido pro ritmo do vídeo (braços lá atrás aos 0,4 s), `tools/anim/adaptadas/sky_decola.json`; `build_anims` emenda: decolagem adaptada + segura a pose até SKY_LAPIS + a nossa queda desde SKY_ABRE_V. O servidor solta o pulo no tick 11 (FroggyCombatGoal.SKY_LAUNCH = 8 + MAIN_BLEND): a animação no cliente conta depois da mistura de 3 ticks. Próximo emote: Horror Chase, prévia primeiro.
+
 **0.7.95** a corrida de quatro original (#80, 1º emote). O loop do emote foi convertido pro nosso esqueleto quadro a
 quadro: o giro do corpo, que no esqueleto do emote tem outro pivô, vai pro root com a posição compensada
 (o = desloc + P - R·P). Comprimido de 0,75 s pra 0,25 s (o nosso ritmo; mainAnimSpeed não mudou) e gravado em

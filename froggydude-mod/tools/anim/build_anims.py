@@ -666,7 +666,7 @@ SKY_PERNA = -50      # perna direita pra frente na queda; a esquerda fica reta (
 SKY_BALANCO = 10     # a cabeça balança de leve pros lados só caindo
 SKY_CICLO = 0.6      # uma ida e volta da cabeça (s)
 SKY_VY = 2.8         # FroggyCombatGoal.SKY_VY (blocos/tick na saída)
-SKY_DECOLA = 0.4     # FroggyCombatGoal.SKY_LAUNCH (8 ticks)
+SKY_DECOLA = 0.4     # o pulo no tempo da animação: FroggyCombatGoal.SKY_LAUNCH (11 ticks) menos a mistura (MAIN_BLEND = 3)
 
 
 def _sky_voo(v0=SKY_VY):
@@ -1599,6 +1599,23 @@ def adaptada(name, ground=True):
 # (v0.7.95, LM 29/11: "a mesma dele correr de 4") a corrida de quatro é a adaptada, no nosso ritmo de 0,25 s por
 # passada (a velocidade da animação segue a do chão, mainAnimSpeed). O galope antigo (GALLOP) continua na escalada.
 ANIMS["run"] = adaptada("run")
+
+
+def adaptada_keys(name):
+    """Os quadros de uma adaptada como (tempo, pose), pra emendar com poses nossas."""
+    a = json.load(open(os.path.join(ADAPT_DIR, name + ".json")))
+    ts = sorted({float(t) for chans in a["bones"].values() for kf in chans.values() for t in kf})
+    return [(round(t, 4), sample(a, t)) for t in ts]
+
+
+# (v0.7.96, LM 29/11: "ele pula quando já tá bem para trás os braços, ele fica até a uma altura bem alta e aí toca a
+# nossa animação de cair") o pulo do céu: a decolagem é a do mesmo emote da corrida (os braços sobem pelos lados e são
+# jogados pra trás, agachando), no ritmo do vídeo original: os braços chegam lá atrás aos 0,4 s, quando o servidor solta
+# o pulo (SKY_DECOLA; o "raratatato" continua sincronizado). Sobe segurando essa pose até 80% da altura (SKY_LAPIS) e
+# aí vem a nossa queda (o V de zumbi, o pisão, a cabeça balançando), como antes.
+_DECOLA = adaptada_keys("sky_decola")
+ANIMS["sky_drop"] = animation(SKY_FIM, _DECOLA + [(SKY_LAPIS, _DECOLA[-1][1])]
+                              + [k for k in _SKY if k[0] >= SKY_ABRE_V - 1e-9], "hold_on_last_frame")
 
 
 def main():

@@ -88,7 +88,10 @@ public class FroggyCombatGoal extends Goal {
     // no plano no tick 61. Era 1,5 (~12 blocos, 36 ticks): dava pra acompanhar ele subindo sem tirar o olho.
     // A animação "sky_drop" tem os tempos no ar tirados desta mesma conta (tools/anim/build_anims.py, SKY_VY).
     private static final double SKY_VY = 2.8D;
-    private static final int SKY_LAUNCH = 8;
+    // (v0.7.96) a decolagem do emote (os braços jogados pra trás) chega aos 0,4 s da animação, e a animação no cliente
+    // começa a contar só depois da mistura (FroggydudeEntity.MAIN_BLEND = 3 ticks): no tick 8 ele saía do chão ainda de
+    // braços pra cima. Sai no 0,4 s da animação, como na conta do build_anims (SKY_DECOLA).
+    private static final int SKY_LAUNCH = 8 + FroggydudeEntity.MAIN_BLEND;
     private static final double SKY_MIN_DIST = 7.0D;
     private static final double SKY_MAX_DIST = 20.0D;
 

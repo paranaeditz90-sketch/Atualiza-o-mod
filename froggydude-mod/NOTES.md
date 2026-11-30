@@ -1,4 +1,4 @@
-# Froggydude - v0.7.95: a corrida de quatro original, adaptada do emote (sobre a v0.7.94)
+# Froggydude - v0.7.96: a decolagem do pulo do céu com o começo do emote (sobre a v0.7.95)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,24 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.95):
+O que testar agora (v0.7.96):
+- **A decolagem do pulo do céu** (LM 29/11: "ele pula quando já tá bem para trás os braços, ele fica até a uma altura
+  bem alta e aí toca a nossa animação de cair"). Prévia aprovada pelo LM em 30/11 ("MDS, CINEMA!").
+  - A preparação agora é o começo do mesmo emote da corrida: os braços sobem pelos lados em V, são jogados pra trás com
+    ele agachando, e aí ele sai do chão.
+  - Ele sobe segurando essa pose (braços pra trás, corpo dobrado) até lá em cima. Aí vem a nossa queda, igual a antes: o
+    braço de zumbi, o pisão e a cabeça balançando.
+  - O ritmo é o do vídeo original do FroggyDude: os braços chegam lá atrás aos 0,4 s. O emote tocado parado é quase 2x
+    mais lento.
+  - Por dentro: o servidor solta o pulo 3 ticks depois (tick 11 em vez de 8). A animação no teu jogo começa a contar só
+    depois da mistura entre animações (3 ticks); sem isso, ele saía do chão ainda de braços pra cima. O "raratatato"
+    continua começando junto com o movimento.
+  - Crédito no COPYRIGHT, como a corrida.
+- Pra testar: deixa ele te caçar até ele dar o pulo do céu, ou `/summon froggydude:froggydude ~ ~ ~10
+  {DebugAttack:"SKY_DROP"}` (ele só usa esse ataque).
+- Próximo: o Horror Chase (a fase 2 congelando na pose contorcida e depois correndo), primeiro em prévia.
+
+O que tinha pra testar na v0.7.95:
 - **A corrida de quatro original** (LM 29/11: "a mesma dele correr de 4 (tá até com a poeira mano)"). É o 1º dos emotes
   (#80).
   - A "run" (ele caçando de quatro) agora é a animação do emote, adaptada pro corpo do FroggyDude:
