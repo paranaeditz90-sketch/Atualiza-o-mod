@@ -1329,6 +1329,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         // (v0.7.84) cortando caminho no manhunt: ele já está escondido na frente dela, a emboscada por trás espera
         if (cuttingOff()) return;
         if (this.distanceTo(p) > 40.0F || com.froggydude.player.PlayerSight.sees(p, this) || !denseForest(p)) return;
+        if (FroggyKeeper.seenByAnyone(this)) return; // (v0.7.89) outro jogador olhando: não some na frente dele
         if (!test && !planned && this.getRandom().nextInt(6) != 0) {
             ambushReadyAt = this.tickCount + 200;
             return;
@@ -1566,7 +1567,10 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
                 if (!ambushFree(level, at) || !ambushFree(level, at.above()) || !ambushFree(level, at.above(2))) continue;
                 if (!level.getBlockState(at.below()).isFaceSturdy(level, at.below(), net.minecraft.core.Direction.UP)) continue;
                 Vec3 v = Vec3.atBottomCenterOf(at);
-                if (Math.abs(v.y - p.getY()) > 1.5D || com.froggydude.world.FroggyKeeper.visible(level, p, at)) break;
+                if (Math.abs(v.y - p.getY()) > 1.5D || com.froggydude.world.FroggyKeeper.visible(level, p, at)
+                        || com.froggydude.world.FroggyKeeper.visibleToAnyone(level, at)) {
+                    break;
+                }
                 if (!ambushClear(level, v, p.position())) break;
                 return v;
             }
@@ -1966,7 +1970,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         // (v0.7.88, LM 25/11: "se o mod perceber que o froggydude parou de agir/pensar durante 1 minuto, ele recarrega
         // automaticamente (reload) para continuar a caçada (o jogador não percebe)") destravou há pouco e travou de novo:
         // 1 min sem agir. Recarrega (o mesmo FroggyDude, do zero por dentro), se ninguém estiver vendo
-        if (this.tickCount - softResetAt <= 20 * 45 && !seenByAnyone(server)) {
+        if (this.tickCount - softResetAt <= 20 * 45 && !FroggyKeeper.seenByAnyone(this)) {
             reloadAi(server, near);
             return;
         }
@@ -1994,14 +1998,6 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         setFroggyState(FroggyState.CHASE);
         setTarget(near);
         brainLog("destravei: fiquei 30 s parado sem motivo, volto pra cima de " + near.getScoreboardName());
-    }
-
-    /** (v0.7.88) Algum jogador está vendo ele agora (pelo que a tela dele conta)? */
-    private boolean seenByAnyone(ServerLevel level) {
-        for (ServerPlayer p : level.players()) {
-            if (!p.isSpectator() && p.distanceToSqr(this) < 128.0D * 128.0D && com.froggydude.player.PlayerSight.sees(p, this)) return true;
-        }
-        return false;
     }
 
     /**
@@ -2899,6 +2895,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         walkAwayFrom = p.position(); // se andar mais, é pra longe de onde ela está agora (ela pode ter vindo atrás)
         if (this.distanceTo(p) < 64.0F && FroggyKeeper.visible(level, p, this.blockPosition())) return false;
+        if (FroggyKeeper.seenByAnyone(this)) return false; // (v0.7.89) outro jogador olhando: não some na frente dele
         BlockPos spot = FroggyKeeper.findSpot(level, p, 48.0D, 80.0D, FroggyKeeper.Sight.HIDDEN, this.getRandom());
         if (spot == null || FroggyKeeper.visible(level, p, spot)) return false; // sem lugar escondido agora
         this.getNavigation().stop();

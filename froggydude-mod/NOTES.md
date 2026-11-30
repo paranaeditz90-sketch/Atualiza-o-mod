@@ -1,4 +1,4 @@
-# Froggydude - v0.7.88: autocorreção (demorando demais, recarregar) (sobre a v0.7.87)
+# Froggydude - v0.7.89: ele nunca aparece nem some na tua frente (sobre a v0.7.88)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,22 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.88):
+O que testar agora (v0.7.89):
+- **Ninguém vê ele surgir nem sumir** (LM 25/11: "o teletransporte deveria ser dinâmico, nenhum jogador pode ver ele
+  surgindo do nada/teleportando e o teletransporte deve ter sempre um porquê"; "fica estranho olhar para trás e ver o
+  Froggydude sumir e aparecer do teu lado").
+  - Quando ele reaparece escondido (voltando de longe ou de outra dimensão no manhunt, chegando na invasão, voltando
+    depois de morrer ou da trégua, o diretor trazendo ele de volta, a emboscada na mata, o ir embora e sumir), o lugar
+    tem que estar fora da vista de TODOS os jogadores, não só de quem ele caça.
+  - Se não tiver lugar escondido agora, ele não aparece: tenta de novo no segundo seguinte. Antes, sem lugar escondido,
+    ele aceitava qualquer lugar e podia aparecer na tua cara.
+  - E ele só some se ninguém estiver vendo ele naquela hora.
+  - Ficam como eram as cenas em que aparecer é o susto: o beco sem saída (cara a cara), a volta pela cama (tu dormindo),
+    o vislumbre no canto do olho e o "I see you" nas costas.
+  - Testado: preso numa caixa a 85 blocos, o manhunt trouxe ele pra perto em 10 s, nas costas e de lado do jogador
+    (fora da vista), e ele caiu com o pulo do céu.
+
+O que tinha pra testar na v0.7.88:
 - **Autocorreção** (LM 25/11: "o froggydude vê que tá demorando demais para pegar o player, sendo que já era para ele
   ter chegado. Aí ele vê o local onde tá e planeja para sair dali/teleporta, e se o mod perceber que o froggydude parou
   de agir/pensar durante 1 minuto, ele recarrega automaticamente (reload) para continuar a caçada (o jogador não

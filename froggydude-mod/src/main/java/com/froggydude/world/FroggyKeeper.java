@@ -142,6 +142,8 @@ public final class FroggyKeeper {
     public static boolean bringNear(FroggydudeEntity froggy, ServerPlayer player, double minD, double maxD, Sight sight) {
         // (v0.7.35) se remontando, os pedaços estão no chão onde ele morreu: só depois de levantar (quem chamou tenta de novo)
         if (froggy.isReviving()) return false;
+        // (v0.7.89) ninguém pode ver ele sumir: alguém olhando, fica pra depois
+        if (sight == Sight.HIDDEN && seenByAnyone(froggy)) return false;
         ServerLevel level = player.serverLevel();
         BlockPos spot = findSpot(level, player, minD, maxD, sight, level.random);
         if (spot == null) return false;
@@ -174,7 +176,9 @@ public final class FroggyKeeper {
     public static BlockPos findSpot(ServerLevel level, ServerPlayer player, double minD, double maxD, Sight sight,
                                     RandomSource random) {
         boolean underground = !level.canSeeSky(BlockPos.containing(player.getEyePosition()));
-        for (int pass = 0; pass < 2; pass++) {
+        // (v0.7.89, LM 25/11: "nenhum jogador pode ver ele surgindo do nada") escondido não cai pro "qualquer um": sem
+        // lugar fora da vista agora, não aparece (quem chamou tenta de novo no próximo segundo)
+        for (int pass = 0; pass < (sight == Sight.HIDDEN ? 1 : 2); pass++) {
             Sight want = pass == 0 ? sight : Sight.ANY;
             for (int i = 0; i < 40; i++) {
                 double a;
@@ -193,12 +197,33 @@ public final class FroggyKeeper {
                 int z = Mth.floor(player.getZ() + Math.sin(a) * d);
                 BlockPos found = groundAt(level, x, Mth.floor(player.getY()), z, underground);
                 if (found == null) continue;
-                if (want == Sight.HIDDEN && visible(level, player, found)) continue;
+                if (want == Sight.HIDDEN && (visible(level, player, found) || visibleToAnyone(level, found))) continue;
                 if ((want == Sight.IN_VIEW || want == Sight.SIDE_VIEW) && !visible(level, player, found)) continue;
                 return found;
             }
         }
         return null;
+    }
+
+    /** (v0.7.89) Algum jogador (a até 128 blocos) está vendo ele agora (pelo que a tela de cada um conta)? */
+    public static boolean seenByAnyone(FroggydudeEntity froggy) {
+        if (!(froggy.level() instanceof ServerLevel level)) return false;
+        for (ServerPlayer p : level.players()) {
+            if (!p.isSpectator() && p.distanceToSqr(froggy) < 128.0D * 128.0D
+                    && com.froggydude.player.PlayerSight.sees(p, froggy)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** (v0.7.89) Algum jogador (a até 128 blocos) enxerga esse lugar (o chão ou a altura da cabeça dele)? */
+    public static boolean visibleToAnyone(ServerLevel level, BlockPos at) {
+        for (ServerPlayer p : level.players()) {
+            if (p.isSpectator() || p.distanceToSqr(at.getX(), at.getY(), at.getZ()) > 128.0D * 128.0D) continue;
+            if (visible(level, p, at) || visible(level, p, at.above())) return true;
+        }
+        return false;
     }
 
     /**
@@ -220,15 +245,7 @@ public final class FroggyKeeper {
             int z = Mth.floor(target.getZ() + Math.sin(a) * d);
             BlockPos found = groundAt(level, x, Mth.floor(target.getY()), z, underground);
             if (found == null || Math.abs(found.getY() - target.getY()) > 3.0D) continue;
-            boolean seen = false;
-            for (ServerPlayer p : level.players()) {
-                if (p.isSpectator() || p.distanceToSqr(found.getX(), found.getY(), found.getZ()) > 128.0D * 128.0D) continue;
-                if (visible(level, p, found) || visible(level, p, found.above())) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (!seen) return found;
+            if (!visibleToAnyone(level, found)) return found;
         }
         return null;
     }

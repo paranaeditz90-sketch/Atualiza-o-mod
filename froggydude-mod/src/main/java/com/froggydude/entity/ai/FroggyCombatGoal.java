@@ -1488,14 +1488,12 @@ public class FroggyCombatGoal extends Goal {
         if (lateStage < 1 || waited < LATE_ESCAPE || now < lateEscapeReady || now % 20 != 0) return false;
         if (!(froggy.level() instanceof ServerLevel level)) return false;
         // ninguém pode ver ele sumir: alguém olhando, espera
-        for (ServerPlayer o : level.players()) {
-            if (!o.isSpectator() && o.distanceToSqr(froggy) < 128.0D * 128.0D && PlayerSight.sees(o, froggy)) {
-                if (now - lateSeenLogAt >= 200) {
-                    lateSeenLogAt = now;
-                    froggy.brainLog("autocorreção: empacado, mas " + o.getScoreboardName() + " está me vendo: espero sair da vista");
-                }
-                return false;
+        if (com.froggydude.world.FroggyKeeper.seenByAnyone(froggy)) {
+            if (now - lateSeenLogAt >= 200) {
+                lateSeenLogAt = now;
+                froggy.brainLog("autocorreção: empacado, mas tem gente me vendo: espero sair da vista");
             }
+            return false;
         }
         BlockPos spot = com.froggydude.world.FroggyKeeper.findHiddenFromAll(level, p, 10.0D, 18.0D, froggy.getRandom());
         if (spot == null) {

@@ -11,6 +11,10 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.89** teleporte nunca visto (FroggyKeeper: Sight.HIDDEN sem cair pro ANY e fora da vista de todos,
+visibleToAnyone; bringNear escondido só com ninguém vendo, seenByAnyone; o ir embora e a emboscada também). Cenas em
+que aparecer é o susto ficam (beco, cama, vislumbre, "I see you").
+
 **0.7.88** autocorreção (FroggyCombatGoal.lateWatch/lateAct: 25 s sem chegar mais perto, caçando de verdade = muda o
 caminho; +20 s = sai escondido pra trás dela, FroggyKeeper.findHiddenFromAll, só sem ninguém vendo, 1 por minuto;
 FroggydudeEntity.watchdog: travou de novo até 45 s depois do destravar = reloadAi, salva e põe de volta o mesmo
