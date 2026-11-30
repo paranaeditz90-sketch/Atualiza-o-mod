@@ -67,6 +67,9 @@ public final class Mind {
     private long lastRumor = -100000L;
     private Vec3 lastClue = Vec3.ZERO;
     private String thought = "calmo";
+    /** (v0.7.80) O plano do manhunt (ou o levantamento em andamento), só pro /froggydude pensamento: é segredo. */
+    @Nullable
+    private String planText;
 
     public Mind(FroggydudeEntity f) {
         this.f = f;
@@ -382,10 +385,17 @@ public final class Mind {
         return n[i];
     }
 
+    /** (v0.7.80) O plano do manhunt ou o que ele já mapeou na contagem; null apaga. */
+    public void setPlan(@Nullable String text) {
+        if (text != null && !text.equals(planText) && !text.startsWith("mapeando")) f.brainLog("plano: " + text);
+        planText = text;
+    }
+
     /** Pro comando: o que ele está pensando agora. */
     public String describe() {
         Player s = subject();
         StringBuilder b = new StringBuilder(thought);
+        if (planText != null) b.append(" | ").append(planText.startsWith("mapeando") ? "" : "plano: ").append(planText);
         if (s != null) {
             b.append(" | foco: ").append(s.getScoreboardName()).append(", certeza ").append(Math.round(awareness(s) * 100)).append('%');
             if (searchSince >= 0) {

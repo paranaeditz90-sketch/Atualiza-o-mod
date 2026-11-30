@@ -173,6 +173,7 @@ public final class FroggyKeeper {
     @Nullable
     public static BlockPos findSpot(ServerLevel level, ServerPlayer player, double minD, double maxD, Sight sight,
                                     RandomSource random) {
+        boolean underground = !level.canSeeSky(BlockPos.containing(player.getEyePosition()));
         for (int pass = 0; pass < 2; pass++) {
             Sight want = pass == 0 ? sight : Sight.ANY;
             for (int i = 0; i < 40; i++) {
@@ -190,7 +191,7 @@ public final class FroggyKeeper {
                 double d = minD + random.nextDouble() * (maxD - minD);
                 int x = Mth.floor(player.getX() + Math.cos(a) * d);
                 int z = Mth.floor(player.getZ() + Math.sin(a) * d);
-                BlockPos found = groundAt(level, x, Mth.floor(player.getY()), z);
+                BlockPos found = groundAt(level, x, Mth.floor(player.getY()), z, underground);
                 if (found == null) continue;
                 if (want == Sight.HIDDEN && visible(level, player, found)) continue;
                 if ((want == Sight.IN_VIEW || want == Sight.SIDE_VIEW) && !visible(level, player, found)) continue;
@@ -200,10 +201,18 @@ public final class FroggyKeeper {
         return null;
     }
 
+    /**
+     * Um chão firme com 3 de ar em cima nessa coluna, de 14 abaixo a 10 acima do jogador, de cima pra baixo. (v0.7.80)
+     * Com o jogador embaixo da terra ({@code nearest}), do mais perto da altura dele pro mais longe: de cima pra baixo
+     * achava primeiro o chão lá de cima (o teto da caverna, a superfície) e ele aparecia fora da vista (no manhunt, os
+     * 45 s "sempre à vista" viravam ele em cima da caverna).
+     */
     @Nullable
-    private static BlockPos groundAt(ServerLevel level, int x, int y0, int z) {
+    private static BlockPos groundAt(ServerLevel level, int x, int y0, int z, boolean nearest) {
         if (!level.hasChunkAt(new BlockPos(x, y0, z))) return null;
-        for (int dy = 10; dy >= -14; dy--) {
+        for (int i = 0; i <= 28; i++) {
+            int dy = nearest ? ((i & 1) == 0 ? -(i / 2) : (i + 1) / 2) : 10 - i; // perto: 0, +1, -1, +2...; senão: 10..-14
+            if (dy > 10 || dy < -14) continue;
             BlockPos p = new BlockPos(x, y0 + dy, z);
             if (!level.isInWorldBounds(p)) continue;
             if (free(level, p) && free(level, p.above()) && free(level, p.above(2))

@@ -168,6 +168,13 @@ final class JumpScare {
         return true;
     }
 
+    /** (v0.7.80) Até esse tick do froggy, o plano do manhunt quer abrir com este susto. */
+    private int plannedUntil;
+
+    void plan(int untilTick) {
+        plannedUntil = untilTick;
+    }
+
     private boolean maybeStart(LivingEntity target, double dist) {
         if (!(target instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return false;
         if (!(froggy.level() instanceof ServerLevel level)) return false;
@@ -182,12 +189,19 @@ final class JumpScare {
             FroggyWorldData.get(level).setDirty();
         }
         boolean forced = froggy.takeForcedJumpscare();
+        // (v0.7.80) o plano do manhunt (embaixo da terra): na 1ª vez que ela perder ele de vista, sem os dias nem o sorteio
+        boolean planned = froggy.tickCount < plannedUntil;
         if (!forced) {
-            if (now < st.jumpscareAt || dist < 6.0D || dist > 48.0D || !p.onGround()) return false;
-            // acabou de perder ele de vista (o cliente conta: 1,5 s sem ver)
-            if (PlayerSight.unseenFor(p, froggy) != 30) return false;
-            if (froggy.getRandom().nextFloat() > CHANCE) return false;
+            if ((now < st.jumpscareAt && !planned) || dist < 6.0D || dist > 48.0D || !p.onGround()) return false;
+            // acabou de perder ele de vista (o cliente conta: 1,5 s sem ver). Com o plano: não está vendo há 1,5 s ou
+            // mais (no escuro ela pode nem ter visto ele ainda)
+            int unseen = PlayerSight.unseenFor(p, froggy);
+            if (planned ? (unseen >= 0 ? unseen < 30 : PlayerSight.sees(p, froggy)) : unseen != 30) return false;
+            if (!planned && froggy.getRandom().nextFloat() > CHANCE) return false;
         }
+        if (planned) froggy.brainLog("plano: o susto no escuro saiu");
+        plannedUntil = 0;
+        froggy.endMelt();
         st.jumpscareAt = now + EVERY;
         FroggyWorldData.get(level).setDirty();
         who = p.getUUID();

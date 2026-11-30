@@ -74,8 +74,12 @@ public final class Manhunt {
         if (froggy != null) {
             froggy.setHealth(froggy.getMaxHealth());
             froggy.setTarget(null);
-            froggy.holdStill(head * 20, starter);
+            // (v0.7.80) +3 s de folga: quem solta é o fim da contagem (tick abaixo, que confere de 1 em 1 s e já sabe
+            // o plano). Antes o "parado" dele acabava uns ticks antes e ele atacava sem plano no meio
+            froggy.holdStill(head * 20 + 60, starter);
         }
+        // (v0.7.80) nos 45 s ele mapeia a área e planeja (HuntPlan), à vista e em segredo
+        HuntPlan.begin(server);
         Component sub = mode == ManhuntMode.SPEEDRUN
                 ? Component.translatable("froggydude.manhunt.goal.speedrun")
                 : Component.translatable("froggydude.manhunt.goal.survive", days);
@@ -88,7 +92,18 @@ public final class Manhunt {
         data.respawnAt = -1;
         data.setDirty();
         FroggydudeEntity froggy = FroggyKeeper.find(server);
-        if (froggy != null) froggy.holdStill(0, null);
+        if (froggy != null) {
+            froggy.holdStill(0, null);
+            froggy.mind().setPlan(null);
+        }
+        HuntPlan.clear();
+    }
+
+    /** (v0.7.80) Quanto falta pra ele ser solto (ticks; 0 = já solto ou sem manhunt). */
+    public static long ticksLeft(MinecraftServer server) {
+        FroggyWorldData data = FroggyWorldData.get(server);
+        if (!data.manhuntActive || data.released) return 0L;
+        return Math.max(0L, data.releaseAt - server.overworld().getGameTime());
     }
 
     public static boolean isActive(MinecraftServer server) {
@@ -128,6 +143,7 @@ public final class Manhunt {
         if (!data.manhuntActive || data.released) return;
         long now = server.overworld().getGameTime();
         data.releaseAt = Math.max(now, data.releaseAt - HIT_PENALTY);
+        HuntPlan.provoked(hitter);
         data.setDirty();
         Component warn = Component.translatable(data.manhuntMode == ManhuntMode.SPEEDRUN
                 ? "froggydude.manhunt.hit_warn" : "froggydude.manhunt.hit_warn.survive")
@@ -169,7 +185,16 @@ public final class Manhunt {
             FroggydudeEntity froggy = FroggyKeeper.find(server);
             if (froggy != null) {
                 froggy.holdStill(0, null);
-                ServerPlayer first = nearestRunner(server, froggy);
+                // (v0.7.80) o plano dos 45 s: quem caçar primeiro e o 1º ataque pelo terreno (segredo)
+                ServerPlayer first = null;
+                if (froggy.level() instanceof ServerLevel fl) {
+                    HuntPlan.Plan plan = HuntPlan.decide(fl, froggy);
+                    if (plan != null) {
+                        first = server.getPlayerList().getPlayer(plan.target());
+                        if (first != null) froggy.applyHuntPlan(plan);
+                    }
+                }
+                if (first == null) first = nearestRunner(server, froggy);
                 if (first != null) froggy.setTarget(first); // ao mirar alguém ele já fala ("hey, humans!")
             }
             titleAll(server, Component.translatable("froggydude.manhunt.run"), Component.empty());
@@ -280,8 +305,12 @@ public final class Manhunt {
         data.respawnAt = -1;
         data.setDirty();
         titleAll(server, Component.translatable("froggydude.manhunt.win"), reason);
+        HuntPlan.clear();
         FroggydudeEntity froggy = FroggyKeeper.find(server);
-        if (froggy != null) froggy.loseManhunt();
+        if (froggy != null) {
+            froggy.mind().setPlan(null);
+            froggy.loseManhunt();
+        }
     }
 
     /** Ele pegou alguém. */
@@ -292,8 +321,12 @@ public final class Manhunt {
         data.setDirty();
         titleAll(server, Component.translatable("froggydude.manhunt.lose"),
                 Component.translatable("froggydude.manhunt.lose.sub", victim.getName()));
+        HuntPlan.clear();
         FroggydudeEntity froggy = FroggyKeeper.find(server);
-        if (froggy != null) froggy.leaveAfterWin(160);
+        if (froggy != null) {
+            froggy.mind().setPlan(null);
+            froggy.leaveAfterWin(160);
+        }
     }
 
     /**

@@ -1,4 +1,4 @@
-# Froggydude - v0.7.79: o "tai tai tai" da marreta com o áudio original (sobre a v0.7.78)
+# Froggydude - v0.7.80: manhunt, os 45 s mapeando e planejando; marreta emenda no comer vivo (sobre a v0.7.79)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,36 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.79):
+O que testar agora (v0.7.80):
+- **Manhunt: nos 45 s ele mapeia a área e planeja** (LM 29/11: "durante os 45 segundos, o froggydude fica mapeando a área
+  e planejando o melhor jeito possível para assustar/matar os jogadores"; 30/11 tu escolheu: perto, olhando e
+  farejando; planejar quem caçar primeiro, esconderijos e atalhos e o 1º ataque pelo terreno; o plano é segredo):
+  - **o que tu vê**: ele fica onde apareceu, mas não fica só te encarando: vira devagar pros lugares que está marcando
+    (a mata, o breu, a água, um morro), agacha de quatro e fareja (com o som), e de tempos em tempos encara cada
+    jogador uns segundos, medindo. Nos últimos 3 s encara quem está mais perto;
+  - **o que ele faz por baixo**: lê o terreno em volta de cada jogador (40 blocos, um pouco por tick pra não pesar no
+    celular, e de novo quando o jogador anda): mata fechada, breu, passagem estreita, água, mirante; embaixo da terra,
+    as galerias escuras e os corredores. Também conta quem bateu nele na contagem;
+  - **o plano, na hora de soltar** (segredo: só aparece no `/froggydude pensamento`):
+    - **quem caçar primeiro**: quem está sozinho longe dos outros, o mais fraco (sem armadura, machucado), quem bateu
+      nele na contagem e quem está mais perto (com um jogador só, é ele);
+    - **o 1º ataque pelo terreno de quem ele escolheu**: na mata fechada, ele **some entre as árvores** (sai da tua vista
+      pelo lado dele, sem passar por ti) e vem a **emboscada** (escondido atrás de ti, o graveto/"I can see you", olhou =
+      bote); no céu aberto, o **pulo do céu**; **embaixo da terra**, ele some no escuro e vem o **susto** ("I see you"
+      nas costas, a câmera vira, a marreta). Nada disso por sorteio: é consequência do plano. Se tu chegar colado nele
+      (3 blocos) ou passarem 8 s sem dar, ele caça normal;
+    - os lugares marcados ficam guardados pro resto da caçada (o uso deles durante a caçada inteira vem na próxima
+      versão, como tu pediu: "esconderijos e atalhos").
+  - Testado nos 3 terrenos (mundo de teste): campo aberto = "abre com pulo do céu (100% de céu aberto)" e o 1º ataque
+    foi o pulo do céu; mata = sumiu entre as árvores e a emboscada saiu; caverna = apareceu dentro dela (antes
+    aparecia em cima do teto), sumiu no escuro e o susto saiu.
+  - Consertos que o teste achou: o "parado" dele acabava uns ticks antes da soltura e ele atacava sem plano; numa
+    caverna, ele aparecia na superfície (o lugar "à vista" era procurado de cima pra baixo).
+- **Marreta → comer vivo** (tu aprovou o conserto: "conserta: marreta e come vivo"): com jogador, depois dos 24 socos ele
+  passa direto pro comer vivo, sem soltar (o "preso" acabava no mesmo tick do fim da marreta e ela era solta). Testado:
+  "esmagou: agora come vivo" e o "give me your body" logo depois.
+
+O que tinha pra testar na v0.7.79:
 - **O "tai tai tai" da marreta igual ao original** (LM 29/11: "o 'tai tai tai' dele tá errado, aqui o original"; "só
   pega a parte da marreta", 2 vídeos):
   - antes, cada soco sorteava um "tai" solto (de 4) com o tom mudando um pouco: soava picado. Agora é **o áudio original

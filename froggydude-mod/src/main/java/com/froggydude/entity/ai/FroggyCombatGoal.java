@@ -157,6 +157,8 @@ public class FroggyCombatGoal extends Goal {
     public static final int SMASH_FIRST = 5;
     private static final int SMASH_HITS = 24;
     private static final float SMASH_DAMAGE = 0.2F;
+    /** (v0.7.80) Quanto o "preso" da marreta passa do fim dela, pra ela emendar no comer vivo sem soltar. */
+    private static final int SMASH_PIN_SPARE = 5;
     /** Língua: só meio coração (LM), mesmo na fase 2. */
     private static final float TONGUE_DAMAGE = 1.0F;
 
@@ -408,6 +410,15 @@ public class FroggyCombatGoal extends Goal {
 
         // (v0.7.22) dentro d'água: nada de verdade atrás dela (e o barco)
         if (swimChase(target, dist)) return;
+        // (v0.7.80) o plano do manhunt abre com emboscada na mata ou com o susto no escuro: em vez de partir pra cima à
+        // vista (antes de qualquer outra tática, até a da IA Real), ele some (vai pra trás/pro lado dela, fora da vista) e
+        // a cena pega quando ela não estiver vendo (FroggydudeEntity.maybeAmbush / JumpScare). No máximo 8 s; colada
+        // nele (3 blocos) ou lá no alto, a caçada normal.
+        if (froggy.meltingAway() && target instanceof ServerPlayer sp && dist > 3.0D
+                && target.getY() - froggy.getY() <= ELEVATED) {
+            meltAway(sp);
+            return;
+        }
         // te viu de longe e sorteou o medo: o barulho sem aparecer antes da caçada (FarScare)
         if (!rush && farScare.tick(target, dist)) return;
 
@@ -1369,6 +1380,77 @@ public class FroggyCombatGoal extends Goal {
         return NoEscape.analyze(level, p, froggy).trapped();
     }
 
+    // ---------------------------------------------------------------- plano do manhunt (v0.7.80)
+
+    /** O 1º ataque que o plano do manhunt escolheu pelo terreno (null = nenhum) e até quando ele vale. */
+    @javax.annotation.Nullable
+    private FroggyState plannedFirst;
+    private int plannedUntil;
+
+    /** O plano (HuntPlan): o próximo ataque que der contra ela é esse, sem sorteio, até {@code ticks} daqui. */
+    public void planFirstAttack(FroggyState s, int ticks) {
+        plannedFirst = s;
+        plannedUntil = froggy.tickCount + ticks;
+    }
+
+    /** O plano: o susto no escuro na 1ª vez que ela perder ele de vista, sem sorteio nem esperar dias. */
+    public void planJumpscare(int ticks) {
+        jumpScare.plan(froggy.tickCount + ticks);
+    }
+
+    @javax.annotation.Nullable
+    private Vec3 meltTo;
+
+    /**
+     * (v0.7.80) Sumir da vista dela pro plano: um lugar a 12-18 blocos dela, do lado em que ele já está (sem passar por
+     * ela: indo pra trás dela ele passava colado e mordia), fora do campo de visão dela (65°+ do olhar) e, se der, atrás
+     * de alguma coisa (tronco, folha, pedra). Corre pra lá; escolhe de novo quando chega ou a cada 2 s.
+     */
+    private void meltAway(ServerPlayer p) {
+        boolean arrived = meltTo != null && froggy.position().distanceToSqr(meltTo) < 4.0D;
+        if (meltTo != null && !arrived && froggy.tickCount % 40 != 0 && !froggy.getNavigation().isDone()) return;
+        meltTo = null;
+        Vec3 look = p.getViewVector(1.0F).multiply(1, 0, 1);
+        look = look.lengthSqr() < 1.0E-4D ? new Vec3(0, 0, 1) : look.normalize();
+        Vec3 toMe = froggy.position().subtract(p.position()).multiply(1, 0, 1);
+        double mine = toMe.lengthSqr() < 1.0E-4D ? Math.atan2(-look.z, -look.x) : Math.atan2(toMe.z, toMe.x);
+        Vec3 eye = p.getEyePosition();
+        Vec3 best = null;
+        net.minecraft.world.level.pathfinder.Path bestPath = null;
+        int bestScore = -1;
+        int paths = 0; // no máximo 6 caminhos calculados por escolha (o celular agradece)
+        for (int k = 0; k < 16 && bestScore < 2 && paths < 6; k++) {
+            double a = mine + Math.toRadians(froggy.getRandom().nextInt(221) - 110);
+            double r = 12.0D + froggy.getRandom().nextDouble() * 6.0D;
+            Vec3 c = new Vec3(p.getX() + Math.cos(a) * r, p.getY(), p.getZ() + Math.sin(a) * r);
+            Vec3 dir = c.subtract(p.position()).multiply(1, 0, 1).normalize();
+            boolean offView = dir.dot(look) <= 0.42D; // cos 65°
+            boolean covered = froggy.level().clip(new net.minecraft.world.level.ClipContext(eye, c.add(0, 1.0D, 0),
+                    net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, p))
+                    .getType() != net.minecraft.world.phys.HitResult.Type.MISS;
+            int score = (offView ? 1 : 0) + (covered ? 1 : 0);
+            if (score <= bestScore) continue;
+            paths++;
+            var path = froggy.getNavigation().createPath(BlockPos.containing(c), 1);
+            if (path == null || !path.canReach()) continue;
+            best = c;
+            bestPath = path;
+            bestScore = score;
+        }
+        if (best != null) {
+            meltTo = best;
+            froggy.getNavigation().moveTo(bestPath, huntSpeed());
+            debug(String.format(java.util.Locale.ROOT, "plano: sumindo da vista, indo pra %.0f %.0f (fora da vista=%s, atrás de algo=%s)",
+                    best.x, best.z, bestScore >= 1, bestScore >= 2));
+            return;
+        }
+        Vec3 away = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(froggy, 16, 7, p.position());
+        if (away != null) {
+            meltTo = away;
+            froggy.getNavigation().moveTo(away.x, away.y, away.z, huntSpeed());
+        }
+    }
+
     public void ambushPounce(LivingEntity target) {
         real.skipAnnounce(1200);
         beginAttack(FroggyState.JUMP_PIN, target, froggy.distanceTo(target));
@@ -1561,6 +1643,17 @@ public class FroggyCombatGoal extends Goal {
             }
         }
         if (valid.isEmpty()) return null;
+        // (v0.7.80) o plano do manhunt: o 1º ataque pelo terreno, assim que ele der
+        if (plannedFirst != null && only == null) {
+            if (froggy.tickCount > plannedUntil) {
+                plannedFirst = null;
+            } else if (valid.contains(plannedFirst)) {
+                FroggyState s = plannedFirst;
+                plannedFirst = null;
+                froggy.brainLog("plano: abre com " + s.name().toLowerCase(java.util.Locale.ROOT) + String.format(java.util.Locale.ROOT, " (dist %.1f)", dist));
+                return s;
+            }
+        }
         // nunca repete o último ataque, se houver outra opção
         if (valid.size() > 1) {
             valid.remove(froggy.getLastAttack());
@@ -2596,7 +2689,9 @@ public class FroggyCombatGoal extends Goal {
     private void beginSmash(FroggyState from, LivingEntity target, float shake) {
         finishAttack(from);
         placeBeside(target, SMASH_DISTANCE);
-        knockDown(target, FroggyState.SMASH.durationTicks, shake);
+        // (v0.7.80, LM 30/11: "conserta: marreta e come vivo") o preso dura uns ticks a mais que a marreta: antes acabava
+        // no mesmo tick do último, a vítima era solta e o "em seguida come vivo" nunca acontecia com jogador
+        knockDown(target, FroggyState.SMASH.durationTicks + SMASH_PIN_SPARE, shake);
         stateLength = FroggyState.SMASH.durationTicks;
         hits = 0;
         froggy.setFroggyState(FroggyState.SMASH);

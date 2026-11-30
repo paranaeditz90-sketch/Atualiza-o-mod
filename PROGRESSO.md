@@ -9,15 +9,23 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (29/11): conserto urgente da 0.7.68 + fila grande do LM (25-29/11)
+## Agora (30/11): fila grande do LM (25-30/11)
+
+**0.7.80** manhunt: nos 45 s ele mapeia e planeja (world/HuntPlan: lê o terreno em volta de cada jogador um pouco
+por tick; à vista ele olha os lugares, agacha farejando e encara cada um; na soltura escolhe quem caçar primeiro e o 1º
+ataque pelo terreno: mata = some da vista e emboscada; céu aberto = pulo do céu; embaixo da terra = some no escuro e o
+susto; segredo, só no /froggydude pensamento). Decisões do LM (30/11): perto/olhando/farejando; planejar quem caçar,
+esconderijos/atalhos e o 1º ataque; plano secreto. **Falta (0.7.81): usar os esconderijos/atalhos marcados durante a
+caçada inteira.** Marreta emenda no comer vivo (SMASH_PIN_SPARE). FroggyKeeper.groundAt: com o jogador embaixo da
+terra, procura o chão perto da altura dele primeiro. Teste: `CLEAN_DATA=1` no run_trace.sh (scratchpad) limpa o
+froggydude.dat do mundo de teste (patch_data.py: sem diretor de tensão, entrada já vista).
 
 **0.7.79** o "tai tai tai" da marreta com o áudio original (2 vídeos do LM 29/11, só a parte da marreta): 2 emendas de
 6 s com 24 sílabas a 4/s (o ritmo dos socos, SMASH_EVERY 5), um som só (froggydude.smash_chant, pré-carregado) que
 entra no 1º soco e para no fim da marreta (FroggydudeEntity.onSmashHit/endSmashChant e uma rede de segurança no
 tickVoiceClock); sem o "give me your body" nem as falas de "em cima" na marreta; sem a voz no jar, o jeito antigo
 (ModSounds.voicePack()). Zip da voz atual: **FroggyDude-Voz-0.7.79.zip** (o LM precisa trocar no FROGGY_VOZ_URL).
-Achado sem mexer (no teste e no código; perguntar ao LM): com jogador, a marreta não passa pro "comer vivo" (o prender
-da vítima, PinTracker, acaba no mesmo tick do fim da marreta, então ela é solta). **0.7.78** manhunt: imune nos 45 s, aviso amarelo, -5 s da contagem por golpe.
+(O achado da marreta que não passava pro comer vivo foi consertado na 0.7.80, com o OK do LM.) **0.7.78** manhunt: imune nos 45 s, aviso amarelo, -5 s da contagem por golpe.
 Fila nova (30/11, por ordem de pedido, depois do resto): comandos `/manhunt` (caçada até o dragão), `/survive` (5 dias)
 e `/summon FroggydudeMC`.
 

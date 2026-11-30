@@ -30,6 +30,7 @@ import com.froggydude.init.ModSounds;
 import com.froggydude.player.ArmLoss;
 import com.froggydude.world.FroggyKeeper;
 import com.froggydude.world.FroggyWorldData;
+import com.froggydude.world.HuntPlan;
 import com.froggydude.world.Manhunt;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
@@ -86,7 +87,9 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -1273,6 +1276,20 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * 1 em 6 a cada ~10 s.
      */
     private int ambushReadyAt = 6000;
+    /** (v0.7.80) Até esse tick, o plano do manhunt quer abrir com emboscada (HuntPlan.Opener.EMBOSCADA). */
+    private int planAmbushUntil;
+    /** (v0.7.80) Até esse tick ele some da vista dela pro plano (emboscada ou susto), em vez de partir pra cima. */
+    private int planMeltUntil;
+
+    /** (v0.7.80) Sumindo da vista dela pra abrir com a emboscada ou o susto do plano (FroggyCombatGoal.meltAway). */
+    public boolean meltingAway() {
+        return this.tickCount < planMeltUntil;
+    }
+
+    /** (v0.7.80) A cena do plano saiu (ou não vai mais sair): para de sumir. */
+    public void endMelt() {
+        planMeltUntil = 0;
+    }
     @Nullable
     private UUID ambushPrey;
     /** Quando toca o 1º som, o 2º e o 3º (se ela não olhou) e quando ele desiste quieto (ticks do estado). */
@@ -1290,16 +1307,24 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      */
     private void maybeAmbush() {
         boolean test = Boolean.getBoolean("froggydude.ambushTest"); // dev: sem a espera nem o sorteio
-        if (this.tickCount < ambushReadyAt && !test) return;
+        // (v0.7.80) o plano do manhunt escolheu abrir com emboscada (mata fechada): sem a espera nem o sorteio
+        boolean planned = this.tickCount < planAmbushUntil;
+        if (this.tickCount < ambushReadyAt && !test && !planned) return;
         if (!(this.getTarget() instanceof ServerPlayer p) || !p.isAlive() || p.isCreative() || p.isSpectator() || p.isPassenger()) return;
         FroggyState s = getFroggyState();
         if ((s != FroggyState.CHASE && s != FroggyState.IDLE) || isFrenzyActive() || isEating() || isHolding() || isFightingNow()) return;
         if (this.distanceTo(p) > 40.0F || com.froggydude.player.PlayerSight.sees(p, this) || !denseForest(p)) return;
-        if (!test && this.getRandom().nextInt(6) != 0) {
+        if (!test && !planned && this.getRandom().nextInt(6) != 0) {
             ambushReadyAt = this.tickCount + 200;
             return;
         }
-        if (!beginAmbush(p)) ambushReadyAt = this.tickCount + 200;
+        if (beginAmbush(p)) {
+            if (planned) brainLog("plano: a emboscada na mata saiu");
+            planAmbushUntil = 0;
+            planMeltUntil = 0;
+        } else {
+            ambushReadyAt = this.tickCount + 200;
+        }
     }
 
     /**
@@ -1394,6 +1419,137 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     /** (v0.7.58) /froggydude semsaida: o beco conta? ({@code force}: o próximo sem esperar o intervalo). */
     public String noEscapeCheck(ServerPlayer p, boolean force) {
         return combatGoal.noEscapeCheck(p, force);
+    }
+
+    // ---------------- (v0.7.80) os 45 s do manhunt: mapeando à vista, e o plano ----------------
+
+    /** O "passo" do levantamento: olhar um lugar, farejar agachado ou medir alguém. */
+    private enum SurveyBeat { LOOK, SNIFF, MEASURE }
+
+    private SurveyBeat surveyBeat = SurveyBeat.MEASURE;
+    private int surveyBeatEnd;
+    private int surveyBeatN;
+    private int surveyWhoTurn;
+    @Nullable
+    private Vec3 surveyLook;
+    @Nullable
+    private UUID surveyWho;
+    /** Agachado de quatro farejando (a pose parada da caçada) por mais tantos ticks. */
+    private int surveyCrouch;
+
+    /**
+     * (v0.7.80, LM 30/11: "perto, olhando e farejando") A contagem do manhunt: ele fica onde apareceu, mas não parado
+     * encarando: olha devagar pros lugares que está marcando (a mata, o breu, a água, o mirante), agacha de quatro e
+     * fareja, e de tempos em tempos encara um jogador uns segundos (medindo). Nos últimos 3 s, encara o mais perto. O
+     * mapa e o plano são segredo ({@link HuntPlan}; só no /froggydude pensamento).
+     */
+    private void surveyTick(ServerLevel level, @Nullable Player starter) {
+        HuntPlan.tick(level, this);
+        long left = Manhunt.ticksLeft(level.getServer());
+        if (this.tickCount >= surveyBeatEnd) nextSurveyBeat(level, starter, left);
+        switch (surveyBeat) {
+            case MEASURE -> {
+                Player who = surveyWho == null ? null : level.getPlayerByUUID(surveyWho);
+                if (who == null) who = starter;
+                if (who != null) surveyLookAt(who.getX(), who.getEyeY(), who.getZ(), 14F, 6F);
+            }
+            case LOOK -> {
+                if (surveyLook != null) surveyLookAt(surveyLook.x, surveyLook.y, surveyLook.z, 5F, 3F);
+            }
+            case SNIFF -> {
+                surveyCrouch = Math.max(0, surveyBeatEnd - this.tickCount);
+                if (surveyLook != null) surveyLookAt(surveyLook.x, this.getY(), surveyLook.z, 3F, 3F);
+                int t = surveyBeatEnd - this.tickCount;
+                if (t == 44 || t == 18) this.playSound(ModSounds.SNIFF.get(), 1.1F, 0.85F + this.getRandom().nextFloat() * 0.3F);
+            }
+        }
+        if (surveyBeat != SurveyBeat.SNIFF) surveyCrouch = 0;
+        if (this.tickCount % 20 == 0) mind.setPlan(HuntPlan.progress());
+    }
+
+    private void nextSurveyBeat(ServerLevel level, @Nullable Player starter, long left) {
+        surveyBeatN++;
+        if (left <= 60) {
+            // o fim da contagem: encara quem está mais perto (o plano não aparece)
+            surveyBeat = SurveyBeat.MEASURE;
+            Player near = level.getNearestPlayer(this, 128.0D);
+            surveyWho = near != null ? near.getUUID() : starter != null ? starter.getUUID() : null;
+            surveyBeatEnd = this.tickCount + (int) left + 40;
+            return;
+        }
+        switch (surveyBeatN % 5) {
+            case 1 -> {
+                surveyBeat = SurveyBeat.MEASURE;
+                List<ServerPlayer> all = new ArrayList<>();
+                for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
+                    if (p.level() == this.level() && p.isAlive() && !p.isSpectator() && !p.isCreative()) all.add(p);
+                }
+                all.sort(java.util.Comparator.comparing(ServerPlayer::getUUID));
+                surveyWho = all.isEmpty() ? (starter != null ? starter.getUUID() : null) : all.get(Math.floorMod(surveyWhoTurn++, all.size())).getUUID();
+                surveyBeatEnd = this.tickCount + 50 + this.getRandom().nextInt(21);
+            }
+            case 3 -> {
+                surveyBeat = SurveyBeat.SNIFF;
+                surveyLook = surveySpot();
+                surveyBeatEnd = this.tickCount + 50;
+            }
+            default -> {
+                surveyBeat = SurveyBeat.LOOK;
+                surveyLook = surveySpot();
+                surveyBeatEnd = this.tickCount + 35 + this.getRandom().nextInt(21);
+            }
+        }
+    }
+
+    /** Pra onde olhar: um lugar que ele marcou; sem nada marcado ainda, um rumo em volta (uma volta inteira aos poucos). */
+    private Vec3 surveySpot() {
+        Vec3 spot = HuntPlan.lookSpot(surveyBeatN);
+        if (spot != null) return spot;
+        double a = Math.toRadians(surveyBeatN * 137.5D);
+        return new Vec3(this.getX() + Math.cos(a) * 20.0D, this.getEyeY(), this.getZ() + Math.sin(a) * 20.0D);
+    }
+
+    /**
+     * Vira a cabeça aos poucos pra um ponto (o corpo vai atrás sozinho, FroggyBodyControl). Parado no manhunt a IA não
+     * roda (o controle de olhar do jogo não anda): por isso direto na rotação.
+     */
+    private void surveyLookAt(double x, double y, double z, float yawStep, float pitchStep) {
+        double dx = x - this.getX();
+        double dz = z - this.getZ();
+        double h = Math.sqrt(dx * dx + dz * dz);
+        if (h < 1.0E-3D) return;
+        float wantYaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90.0F;
+        float wantPitch = Mth.clamp((float) (-(Mth.atan2(y - this.getEyeY(), h) * Mth.RAD_TO_DEG)), -30F, 35F);
+        this.yHeadRot = Mth.approachDegrees(this.yHeadRot, wantYaw, yawStep);
+        this.setXRot(Mth.approach(this.getXRot(), wantPitch, pitchStep));
+    }
+
+    /** (v0.7.80) Quanto tempo ele tenta sumir da vista dela antes de desistir da cena do plano e caçar normal (8 s). */
+    private static final int MELT_TICKS = 160;
+
+    /**
+     * (v0.7.80) A contagem acabou e o plano saiu (HuntPlan.decide): guarda no pensamento (segredo) e arma o 1º ataque
+     * pelo terreno: emboscada na mata ou o susto no escuro (sumindo da vista dela primeiro, até 8 s) ou o pulo do céu,
+     * sem sorteio, por até 3 minutos.
+     */
+    public void applyHuntPlan(HuntPlan.Plan plan) {
+        surveyCrouch = 0;
+        this.setXRot(0F);
+        mind.setPlan(plan.targetName() + " primeiro: " + plan.why());
+        int window = 20 * 180;
+        switch (plan.opener()) {
+            case EMBOSCADA -> {
+                planAmbushUntil = this.tickCount + window;
+                planMeltUntil = this.tickCount + MELT_TICKS;
+            }
+            case PULO_DO_CEU -> combatGoal.planFirstAttack(FroggyState.SKY_DROP, window);
+            case SUSTO -> {
+                combatGoal.planJumpscare(window);
+                planMeltUntil = this.tickCount + MELT_TICKS;
+            }
+            case PERSEGUICAO -> {
+            }
+        }
     }
 
     public boolean beginAmbush(ServerPlayer p) {
@@ -4316,7 +4472,10 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             if (slideTicks > 0) slideTicks--; // o tranco do empurrão: desliza pra trás antes de parar
             else this.setDeltaMovement(0, this.getDeltaMovement().y, 0);
             Player look = holdLookAt == null ? null : this.level().getPlayerByUUID(holdLookAt);
-            if (look != null) faceTarget(look);
+            if (this.level() instanceof ServerLevel hl && HuntPlan.surveying(hl.getServer())) surveyTick(hl, look);
+            else if (look != null) faceTarget(look);
+        } else {
+            surveyCrouch = 0;
         }
         // (v0.7.69) Sumiu da vista dele (os olhos da Mente: na frente, na luz, sem parede) por 8 s: larga o alvo e vai no
         // FARO (FroggyTrackGoal), pelo caminho que ela fez. A 0.7.68 tinha tirado isso: com alvo e sem ver, o combate
@@ -4610,7 +4769,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         double dx = this.getX() - this.xo;
         double dz = this.getZ() - this.zo;
         double speed = Math.sqrt(dx * dx + dz * dz);
-        boolean chasing = this.getTarget() != null || isFrenzyActive() || tracking;
+        boolean chasing = this.getTarget() != null || isFrenzyActive() || tracking || surveyCrouch > 0;
 
         if (speed > 0.02D) movingHold = 8;
         else if (movingHold > 0) movingHold--;
