@@ -154,12 +154,16 @@ final class ModelCapture {
     /**
      * Os cubos do corpo dessa entidade agora (relativos à posição dela). Vazio se o
      * renderer não é de modelo de cubos (GeckoLib, mod estranho) - aí não despedaça.
+     * (v0.7.91) O FroggyDude é GeckoLib, mas os cubos dele saem igual (6 faces cada), na
+     * morte de verdade dele; os GeckoLib dos outros mods continuam de fora.
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     static List<Cube> capture(LivingEntity entity) {
         Minecraft mc = Minecraft.getInstance();
         EntityRenderer<? super LivingEntity> renderer = mc.getEntityRenderDispatcher().getRenderer(entity);
-        if (!(renderer instanceof LivingEntityRenderer)) return List.of();
+        if (!(renderer instanceof LivingEntityRenderer) && !(entity instanceof com.froggydude.entity.FroggydudeEntity)) {
+            return List.of();
+        }
         Map<RenderType, Sink> sinks = new LinkedHashMap<>();
         // texto do nome, sombra, fogo: vão pro lixo
         Sink trash = new Sink();

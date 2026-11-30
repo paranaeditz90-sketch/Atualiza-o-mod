@@ -30,7 +30,9 @@ import javax.annotation.Nullable;
 
 /**
  * (v0.7.35) O renascer com a língua (fim do vídeo vs AJTHEBOLD; réplica v3 aprovada pelo LM em 16/11, viking
- * 13-renascer-lingua.md). Em vez de morrer, às vezes (35% numa morte comum, 75% se morreu explodido) ele se despedaça:
+ * 13-renascer-lingua.md). Em vez de morrer, ele se despedaça (v0.7.91, LM 26/11: "bora deixar como 100% - pelo menos 1
+ * morte precisa acontecer isso, sempre de primeira": a 1ª morte de cada vez que ele aparece, sempre; as seguintes, às vezes,
+ * 35% numa morte comum e 75% se morreu explodido):
  * os pedaços voam e param, ele fica parado 5 a 10 s e aí a cabeça, de cara no chão, ergue a testa e a língua puxa os
  * pedaços (tronco, braço, braço, perna, perna), encaixando um por um; depois dá uma flexão e um MORTAL pra trás (sem
  * espaço em cima: só levanta com a flexão e sacode a cabeça de raiva), vira seco pro jogador e estala o pescoço. Volta
@@ -146,11 +148,14 @@ public final class Revive {
                 || source.is(DamageTypes.OUTSIDE_BORDER);
     }
 
-    /** Sorteia (35% / 75% explodido) e começa. Devolve true se ele vai renascer (não morre). */
+    /**
+     * A 1ª morte dele (desde que apareceu) sempre renasce; depois, sorteia (35% / 75% explodido). Devolve true se ele vai
+     * renascer (não morre). Sem chão embaixo (caindo no vazio) nem a 1ª renasce: morre de verdade.
+     */
     public static boolean tryStart(FroggydudeEntity froggy, DamageSource source) {
         if (froggy.level().isClientSide || froggy.isReviving() || final_(source)) return false;
         boolean boom = source.is(DamageTypeTags.IS_EXPLOSION);
-        if (froggy.getRandom().nextFloat() >= (boom ? CHANCE_BOOM : CHANCE)) return false;
+        if (froggy.revivedOnce() && froggy.getRandom().nextFloat() >= (boom ? CHANCE_BOOM : CHANCE)) return false;
         return start(froggy, boom);
     }
 

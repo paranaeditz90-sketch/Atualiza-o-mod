@@ -1,4 +1,4 @@
-# Froggydude - v0.7.90: o som novo, o grito do bote e o 4º "give me your body" (sobre a v0.7.89)
+# Froggydude - v0.7.91: a 1ª morte é sempre o lego; a de verdade, em cacos (sobre a v0.7.90)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,21 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.90):
+O que testar agora (v0.7.91):
+- **A morte "lego"** (LM 26/11: "aquela animação que quando ele morre, ele desmonta? Igual lego? Só que hoje, ele tem
+  uma chance de acontecer isso. Bora deixar como 100% (Pelo menos 1 morte precisa acontecer isso, sempre de primeira).
+  E quando ele morre mesmo, basicamente ele desmonta em pedacinhos igual qualquer outro mob").
+  - **A 1ª morte é sempre o renascer** (ele se desmonta, a língua junta os pedaços e ele levanta com metade da vida).
+    Vale pra cada vez que ele aparece: morreu de verdade e voltou (manhunt, invasão), a 1ª morte desse de novo é o lego.
+    Fica salvo no mundo: sair e voltar não conta como "outra vez".
+  - **As mortes seguintes** ficam como antes: 35% de renascer (75% se foi explosão), e a raiva do céu na sorte dela.
+  - **A morte de verdade**: o corpo dele se desmonta em cacos com física e sangue, igual aos mobs que ele mata (antes
+    ele só tombava e sumia, como mob comum do Minecraft). Gore desligado: a morte normal.
+  - Só não renasce com /kill, caindo no fundo do mundo ou na borda (como antes), e se não tiver chão embaixo.
+  - Testado no jogo: 1ª morte (com 1 de vida e um golpe) = lego na hora; 2ª morte = na sorte (num teste morreu de vez,
+    no outro renasceu de novo); morte de verdade = 63 cacos (os 16 cubos do modelo dele).
+
+O que tinha pra testar na v0.7.90:
 - **O som novo** (LM 28/11, "Novo som", o vídeo b5a2260d do TikTok: ele vem voando e berrando "AAAAAH!" e cai em cima
   com o "Give me your body!"). O áudio tem as duas partes; cada uma foi pro lugar dela no mod:
   - **O grito "AAAAAH!"** toca no ar, no bote em cima de alguém (o pulo que derruba). Na emboscada da mata, sempre

@@ -2268,6 +2268,15 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private Revive.Params reviveCache;
     @Nullable
     private CompoundTag reviveCacheTag;
+    /**
+     * (v0.7.91) Já renasceu desta vez (desde que apareceu no mundo). A 1ª morte sempre renasce (LM 26/11: "pelo menos 1
+     * morte precisa acontecer isso, sempre de primeira"); voltou de uma morte de verdade (manhunt, invasão), é outro.
+     */
+    private boolean revivedOnce;
+
+    public boolean revivedOnce() {
+        return revivedOnce;
+    }
 
     public boolean isReviving() {
         return getFroggyState() == FroggyState.REVIVE && !this.entityData.get(DATA_REVIVE).isEmpty();
@@ -2298,6 +2307,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         this.goalSelector.getRunningGoals().forEach(WrappedGoal::stop);
         this.targetSelector.getRunningGoals().forEach(WrappedGoal::stop);
         dropStolen();
+        revivedOnce = true;
         this.setHealth(this.getMaxHealth() * 0.5F);
         // a skin ensanguentada da metade da vida já nos pedaços (o tick para na cena: sem isso o sangue aparecia de
         // repente 1,5 s depois de ele levantar)
@@ -2626,6 +2636,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             dropStolen();
             endEngagement(FroggyBrain.Outcome.FROGGY_DIED);
             FroggyKeeper.onDeath(this);
+            // (v0.7.91, LM 26/11: "quando ele morre mesmo, basicamente ele desmonta em pedacinhos igual qualquer outro
+            // mob") a morte de verdade: o corpo se desmonta em cacos, como quem ele mata (cada um vê pelo gore dele;
+            // gore desligado = a morte normal). Caindo no vazio, ninguém vê: morte normal.
+            if (!source.is(DamageTypes.FELL_OUT_OF_WORLD)) {
+                Entity killer = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
+                Vec3 away = killer == null ? Vec3.ZERO : this.position().subtract(killer.position()).multiply(1, 0, 1);
+                BloodFx.breakBody(this, away.lengthSqr() < 1.0E-4D ? Vec3.ZERO : away.normalize(), 1.0F);
+            }
         }
     }
 
@@ -5068,6 +5086,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (goreSoak > 0F) tag.putFloat("GoreSoak", goreSoak);
         // a fase 2 "uma vez" vale pro mundo: saindo e voltando ele não se transforma de novo
         if (phase2Started) tag.putBoolean("Phase2Started", true);
+        if (revivedOnce) tag.putBoolean("RevivedOnce", true);
         if (!getDebugAnim().isEmpty()) tag.putString("DebugAnim", getDebugAnim());
         if (debugHunt) tag.putBoolean("DebugHunt", true);
         tag.put("Drives", drives.save());
@@ -5122,6 +5141,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         this.goreSoak = tag.getFloat("GoreSoak");
         this.phase2Started = tag.getBoolean("Phase2Started");
+        this.revivedOnce = tag.getBoolean("RevivedOnce");
         updateGoreStage();
         this.entityData.set(DATA_DEBUG_ANIM, tag.getString("DebugAnim"));
         this.debugHunt = tag.getBoolean("DebugHunt");
