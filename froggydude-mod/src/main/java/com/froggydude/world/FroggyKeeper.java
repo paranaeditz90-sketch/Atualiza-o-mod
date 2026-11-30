@@ -202,6 +202,38 @@ public final class FroggyKeeper {
     }
 
     /**
+     * (v0.7.88, LM 25/11: "o teletransporte deveria ser dinâmico, nenhum jogador pode ver ele surgindo do
+     * nada/teleportando e o teletransporte deve ter sempre um porquê, de forma estratégica: 'quero me teletransportar
+     * porque nessa posição o jogador não vai esperar eu ali'") Um lugar de {@code minD} a {@code maxD} de {@code target},
+     * nas costas dela (até ~80° pra cada lado do contrário de onde ela olha), na altura dela (3 blocos pra cima ou pra
+     * baixo), que NENHUM jogador do mundo enxerga. Diferente do {@link #findSpot}: não aceita "qualquer um" se não achar
+     * (aí devolve null e ninguém teletransporta).
+     */
+    @Nullable
+    public static BlockPos findHiddenFromAll(ServerLevel level, ServerPlayer target, double minD, double maxD, RandomSource random) {
+        boolean underground = !level.canSeeSky(BlockPos.containing(target.getEyePosition()));
+        double back = Math.toRadians(target.getYRot() + 90.0F) + Math.PI;
+        for (int i = 0; i < 40; i++) {
+            double a = back + (random.nextDouble() - 0.5D) * Math.toRadians(160.0D);
+            double d = minD + random.nextDouble() * (maxD - minD);
+            int x = Mth.floor(target.getX() + Math.cos(a) * d);
+            int z = Mth.floor(target.getZ() + Math.sin(a) * d);
+            BlockPos found = groundAt(level, x, Mth.floor(target.getY()), z, underground);
+            if (found == null || Math.abs(found.getY() - target.getY()) > 3.0D) continue;
+            boolean seen = false;
+            for (ServerPlayer p : level.players()) {
+                if (p.isSpectator() || p.distanceToSqr(found.getX(), found.getY(), found.getZ()) > 128.0D * 128.0D) continue;
+                if (visible(level, p, found) || visible(level, p, found.above())) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) return found;
+        }
+        return null;
+    }
+
+    /**
      * Um chão firme com 3 de ar em cima nessa coluna, de 14 abaixo a 10 acima do jogador, de cima pra baixo. (v0.7.80)
      * Com o jogador embaixo da terra ({@code nearest}), do mais perto da altura dele pro mais longe: de cima pra baixo
      * achava primeiro o chão lá de cima (o teto da caverna, a superfície) e ele aparecia fora da vista (no manhunt, os

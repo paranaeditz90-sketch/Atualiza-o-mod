@@ -167,6 +167,7 @@
   "froggydude.cmd.ambush": "Ele está escondido atrás de ti...",
   "froggydude.cmd.cutoff": "Corta caminho armado: quando tu fugir na frente dele, ele adivinha teu rumo, se esconde na tua frente e espera...",
   "froggydude.cmd.cutoff_no_hunt": "Só no manhunt, depois que ele for solto.",
+  "froggydude.cmd.freeze": "Travei a cabeça dele (teste): ele para de pensar; em ~1 min a autocorreção tem que recarregar ele sozinha.",
   "froggydude.trapaca.linha1": "Odeio trapaças, que tal jogar limpo?",
   "froggydude.trapaca.linha2": "Humano.",
   "froggydude.tutorial.chat": "Para começar, digite: \"%s\" para começar. Ou, espere entre 5 a 10 dias para ele surgir automaticamente no %s",

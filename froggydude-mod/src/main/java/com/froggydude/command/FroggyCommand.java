@@ -92,6 +92,7 @@ public final class FroggyCommand {
                 .then(Commands.literal("raiva2").requires(FroggyCommand::admin).executes(c -> rage2(c.getSource())))
                 .then(Commands.literal("emboscada").requires(FroggyCommand::admin).executes(c -> ambush(c.getSource())))
                 .then(Commands.literal("cortacaminho").requires(FroggyCommand::admin).executes(c -> cutoff(c.getSource())))
+                .then(Commands.literal("travar").requires(FroggyCommand::admin).executes(c -> freeze(c.getSource())))
                 // (v0.7.62) a raiva do céu agora, contra quem mandou (como se tivesse matado ele)
                 .then(Commands.literal("ceu").requires(FroggyCommand::admin).executes(c -> skyRage(c.getSource())))
                 // (v0.7.58) o jumpscare sem saída: mostra se o lugar conta como beco; "forcar" = o próximo sem intervalo
@@ -553,6 +554,18 @@ public final class FroggyCommand {
             return 0;
         }
         src.sendSuccess(() -> t("ambush"), true);
+        return 1;
+    }
+
+    /** (v0.7.88) Teste da autocorreção: trava a cabeça dele (nenhuma meta anda); em ~1 min ele tem que se recarregar. */
+    private static int freeze(CommandSourceStack src) {
+        FroggydudeEntity f = FroggyKeeper.find(src.getServer());
+        if (f == null) {
+            src.sendFailure(t("not_loaded"));
+            return 0;
+        }
+        f.testFreeze();
+        src.sendSuccess(() -> t("freeze"), true);
         return 1;
     }
 

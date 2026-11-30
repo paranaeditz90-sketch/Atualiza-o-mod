@@ -347,6 +347,7 @@ public class FroggyCombatGoal extends Goal {
         trackTarget(target);
         double dist = froggy.distanceTo(target);
         if (froggy.tickCount % 10 == 0) observe(target, dist);
+        if (froggy.tickCount % 20 == 0) lateWatch(target, dist, state);
         // o jumpscare raro: some, "I see you" nas costas, na tua cara (JumpScare)
         boolean rush = froggy.rage2Rushing();
         if (rush && froggy.tickCount % 20 == 0) {
@@ -437,6 +438,8 @@ public class FroggyCombatGoal extends Goal {
         } else {
             dropCut(); // o manhunt acabou (ou o alvo não é jogador) no meio: nada de ficar "cortando caminho" pra sempre
         }
+        // (v0.7.88) autocorreção: demorando demais pra chegar nela (muda o caminho; depois sai escondido de onde empacou)
+        if (!rush && lateAct(target, dist)) return;
         // te viu de longe e sorteou o medo: o barulho sem aparecer antes da caçada (FarScare)
         if (!rush && farScare.tick(target, dist)) return;
 
@@ -1417,6 +1420,103 @@ public class FroggyCombatGoal extends Goal {
     /** O plano: o susto no escuro na 1ª vez que ela perder ele de vista, sem sorteio nem esperar dias. */
     public void planJumpscare(int ticks) {
         jumpScare.plan(froggy.tickCount + ticks);
+    }
+
+    // ---------------------------------------------------------------- autocorreção (v0.7.88)
+
+    /** Sem chegar mais perto dela por tanto tempo (caçando de verdade): muda o caminho. */
+    private static final int LATE_REPLAN = 500;
+    /** Depois de mudar o caminho, mais tanto tempo sem chegar perto: sai escondido de onde empacou. */
+    private static final int LATE_ESCAPE = 400;
+    /** Entre uma saída escondida e outra. */
+    private static final int LATE_ESCAPE_COOLDOWN = 1200;
+
+    @javax.annotation.Nullable
+    private LivingEntity lateFor;
+    private double lateBest = Double.MAX_VALUE;
+    private int lateBestAt;
+    /** 0 = normal; 1 = já mudou o caminho e segue sem chegar. */
+    private int lateStage;
+    private int lateEscapeReady;
+    private int lateSeenLogAt = -1000;
+
+    /**
+     * (v0.7.88, LM 25/11: "autocorreção do mod: o froggydude vê que tá demorando demais para pegar o player, sendo que já
+     * era para ele ter chegado. Aí ele vê o local onde tá e planeja para sair dali/teleporta") O relógio, a cada 1 s: a
+     * menor distância até ela e quando ele chegou nela. Não corre enquanto ele faz alguma coisa de propósito (atacando,
+     * comendo parede, encarando de longe, chegando de mansinho, cortando caminho, sumindo pro plano, no susto, na
+     * espreita, colado nela): aí não é "demorar", é a tática.
+     */
+    private void lateWatch(LivingEntity target, double dist, FroggyState state) {
+        int now = froggy.tickCount;
+        if (target != lateFor) {
+            lateFor = target;
+            lateBest = dist;
+            lateBestAt = now;
+            lateStage = 0;
+            return;
+        }
+        boolean busy = !(target instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || dist <= 4.0D
+                || state != FroggyState.CHASE || eating != null || cutting() || froggy.isStalking() || froggy.meltingAway()
+                || farScare.active() || jumpScare.active() || noEscape.active() || moves.building() || moves.dancing()
+                || froggy.isMocking(target) || froggy.rage2Rushing() || real.active() && real.deliberate();
+        if (busy || dist < lateBest - 2.0D) {
+            lateBest = Math.min(lateBest, dist);
+            lateBestAt = now;
+            if (!busy) lateStage = 0;
+        }
+    }
+
+    /** True = cuidou do tick (saiu escondido de onde empacou). */
+    private boolean lateAct(LivingEntity target, double dist) {
+        if (!(target instanceof ServerPlayer p) || lateFor != target) return false;
+        int now = froggy.tickCount;
+        int waited = now - lateBestAt;
+        if (lateStage == 0 && waited >= LATE_REPLAN) {
+            lateStage = 1;
+            lateBestAt = now;
+            froggy.getNavigation().stop();
+            routeGoal = null;
+            stuckTicks = 0;
+            bestDist = dist;
+            repathTicks = 0;
+            froggy.brainLog(String.format(java.util.Locale.ROOT,
+                    "autocorreção: demorando demais pra chegar em %s (%.0f blocos, 25 s sem chegar mais perto): mudando o caminho",
+                    p.getScoreboardName(), dist));
+            return false;
+        }
+        if (lateStage < 1 || waited < LATE_ESCAPE || now < lateEscapeReady || now % 20 != 0) return false;
+        if (!(froggy.level() instanceof ServerLevel level)) return false;
+        // ninguém pode ver ele sumir: alguém olhando, espera
+        for (ServerPlayer o : level.players()) {
+            if (!o.isSpectator() && o.distanceToSqr(froggy) < 128.0D * 128.0D && PlayerSight.sees(o, froggy)) {
+                if (now - lateSeenLogAt >= 200) {
+                    lateSeenLogAt = now;
+                    froggy.brainLog("autocorreção: empacado, mas " + o.getScoreboardName() + " está me vendo: espero sair da vista");
+                }
+                return false;
+            }
+        }
+        BlockPos spot = com.froggydude.world.FroggyKeeper.findHiddenFromAll(level, p, 10.0D, 18.0D, froggy.getRandom());
+        if (spot == null) {
+            lateEscapeReady = now + 100; // nenhum lugar fora da vista de todo mundo agora: tenta de novo em 5 s
+            return false;
+        }
+        Vec3 from = froggy.position();
+        froggy.getNavigation().stop();
+        froggy.teleportTo(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D);
+        froggy.faceDirection(p.getX() - froggy.getX(), p.getZ() - froggy.getZ());
+        routeGoal = null;
+        stuckTicks = 0;
+        lateStage = 0;
+        lateBest = froggy.distanceTo(p);
+        lateBestAt = now;
+        lateEscapeReady = now + LATE_ESCAPE_COOLDOWN;
+        froggy.brainLog(String.format(java.util.Locale.ROOT,
+                "autocorreção: empacado longe de %s (%.0f blocos, 45 s sem chegar); saí escondido de %.0f %.0f %.0f e voltei"
+                        + " nas costas dela, fora da vista de todo mundo (%.0f blocos)",
+                p.getScoreboardName(), dist, from.x, from.y, from.z, lateBest));
+        return true;
     }
 
     // ---------------------------------------------------------------- corta caminho (v0.7.84)

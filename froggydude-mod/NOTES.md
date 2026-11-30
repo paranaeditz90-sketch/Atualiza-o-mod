@@ -1,4 +1,4 @@
-# Froggydude - v0.7.87: o tutorial no chat (sobre a v0.7.86)
+# Froggydude - v0.7.88: autocorreção (demorando demais, recarregar) (sobre a v0.7.87)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,27 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.87):
+O que testar agora (v0.7.88):
+- **Autocorreção** (LM 25/11: "o froggydude vê que tá demorando demais para pegar o player, sendo que já era para ele
+  ter chegado. Aí ele vê o local onde tá e planeja para sair dali/teleporta, e se o mod perceber que o froggydude parou
+  de agir/pensar durante 1 minuto, ele recarrega automaticamente (reload) para continuar a caçada (o jogador não
+  percebe)").
+  - **Demorando demais pra chegar**: caçando alguém, 25 s sem conseguir chegar mais perto, ele muda o caminho. Mais
+    20 s e ainda nada: sai de onde empacou e volta escondido nas costas da pessoa, a 10-18 blocos.
+    - Só se ninguém estiver vendo ele, e num lugar que nenhum jogador enxerga. Se alguém está olhando, ele espera.
+    - Não conta quando ele está devagar de propósito: atacando, comendo parede, encarando de longe, chegando de mansinho,
+      cortando caminho, no susto, na espreita, colado em ti.
+    - Uma saída dessas por minuto, no máximo.
+  - **Parado 1 minuto, recarrega**: o destravador de antes continua (30 s parado sem motivo: larga tudo e volta a
+    caçar). Se ele travar de novo logo depois (1 minuto sem agir), ele se recarrega: o mesmo FroggyDude (a mesma vida,
+    o que roubou na barriga, o que aprendeu), com a cabeça zerada, no mesmo lugar. Só com ninguém olhando.
+  - Comando de teste (admin): `/froggydude travar` trava a cabeça dele de propósito, pra ver o recarregar.
+  - Testado:
+    - preso numa caixa de bedrock fechada a 30 blocos: aos 25 s mudou o caminho; aos 45 s saiu escondido e voltou nas
+      costas do jogador (12 blocos), e abriu com o pulo do céu;
+    - travado de propósito: aos 30 s o destravador tentou; com 1 min recarregou e voltou a caçar na hora.
+
+O que tinha pra testar na v0.7.87:
 - **O tutorial no chat** (LM 25/11: "tem muita gente que nem entende como funciona e fica esperando o froggydude
   aparecer"). Entrou num mundo onde ainda não aconteceu nada (sem manhunt e sem ele no mundo), 3 s depois aparece no
   chat: "Para começar, digite: "/froggydude manhunt speedrun" para começar. Ou, espere entre 5 a 10 dias para ele surgir

@@ -1886,6 +1886,16 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** Quantos segundos seguidos ele está parado sem fazer nada com gente perto. */
     private int stuckSeconds;
+    /** (v0.7.88) Quando o destravador agiu por último (travou de novo logo depois = 1 min sem agir: recarrega). */
+    private int softResetAt = -100000;
+    /** (v0.7.88) Teste (/froggydude travar): finge que a cabeça dele travou até o recarregar (não é salvo). */
+    private boolean testFrozen;
+
+    /** (v0.7.88) Teste do recarregar: trava as metas dele (o recarregado volta normal). */
+    public void testFreeze() {
+        testFrozen = true;
+        brainLog("teste: travei de propósito (nenhuma meta anda) pra testar a autocorreção");
+    }
     @Nullable
     private Vec3 stuckLastPos;
     @Nullable
@@ -1953,6 +1963,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         if (++stuckSeconds < 30) return;
         stuckSeconds = 0;
+        // (v0.7.88, LM 25/11: "se o mod perceber que o froggydude parou de agir/pensar durante 1 minuto, ele recarrega
+        // automaticamente (reload) para continuar a caçada (o jogador não percebe)") destravou há pouco e travou de novo:
+        // 1 min sem agir. Recarrega (o mesmo FroggyDude, do zero por dentro), se ninguém estiver vendo
+        if (this.tickCount - softResetAt <= 20 * 45 && !seenByAnyone(server)) {
+            reloadAi(server, near);
+            return;
+        }
+        softResetAt = this.tickCount;
         StringBuilder goals = new StringBuilder();
         this.goalSelector.getRunningGoals().forEach(g -> goals.append(goals.length() > 0 ? "," : "")
                 .append(g.getGoal().getClass().getSimpleName()));
@@ -1976,6 +1994,44 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         setFroggyState(FroggyState.CHASE);
         setTarget(near);
         brainLog("destravei: fiquei 30 s parado sem motivo, volto pra cima de " + near.getScoreboardName());
+    }
+
+    /** (v0.7.88) Algum jogador está vendo ele agora (pelo que a tela dele conta)? */
+    private boolean seenByAnyone(ServerLevel level) {
+        for (ServerPlayer p : level.players()) {
+            if (!p.isSpectator() && p.distanceToSqr(this) < 128.0D * 128.0D && com.froggydude.player.PlayerSight.sees(p, this)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * (v0.7.88) O recarregar: salva ele inteiro (vida, a barriga com o que roubou, o que aprendeu, tudo que vai no save),
+     * tira do mundo e põe de volta um igual no mesmo lugar, com a cabeça nova (as metas, o combate e os contadores começam
+     * do zero). É o mesmo FroggyDude (o mesmo id); o jogador não vê porque só acontece com ninguém olhando.
+     */
+    private void reloadAi(ServerLevel level, ServerPlayer near) {
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        if (!this.save(tag)) return; // montado em alguma coisa: fica pro próximo
+        net.minecraft.world.entity.Entity copy = net.minecraft.world.entity.EntityType.loadEntityRecursive(tag, level, e -> e);
+        if (!(copy instanceof FroggydudeEntity fresh)) return;
+        fresh.moveTo(this.getX(), this.getY(), this.getZ(), this.getYRot(), this.getXRot());
+        fresh.setYHeadRot(this.getYHeadRot());
+        fresh.yBodyRot = this.yBodyRot;
+        LivingEntity feed = getFeedTarget();
+        if (feed != null) FeedLock.release(feed);
+        if (getPinnedVictim() instanceof ServerPlayer pp) PinTracker.release(pp);
+        Vec3 at = this.position();
+        leavingQuietly = true; // a barriga vai junto no save: não derruba o que roubou
+        this.discard();
+        if (!level.addFreshEntity(fresh)) {
+            System.out.println("[FROGGYDEBUG] recarregar: não deu pra pôr de volta (o manhunt/o diretor trazem ele de novo)");
+            return;
+        }
+        fresh.setTarget(near);
+        fresh.setFroggyState(FroggyState.CHASE);
+        System.out.println(String.format(java.util.Locale.ROOT, "[FROGGYDEBUG] recarreguei: 1 min sem agir em %.0f %.0f %.0f, com %s perto",
+                at.x, at.y, at.z, near.getScoreboardName()));
+        fresh.brainLog("recarreguei: fiquei 1 min sem agir (destravar não bastou); voltei do zero, caçando " + near.getScoreboardName());
     }
 
     /** Mundo -dev: conta no chat o que o cérebro decidiu/aprendeu. */
@@ -4350,6 +4406,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     @Override
     public void tick() {
+        if (testFrozen && !this.level().isClientSide) {
+            // (v0.7.88) teste do recarregar (/froggydude travar): nenhuma meta anda, ele fica ali "sem pensar"
+            for (var fl : RAGDOLL_FLAGS) this.goalSelector.disableControlFlag(fl);
+            this.targetSelector.disableControlFlag(net.minecraft.world.entity.ai.goal.Goal.Flag.TARGET);
+            this.getNavigation().stop();
+        }
         super.tick();
         if (this.level().isClientSide) {
             swimClientTick();

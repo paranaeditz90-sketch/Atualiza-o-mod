@@ -11,6 +11,12 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.88** autocorreção (FroggyCombatGoal.lateWatch/lateAct: 25 s sem chegar mais perto, caçando de verdade = muda o
+caminho; +20 s = sai escondido pra trás dela, FroggyKeeper.findHiddenFromAll, só sem ninguém vendo, 1 por minuto;
+FroggydudeEntity.watchdog: travou de novo até 45 s depois do destravar = reloadAi, salva e põe de volta o mesmo
+FroggyDude do zero; `/froggydude travar` pra testar). Falta da etapa 2: mapa de "como ela chegou ali", perfis,
+teleporte sempre escondido e com motivo (as cenas antigas), reagir às conquistas, o plano de zerar antes dela.
+
 **0.7.87** tutorial no chat (world/Tutorial: 3 s depois de entrar, sem manhunt e sem ele no mundo; comando clicável
 SUGGEST_COMMAND; "mundo" com dica conforme a invasão; froggydude.tutorial.*); invasão sorteia 5 a 10 (era 4 a 10).
 Começo da Mente etapa 2 (#84, LM 25/11). Falta dela: autocorreção ("demorando demais" → muda o caminho → sai

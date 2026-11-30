@@ -104,6 +104,11 @@ final class RealTactics {
         return FroggyConfig.ai().real;
     }
 
+    /** (v0.7.88) Encarando de longe ou chegando de mansinho: devagar de propósito (a autocorreção não conta isso). */
+    boolean deliberate() {
+        return stare > 0 || approach != null;
+    }
+
     /** O combate parou (sem alvo): larga o que estava fazendo. */
     void reset() {
         endSequences();
