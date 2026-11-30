@@ -58,7 +58,8 @@ import java.util.UUID;
  * reto e bate no chão: cratera pequena e tonto ~4 s, apanhando). Quem não saiu: a cara enche a tela, a câmera treme e o
  * vermelho vai subindo (~1,2 s) até a tela de morte.
  * (v0.7.65, LM 24/11) Ele SOBE durante a voz (girando), chega lá em cima no fim dela, fica ~1,2 s parado e
- * aí vem o GRITO novo (o "UHHH!!!" do vídeo do LM, esticado) com ele descendo em onda, chegando no fim do grito. O
+ * aí vem o GRITO novo (o "UHHH!!!" do vídeo do LM, esticado) com ele descendo em onda, chegando no fim do grito (v0.7.93,
+ * LM 30/11: bem mais rápido, em ~1 s, com a onda curta e rápida; o resto do grito cobre a cara colada). O
  * desvio: até 5 blocos ele vem direto em ti, mirando onde tu vai estar (correr reto não salva); a 5 blocos trava a mira,
  * e só quem muda de rumo/para ali escapa.
  * Só com céu aberto em cima dele e num mundo com céu (no Nether não); quem matou tem que ser jogador (sobrevivência),
@@ -82,19 +83,31 @@ public final class SkyRage {
     /** Lá em cima: um pontinho ~32 blocos acima e ~24 na frente de quem matou (dá pra ver ele vindo). */
     private static final double TOP = 32.0D;
     private static final double HOVER_DIST = 24.0D;
-    /** A onda (LM: "uns 3-4 blocos subindo e voltando"): altura e período (ticks). */
-    private static final double WAVE_H = 3.5D;
-    private static final int WAVE_T = 12;
+    /**
+     * A onda do mergulho: amplitude (blocos, pra cada lado) e período (ticks). (v0.7.93, LM 30/11: "subindo e descendo
+     * (como onda) de forma muito rápida") Era um sobe-e-volta de 3,5 blocos a cada 12 ticks (0,6 s), na vertical: com o
+     * mergulho rápido isso virava degrau (só freava a queda). Agora sobe e desce 2,2 blocos pra cada lado a cada 5 ticks
+     * (0,25 s), de través na linha do mergulho: quem está embaixo vê ele subir e descer na tela.
+     */
+    private static final double WAVE_A = 2.2D;
+    private static final int WAVE_T = 5;
     /** O mergulho começa aqui (ticks desde a morte): a voz e a pausa. */
     static final int DIVE_AT = PROPHECY + PAUSE;
     /** A esta distância ele trava a mira (LM: "precisa desviar antes de 5 blocos"). */
     static final double LOCK_DIST = 5.0D;
+    /**
+     * (v0.7.93) Mais rápido, ele trava a mira mais longe: quem desvia continua tendo esse tempo (ticks) entre a trava e a
+     * chegada, como antes (a 5 blocos na velocidade de antes eram ~5-6 ticks).
+     */
+    private static final int LOCK_TICKS = 6;
+    /** (v0.7.93, LM 30/11: "ele desce bem mais rápido em direção ao player") Do alto até a cara em ~1 s (era ~2,2 s). */
+    private static final int DIVE_TICKS = 20;
     /** Chegando no ponto travado: quem está a mais que isso dele (na horizontal) escapou. */
     static final double HIT_R = 1.0D;
     /** Tonto depois de errar. */
     static final int STUN_TICKS = 80;
     /** Mergulho: a velocidade sai da distância (chega no fim do grito), entre estas (blocos/tick). */
-    private static final double DIVE_MIN = 0.6D, DIVE_TOP = 2.5D;
+    private static final double DIVE_MIN = 1.2D, DIVE_TOP = 5.0D;
     private static final int DIVE_MAX = 160;
     /**
      * Quanto ele afunda no chão no baque. (v0.7.64) Medido na gravação com a cara segurada ~1,3 s (o galope curvado parado):
@@ -328,7 +341,8 @@ public final class SkyRage {
             Vec3 chest = k.add(0, 1.0D, 0);
             double eta = Math.min(30.0D, run.base.distanceTo(chest) / run.diveSpeed);
             Vec3 lead = chest.add(vel.scale(eta));
-            if (run.lock == null && run.base.distanceTo(lead) <= LOCK_DIST) {
+            double lockDist = Math.max(LOCK_DIST, run.diveSpeed * LOCK_TICKS);
+            if (run.lock == null && run.base.distanceTo(lead) <= lockDist) {
                 run.lock = lead; // a 5 blocos: trava a mira aqui
                 froggy.brainLog(String.format(java.util.Locale.ROOT, "raiva do céu: travei a mira em %s (t=%d, %.1f blocos, adiantado %.1f)",
                         killer.getScoreboardName(), froggy.tickCount - run.startedAt, run.base.distanceTo(chest), lead.distanceTo(chest)));
@@ -358,13 +372,22 @@ public final class SkyRage {
             if (len > 1.0E-4D) run.dir = d.scale(1.0D / len);
             Vec3 n = run.base.add(run.dir.scale(Math.min(len, run.diveSpeed)));
             run.base = n;
-            // a onda por cima da linha reta, sumindo perto da trava (chega reto na mira)
-            double taper = Mth.clamp((n.distanceTo(aim) - LOCK_DIST) / 10.0D, 0.0D, 1.0D);
-            double y = n.y + wave(dt) * taper;
-            froggy.moveTo(n.x, y, n.z, yawTo(n, killer), 0F);
+            // a onda de través na linha do mergulho (o "pra cima" dela: sobe e desce na tela de quem está embaixo),
+            // sumindo perto da trava (chega reto na mira)
+            double taper = Mth.clamp((n.distanceTo(aim) - lockDist) / 4.0D, 0.0D, 1.0D);
+            Vec3 up = new Vec3(0, 1, 0).subtract(run.dir.scale(run.dir.y));
+            up = up.lengthSqr() < 1.0E-4D ? new Vec3(0, 1, 0) : up.normalize();
+            double off = wave(dt) * taper;
+            Vec3 at = n.add(up.scale(off));
+            double y = at.y;
+            froggy.moveTo(at.x, y, at.z, yawTo(n, killer), 0F);
             froggy.setYHeadRot(froggy.getYRot());
+            if (Boolean.getBoolean("froggydude.debug")) {
+                System.out.println(String.format(java.util.Locale.ROOT, "[FROGGYDEBUG] ceu mergulho dt=%d y=%.2f reta=%.2f onda=%.2f falta=%.1f",
+                        dt, y, n.y, off, n.distanceTo(aim)));
+            }
             // atravessando teto/árvore: o estrondo dos blocos (sem quebrar nada)
-            BlockPos bp = BlockPos.containing(n.x, y + 1.0D, n.z);
+            BlockPos bp = BlockPos.containing(at.x, y + 1.0D, at.z);
             BlockState bs = level.getBlockState(bp);
             if (!bs.isAir() && !bs.getCollisionShape(level, bp).isEmpty()) {
                 level.levelEvent(2001, bp, Block.getId(bs));
@@ -373,10 +396,9 @@ public final class SkyRage {
         }
     }
 
-    /** A onda: sobe até WAVE_H e volta, a cada WAVE_T ticks. */
+    /** A onda: sobe e desce WAVE_A pra cada lado, uma volta a cada WAVE_T ticks. */
     private static double wave(int k) {
-        double sn = Math.sin(Math.PI * k / WAVE_T);
-        return WAVE_H * sn * sn;
+        return WAVE_A * Math.sin(2.0D * Math.PI * k / WAVE_T);
     }
 
     /** Lá em cima: na frente de quem matou (do lado que ela olhava no aviso), alto. */
@@ -452,9 +474,9 @@ public final class SkyRage {
     private static void beginDive(FroggydudeEntity froggy, Run run, ServerPlayer killer) {
         run.phaseAt = froggy.tickCount;
         run.base = new Vec3(froggy.getX(), Double.isNaN(run.baseY) ? froggy.getY() : run.baseY, froggy.getZ());
-        // chega no fim do grito
+        // (v0.7.93) chega em ~1 s, no meio do grito (o resto do grito cobre a cara colada e o vermelho); era no fim dele
         double dist = run.base.distanceTo(killer.position().add(0, 1.0D, 0));
-        run.diveSpeed = Mth.clamp(dist / (SCREAM_TICKS - 6), DIVE_MIN, DIVE_TOP);
+        run.diveSpeed = Mth.clamp(dist / DIVE_TICKS, DIVE_MIN, DIVE_TOP);
         froggy.setSnap(true); // o cliente sem deslize: senão o mergulho chegava atrasado
         froggy.setFroggyState(FroggyState.SKY_DIVE);
         froggy.openMouth(60);

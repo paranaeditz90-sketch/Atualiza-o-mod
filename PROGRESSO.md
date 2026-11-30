@@ -11,6 +11,15 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.93** mergulho da raiva do céu (LM 30/11): chega em ~1 s (SkyRage.DIVE_TICKS 20, velocidade 1,2-5 blocos/tick); a
+onda é de través na linha do mergulho, seno de ±2,2 blocos a cada 5 ticks (WAVE_A/WAVE_T); a mira trava a
+max(5, velocidade x 6) blocos (LOCK_TICKS), pra o desvio continuar com ~4 ticks. Emotes do Essential (#80): autorizado
+por escrito por um gerente do Discord oficial do Essential ("I authorize you to use it only for the mod"); sem o
+patcher. Pedi ao LM a pasta essential/cosmetic-cache do celular (os emotes chegam do servidor deles e ficam ali,
+AssetLoader: cosmetic-cache/<c0>/<c1>/<resto do checksum>), sem o resto da pasta essential (conta Microsoft). Crédito ao
+Essential no COPYRIGHT; por dentro, os nomes das animações de antes. Pente fino (#74): os 2 revisores pararam no limite
+de 5 h da conta (voltou 18:10 UTC); retomar com SendMessage. Mente etapa 2 (#84): 4 perguntas mandadas ao LM.
+
 **0.7.92** raiva do céu: a subida (SKY_RISE, durante a profecia) ficou lisa, sem a onda (SkyRage: ny = b.y); a onda só
 no mergulho, como antes (LM 26/11). Falta do #85: só a descrição da página do mod (no fim de tudo, depois do resto).
 

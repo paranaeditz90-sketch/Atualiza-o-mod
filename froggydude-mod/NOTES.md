@@ -1,4 +1,4 @@
-# Froggydude - v0.7.92: a raiva do céu sobe lisa, a onda é só na descida (sobre a v0.7.91)
+# Froggydude - v0.7.93: o mergulho da raiva do céu bem mais rápido, em onda rápida (sobre a v0.7.92)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,21 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.92):
+O que testar agora (v0.7.93):
+- **O mergulho da raiva do céu** (LM 30/11: "sobre ele descendo com ódio no 'ritual': ele desce bem mais rápido em
+  direção ao player + subindo e descendo (como onda) de forma muito rápida").
+  - Lá de cima até a tua cara em **~1 s** (era ~2,2 s). O grito começa lá em cima, como antes; agora ele chega no meio
+    do grito, e o resto do grito cobre a cara colada e o vermelho.
+  - **A onda**: sobe e desce ~2 blocos pra cada lado, uma volta a cada 0,25 s (antes era um sobe-e-volta a cada 0,6 s).
+    Agora ela é de través na linha do mergulho: de baixo, tu vê ele subir e descer na tela. Na vertical, com a descida
+    rápida, ela só freava a queda (virava degrau, não onda).
+  - **Ainda dá pra desviar**, com o mesmo tempo de antes: como ele vem mais rápido, a mira trava mais longe (~10 blocos
+    em vez de 5). Entre travar e chegar continuam ~4 ticks (0,2 s), igual à 0.7.92.
+  - Medido no jogo: chegou em 19 ticks; a onda foi de +2,1 a -2,1 blocos a cada 5 ticks e sumiu perto da trava (ele
+    chega reto na cara). O gráfico antes × agora está no começo do vídeo.
+  - Pra testar: `/froggydude ceu` e olha pra cima quando acabar a voz.
+
+O que tinha pra testar na v0.7.92:
 - **A raiva do céu sem onda na subida** (LM 26/11: "Quando ele cai e começa a subir, ele não fica em movimento de ondas,
   ele fica normal. Só quando ele desce do céu que fica em movimento de ondas sabe? Ex: Ele 'cai' para trás, enquanto
   começa a levitar, e aí sim ele desce do céu em movimento de ondas").
