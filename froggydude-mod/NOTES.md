@@ -1,4 +1,4 @@
-# Froggydude - v0.7.94: o mergulho de frente e com borrão leve, e o pente fino (sobre a v0.7.93)
+# Froggydude - v0.7.95: a corrida de quatro original, adaptada do emote (sobre a v0.7.94)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,26 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.94):
+O que testar agora (v0.7.95):
+- **A corrida de quatro original** (LM 29/11: "a mesma dele correr de 4 (tá até com a poeira mano)"). É o 1º dos emotes
+  (#80).
+  - A "run" (ele caçando de quatro) agora é a animação do emote, adaptada pro corpo do FroggyDude:
+    - o corpo bem dobrado pra frente;
+    - o voo esticado, com as pernas pra trás;
+    - as patas da frente batendo e as de trás juntando;
+    - a cabeça olhando pra frente.
+  - O ritmo continua o nosso, medido nos vídeos: 4 passadas por segundo na velocidade normal, mais rápido ou mais
+    devagar conforme ele corre. No emote parado são ~1,3 por segundo; se tu achar que tem que ser mais lento, é um
+    número.
+  - A poeira das patadas continua, no mesmo ritmo.
+  - Mão e pé não afundam no chão (a regra das nossas animações). Onde o emote enterrava a mão ~2 px, ele sobe ~1 px.
+  - A escalada (de quatro na parede) continua com o galope antigo.
+  - Crédito no COPYRIGHT: "adaptadas por Claude", sem o nome da origem, como eles pediram. O arquivo original não
+    entra no repositório.
+- Pra testar: deixa ele te caçar em campo aberto e olha ele de lado.
+- Próximo: o começo do mesmo emote (os braços subindo e jogados pra trás) no pulo do céu.
+
+O que tinha pra testar na v0.7.94:
 - **O mergulho da raiva do céu de frente** (LM 30/11: "achei um bug na sua gravação: ele desce de costas por algum
   motivo").
   - A causa: o giro dele chega no teu jogo pelo pacote de movimento, e no mergulho rápido às vezes não pegava. Na

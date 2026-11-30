@@ -11,6 +11,20 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.95** a corrida de quatro original (#80, 1º emote). O loop do emote foi convertido pro nosso esqueleto quadro a
+quadro: o giro do corpo, que no esqueleto do emote tem outro pivô, vai pro root com a posição compensada
+(o = desloc + P - R·P). Comprimido de 0,75 s pra 0,25 s (o nosso ritmo; mainAnimSpeed não mudou) e gravado em
+`tools/anim/adaptadas/run.json`; `build_anims.adaptada()` carrega e passa pela rede do chão (lift). O conversor
+(`emote_conv.py`) e os arquivos crus ficam SÓ no scratchpad: se a sessão cair, pedir o zip de novo ao LM. Crédito no
+COPYRIGHT ("adaptadas por Claude", sem o nome da origem). Próximo: o começo do mesmo emote no `sky_drop` (braços sobem
+e vão pra trás; o pulo quando os braços já estão bem pra trás; depois a nossa queda). Depois: Horror Chase (congela na
+pose contorcida e corre), Worshipping (marreta, centralizada e mais rápida), Possessed (raiva do céu), Backflip
+(levantar do ragdoll / depois de comer).
+Respostas do LM pra Mente etapa 2 (#84, 30/11): mapa do caminho SIM; conquistas: muda o plano CALADO; perfis: o
+essencial (o jeito de jogar) vale em todos os mundos, o que é do mundo (base, caminhos) começa novo em cada um;
+PlayerEngine: SIM, opcional e como teste (medir o custo por tick e a RAM aqui, o LM mede o FPS). Voz no jar do GitHub:
+o LM vai pôr o segredo FROGGY_VOZ_URL (link do Dropbox com dl=1); daqui o GitHub recusa (proxy).
+
 **0.7.94** o mergulho de frente (SkyRage: setFaceYawSynced a cada tick do SKY_DIVE; na gravação da 0.7.93 o cliente
 ficou a -142°, giro perdido no pacote de movimento) e com borrão leve (client/cutscene/SkyDiveBlur: carrega no pacote
 RUN, força 0,25 só com ele em SKY_DIVE). Pente fino (#74) feito: NoAI salvo só o de verdade em qualquer cena (antes só no

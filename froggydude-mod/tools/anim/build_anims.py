@@ -1583,6 +1583,24 @@ def static(p):
             "bones": {b: {c: {"0.0": v, "1.0": v} for c, v in ch.items()} for b, ch in p.items()}}
 
 
+# ------------------------------------------------------------------ adaptadas (v0.7.95)
+# Animações adaptadas por Claude pro nosso esqueleto, já quadro a quadro (tools/anim/adaptadas/<nome>.json), usadas com
+# autorização. Passam pela mesma rede de segurança do chão das nossas (mão/pé não afunda mais que 1 px).
+ADAPT_DIR = os.path.join(HERE, "adaptadas")
+
+
+def adaptada(name, ground=True):
+    a = json.load(open(os.path.join(ADAPT_DIR, name + ".json")))
+    ts = sorted({float(t) for chans in a["bones"].values() for kf in chans.values() for t in kf})
+    keys = [(round(t, 4), sample(a, t)) for t in ts]
+    return animation(a["animation_length"], keys, a["loop"], ground=ground)
+
+
+# (v0.7.95, LM 29/11: "a mesma dele correr de 4") a corrida de quatro é a adaptada, no nosso ritmo de 0,25 s por
+# passada (a velocidade da animação segue a do chão, mainAnimSpeed). O galope antigo (GALLOP) continua na escalada.
+ANIMS["run"] = adaptada("run")
+
+
 def main():
     data = json.load(open(MAIN))
     for name, anim in ANIMS.items():
