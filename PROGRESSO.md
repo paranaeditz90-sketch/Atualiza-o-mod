@@ -16,7 +16,9 @@ quadro: o giro do corpo, que no esqueleto do emote tem outro pivô, vai pro root
 (o = desloc + P - R·P). Comprimido de 0,75 s pra 0,25 s (o nosso ritmo; mainAnimSpeed não mudou) e gravado em
 `tools/anim/adaptadas/run.json`; `build_anims.adaptada()` carrega e passa pela rede do chão (lift). O conversor
 (`emote_conv.py`) e os arquivos crus ficam SÓ no scratchpad: se a sessão cair, pedir o zip de novo ao LM. Crédito no
-COPYRIGHT ("adaptadas por Claude", sem o nome da origem). Próximo: o começo do mesmo emote no `sky_drop` (braços sobem
+COPYRIGHT ("adaptadas por Claude", sem o nome da origem). Regra nova do LM (30/11, depois da 0.7.95): animação nova
+só entra no mod depois que ele aprovar a prévia em vídeo; a corrida da 0.7.95 entrou antes do aviso e espera o OK dele
+(se ele não gostar, voltar o `ANIMS["run"] = gallop(GALLOP, 0.25)`). Próximo: o começo do mesmo emote no `sky_drop` (braços sobem
 e vão pra trás; o pulo quando os braços já estão bem pra trás; depois a nossa queda). Depois: Horror Chase (congela na
 pose contorcida e corre), Worshipping (marreta, centralizada e mais rápida), Possessed (raiva do céu), Backflip
 (levantar do ragdoll / depois de comer).

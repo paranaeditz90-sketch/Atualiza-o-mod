@@ -12,6 +12,8 @@ Onde paramos: `PROGRESSO.md`. Plano: `PLANO.md`. Notas de cada versão (o LM tes
 ## Regras do LM (sempre)
 
 - Perguntar antes de aplicar mudança grande; uma coisa por vez; na dúvida, perguntar.
+- **Animação nova (os emotes adaptados e qualquer outra): primeiro a prévia em vídeo pro LM; só entra no mod depois
+  que ele disser que tá bom** (LM 30/11: "não coloque dentro do mod sem antes eu ver se tá bom").
 - **Nunca fazer commit nem push sem o OK explícito dele.** Só no ramo designado da sessão.
 - O repo é **público**: voz e sons originais do FroggyDude e os sons do LM (Voicemod, CapCut)
   nunca entram no Git. Som CC0 (com origem anotada) pode ir no mod. **Desde 16/11 a voz do FroggyDude
