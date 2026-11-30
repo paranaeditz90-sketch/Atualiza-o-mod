@@ -165,6 +165,8 @@
   "froggydude.cmd.phase2": "Fase 2.",
   "froggydude.cmd.rage2": "Raiva 2.",
   "froggydude.cmd.ambush": "Ele está escondido atrás de ti...",
+  "froggydude.cmd.cutoff": "Corta caminho armado: quando tu fugir na frente dele, ele adivinha teu rumo, se esconde na tua frente e espera...",
+  "froggydude.cmd.cutoff_no_hunt": "Só no manhunt, depois que ele for solto.",
   "froggydude.rage2.run": "FUJA! AGORA!",
   "froggydude.cmd.survival_only": "Só em sobrevivência/aventura.",
   "froggydude.cmd.finisher": "Golpe final.",

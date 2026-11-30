@@ -17,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.lang.ref.WeakReference;
@@ -91,10 +92,14 @@ public final class HuntPlan {
     static final int BUDGET = 12;
     /** Andou isso do centro da última leitura: lê de novo em volta de onde ele está agora. */
     static final double RECENTER = 16.0D;
-    /** No máximo tantos lugares de cada tipo (os primeiros achados, que são os mais perto de alguém). */
-    static final int SPOTS_PER_KIND = 10;
+    /** No máximo tantos lugares de cada tipo; cheio, o novo entra no lugar do mais longe do centro da leitura. */
+    static final int SPOTS_PER_KIND = 24;
     /** Dois lugares do mesmo tipo mais perto que isso contam como um. */
     static final double SPOT_GAP = 6.0D;
+    /** (v0.7.84) Na caçada, lugar mais longe que isso de quem ele caça é esquecido (abre vaga pros novos). */
+    static final double FORGET = 72.0D;
+    /** (v0.7.84) Na caçada, o centro da leitura vai tantos blocos na frente dela (no rumo em que corre). */
+    static final double LEAD = 36.0D;
 
     /** O disco em volta do centro, do mais perto pro mais longe. */
     private static final int[][] CELLS = buildCells();
@@ -186,7 +191,37 @@ public final class HuntPlan {
             prey.next = 0;
         }
         if (prey.next == 0) prey.underground = underground(level, p);
-        int budget = prey.underground ? BUDGET / 2 : BUDGET;
+        readSome(level, prey, prey.underground ? BUDGET / 2 : BUDGET);
+    }
+
+    /**
+     * (v0.7.84) Depois de solto ele segue lendo o terreno de quem caça, bem devagar (4 pontos por tick), pra ter
+     * esconderijo na frente dela no "corta caminho" (FroggyCombatGoal). Correndo, o disco é lido {@link #LEAD} blocos à
+     * frente dela, no rumo ({@code vel}, blocos/tick): é lá que ela vai passar. Os lugares que ficaram longe saem.
+     */
+    public static void trail(ServerLevel level, ServerPlayer target, Vec3 vel) {
+        if (serverRef.get() != level.getServer()) {
+            // carregou o mundo no meio do manhunt (o mapa não é salvo): recomeça a ler daqui
+            clear();
+            serverRef = new WeakReference<>(level.getServer());
+        }
+        Prey prey = prey(target);
+        if (prey.next >= CELLS.length) {
+            BlockPos lead = target.blockPosition();
+            double speed = Math.sqrt(vel.x * vel.x + vel.z * vel.z);
+            if (speed > 0.1D) lead = BlockPos.containing(target.getX() + vel.x / speed * LEAD, target.getY(), target.getZ() + vel.z / speed * LEAD);
+            if (Math.sqrt(prey.center.distSqr(lead)) < RECENTER) return;
+            prey.center = lead;
+            prey.next = 0;
+            BlockPos her = target.blockPosition();
+            for (List<Spot> l : SPOTS.values()) l.removeIf(sp -> sp.pos().distSqr(her) > FORGET * FORGET);
+        }
+        if (prey.next == 0) prey.underground = underground(level, target);
+        readSome(level, prey, prey.underground ? 2 : 4);
+    }
+
+    /** Lê os próximos {@code budget} pontos do disco em volta do centro dessa pessoa. */
+    private static void readSome(ServerLevel level, Prey prey, int budget) {
         for (int i = 0; i < budget && prey.next < CELLS.length; i++, prey.next++) {
             int x = prey.center.getX() + CELLS[prey.next][0];
             int z = prey.center.getZ() + CELLS[prey.next][1];
@@ -204,24 +239,24 @@ public final class HuntPlan {
         prey.cells++;
         if (level.getFluidState(feet.below()).is(FluidTags.WATER)) {
             prey.water++;
-            mark(Kind.AGUA, feet);
+            mark(Kind.AGUA, feet, prey.center);
             return;
         }
         int canopy = top - ground;
         if (canopy >= 3) {
             prey.forest++;
-            mark(Kind.MATA, feet);
+            mark(Kind.MATA, feet, prey.center);
             if (level.getBrightness(LightLayer.SKY, feet) < 8 && level.getBrightness(LightLayer.BLOCK, feet) < 4) {
                 prey.dark++;
-                mark(Kind.BREU, feet);
+                mark(Kind.BREU, feet, prey.center);
             }
         } else {
             prey.open++;
-            if (ground - prey.center.getY() >= 8) mark(Kind.MIRANTE, feet);
+            if (ground - prey.center.getY() >= 8) mark(Kind.MIRANTE, feet, prey.center);
         }
         if (corridor(level, feet)) {
             prey.narrow++;
-            mark(Kind.PASSAGEM, feet);
+            mark(Kind.PASSAGEM, feet, prey.center);
         }
     }
 
@@ -235,11 +270,11 @@ public final class HuntPlan {
             if (!standable(level, feet)) continue;
             if (!dark && level.getBrightness(LightLayer.BLOCK, feet) <= 3 && level.getBrightness(LightLayer.SKY, feet) == 0) {
                 dark = true;
-                mark(Kind.BREU, feet);
+                mark(Kind.BREU, feet, prey.center);
             }
             if (!narrow && corridor(level, feet)) {
                 narrow = true;
-                mark(Kind.PASSAGEM, feet);
+                mark(Kind.PASSAGEM, feet, prey.center);
             }
             if (dark && narrow) break;
         }
@@ -278,11 +313,25 @@ public final class HuntPlan {
         return !level.canSeeSky(eye) && level.getBrightness(LightLayer.SKY, eye) == 0;
     }
 
-    private static void mark(Kind kind, BlockPos pos) {
+    private static void mark(Kind kind, BlockPos pos, BlockPos center) {
         List<Spot> list = SPOTS.computeIfAbsent(kind, k -> new ArrayList<>());
-        if (list.size() >= SPOTS_PER_KIND) return;
         for (Spot s : list) {
             if (s.pos().distSqr(pos) < SPOT_GAP * SPOT_GAP) return;
+        }
+        if (list.size() >= SPOTS_PER_KIND) {
+            // (v0.7.84) cheio: sai o mais longe do centro da leitura, se o novo estiver mais perto (na caçada ela anda;
+            // antes ficavam os 10 primeiros pra sempre e nada na frente dela entrava)
+            int far = -1;
+            double farD = center.distSqr(pos);
+            for (int i = 0; i < list.size(); i++) {
+                double d = center.distSqr(list.get(i).pos());
+                if (d > farD) {
+                    farD = d;
+                    far = i;
+                }
+            }
+            if (far < 0) return;
+            list.remove(far);
         }
         list.add(new Spot(kind, pos.immutable()));
     }

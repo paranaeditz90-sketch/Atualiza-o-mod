@@ -99,6 +99,12 @@ public final class Manhunt {
         HuntPlan.clear();
     }
 
+    /** (v0.7.84) Manhunt rolando e ele já solto (a caçada de verdade). */
+    public static boolean hunting(MinecraftServer server) {
+        FroggyWorldData data = FroggyWorldData.get(server);
+        return data.manhuntActive && data.released;
+    }
+
     /** (v0.7.80) Quanto falta pra ele ser solto (ticks; 0 = já solto ou sem manhunt). */
     public static long ticksLeft(MinecraftServer server) {
         FroggyWorldData data = FroggyWorldData.get(server);

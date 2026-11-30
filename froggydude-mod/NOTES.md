@@ -1,4 +1,4 @@
-# Froggydude - v0.7.83: diretor de voz; o grito do pulo do céu acaba no impacto (sobre a v0.7.82)
+# Froggydude - v0.7.84: manhunt, o "corta caminho e espera" (sobre a v0.7.83)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,42 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.83):
+O que testar agora (v0.7.84):
+- **Manhunt: o "corta caminho e espera"** (LM 30/11 escolheu: "de vez em quando (~a cada 2 min), quando tu foge na
+  frente dele, ele adivinha teu rumo, corre fora da tua vista até um esconderijo marcado na tua frente e te espera;
+  passou perto sem ver = bote. Mudou de rumo ou viu ele: volta a caçar normal").
+  - **Quando**: só no manhunt, depois de solto. A 1ª vez pode vir 30 s depois de solto; depois, uns 2 a 2,5 min entre
+    uma e outra (tentou e desistiu também conta).
+  - **O que precisa**: tu correndo pra longe dele (parado não), ele de 8 a 40 blocos atrás, e um esconderijo que ele
+    marcou (mata, breu ou passagem estreita) de 24 a 56 blocos na tua frente, a até 6 blocos do teu rumo.
+  - **A conta**: ele só vai se der pra chegar lá, parado e escondido, antes de tu chegar a 14 blocos do lugar. Ele
+    galopa a ~0,7 bloco por tick (os 15 b/s da config `caca_blocos_por_segundo`), tu correndo faz ~0,27.
+  - **O canto**: perto do teu caminho (1,5 a 5,5 blocos de lado), tapado de onde tu vem (moita, tronco, morro). A
+    conta de "tapado" é a mesma que o jogo usa pra saber se tu tá vendo ele, feita de 18, 12 e 7 blocos antes, com folga.
+    Sem canto tapado, ele não tenta: em aberto tu veria.
+  - **O caminho**: sai pelo lado, 12 blocos longe do teu rumo (fora da tua vista), dá a volta por trás do que tapa e
+    encosta no ponto exato.
+  - **Esperando**: agachado de quatro e calado (o diretor de voz cala as falas soltas; o susto "I see you" e a emboscada
+    por trás esperam). Tu chegou a 7 blocos sem ter visto ele = bote (o pulo que derruba).
+  - **Desiste e volta a caçar normal** se tu mudou de rumo (o esconderijo saiu da tua frente), se tu viu ele de verdade
+    (um relance entre as árvores não conta: ~1 s vendo ele correr ou ~0,3 s vendo ele esperar), se não deu tempo, se tu
+    passou longe ou se esperou 12 s à toa.
+  - Na caçada ele segue lendo o terreno uns 36 blocos na tua frente (4 pontos por tick, leve), pra ter esconderijo
+    novo onde tu vai passar. Carregou o mundo no meio do manhunt: ele recomeça a ler e a contar os 30 s.
+  - Comando de teste (admin): `/froggydude cortacaminho` arma na hora (no manhunt, depois de solto).
+  - **Testado** num mundo de teste (mata com troncos e moitas; o jogador correndo reto a 0,27 b/t; ele 20 blocos atrás):
+    ele adivinhou o rumo, correu por fora a 0,5-0,75 b/t, encostou no canto com o jogador a 20 blocos, ficou tapado
+    (conferido de onde o jogador estava) e deu o bote quando o jogador passou a 7 blocos. Na gravação, o jogador não vê
+    ele em nenhum momento antes do bote.
+  - Consertado no caminho (achei testando): ele chegava junto com o jogador e era visto (agora tem que estar escondido
+    antes); parava a 1,5 bloco do canto, do lado da moita e à vista (agora encosta no ponto); o susto "I see you"
+    roubava a cena (ele fora da vista); escondido ele também não via o jogador e largava o alvo depois de 3 s, bem na
+    hora do bote (agora ele sabe pra onde o jogador vem).
+  - O que eu não consigo saber daqui: como fica nas tuas florestas. Floresta de bétula ou carvalho tem pouca coisa
+    tapando na altura dos olhos (só tronco fino), então ele vai tentar pouco. Floresta escura, selva, taiga com arbusto
+    e morro tapam mais, então vai tentar mais.
+
+O que tinha pra testar na v0.7.83:
 - **Diretor de voz** (LM 30/11: "ele fala 'I see you hihihi, you can't hide from me' simplesmente de dia e do nada";
   "acho que seria bom um diretor de voz: ele aponta se tal situação exige essa voz em específico ou não (ele não manda
   nada principal, e não pode sobrepor)"). Toda fala passa por ele antes de tocar: ele olha o que a frase **diz** e o

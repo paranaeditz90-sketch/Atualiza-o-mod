@@ -11,6 +11,17 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.84** o "corta caminho e espera" do manhunt (FroggyCombatGoal.tickCut/startCut/cutHide: ela fugindo, ele de 8 a 40
+blocos atrás; esconderijo marcado de 24 a 56 blocos na frente dela a até 6 do rumo; só vai se chegar e se acomodar
+antes de ela estar a 14 blocos (cutRunBpt = caca_blocos x 0,9, caminho x 1,1); canto tapado pela conta do ClientSight de
+18/12/7 blocos antes, com folga 0,4; vai por fora (12 de lado), por trás do canto e encosta com o MoveControl; esperando,
+bote a 7 blocos; desiste se ela muda de rumo, vê ele de verdade, não dá tempo, passa longe ou 12 s; 2-2,5 min entre um e
+outro). HuntPlan.trail lê o terreno 36 blocos na frente dela depois de solto (4 pontos/tick; lista cheia troca o mais
+longe). Enquanto corta caminho: holdsTarget (não larga o alvo), sem susto e sem emboscada por trás, diretor de voz cala
+as falas soltas. `/froggydude cortacaminho` (admin) arma na hora. Teste: corta_dp (scratchpad; a mata é plantada no
+#t 100, depois que o mundo carrega, com renderDistance 9), minimapa visto de cima no vídeo. Fila: tela anti-trapaça
+(#83), Mente etapa 2 (#84), #85, emotes (#80), pente fino (#74), comandos /manhunt /survive /summon FroggydudeMC (#92).
+
 **0.7.83** diretor de voz (entity/voice/VoiceDirector: veta fala fora de contexto pelo que a frase diz; o "I see you /
 can't hide" só com ela escondida: agachada, escuro, lugar fechado, mata ou sumida; RealTactics e JumpScare só escolhem
 a cena quando a frase cabe; vetos no /froggydude pensamento e no `/froggydude diretorvoz`). O grito do pulo do céu é

@@ -18,6 +18,7 @@ import com.froggydude.config.FroggyConfig;
 import com.froggydude.entity.voice.VoiceSituation;
 import com.froggydude.network.ModNetwork;
 import com.froggydude.player.ArmLoss;
+import com.froggydude.player.PlayerSight;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
@@ -302,6 +303,7 @@ public class FroggyCombatGoal extends Goal {
 
     @Override
     public void stop() {
+        dropCut();
         routeGoal = null; // (v0.7.71) o caminho e a subida eram dessa caçada
         climbTrySince = -1;
         moves.reset();
@@ -353,7 +355,8 @@ public class FroggyCombatGoal extends Goal {
         }
         // (v0.7.58) o beco sem saída vem antes do jumpscare raro (os dois não brigam: com ela no beco, só o do beco)
         if (!rush && noEscape.tick(target)) return;
-        if (!rush && !noEscape.pending() && jumpScare.tick(target, dist)) return;
+        // (v0.7.84) cortando caminho, o susto espera: escondido esperando ela, ele "sumia" da vista e o susto pegava a cena
+        if (!rush && !noEscape.pending() && !cutting() && jumpScare.tick(target, dist)) return;
 
         switch (state) {
             case PIN_HOLD -> {
@@ -418,6 +421,21 @@ public class FroggyCombatGoal extends Goal {
                 && target.getY() - froggy.getY() <= ELEVATED) {
             meltAway(sp);
             return;
+        }
+        // (v0.7.84) manhunt: o "corta caminho e espera" (e ele segue mapeando em volta de quem caça)
+        if (target instanceof ServerPlayer runner && froggy.level() instanceof ServerLevel cutLevel
+                && com.froggydude.world.Manhunt.hunting(cutLevel.getServer())) {
+            com.froggydude.world.HuntPlan.trail(cutLevel, runner, targetVel);
+            // carregou o mundo no meio do manhunt (nada disso é salvo): arma de novo, com a mesma espera do começo
+            if (cutReadyAt < 0) armCutoffs(600);
+            if (DEBUG_ON && froggy.tickCount % 5 == 0) {
+                debug(String.format(java.util.Locale.ROOT, "mapa t=%d eu=%.1f,%.1f ela=%.1f,%.1f corte=%s", froggy.tickCount, froggy.getX(),
+                        froggy.getZ(), runner.getX(), runner.getZ(), cut));
+            }
+            if (!rush && tickCut(runner, dist)) return;
+            if (rush) dropCut();
+        } else {
+            dropCut(); // o manhunt acabou (ou o alvo não é jogador) no meio: nada de ficar "cortando caminho" pra sempre
         }
         // te viu de longe e sorteou o medo: o barulho sem aparecer antes da caçada (FarScare)
         if (!rush && farScare.tick(target, dist)) return;
@@ -1329,6 +1347,9 @@ public class FroggyCombatGoal extends Goal {
     public boolean holdsTarget() {
         // no susto de longe e no jumpscare ele some de propósito: sabe onde ela está
         if (farScare.active() || jumpScare.active() || noEscape.active()) return true;
+        // (v0.7.84) cortando caminho: escondido atrás da moita ele também não vê ela, mas sabe pra onde ela vem (antes,
+        // 3 s sem ver e o alvo caía bem na hora do bote: ia farejar o rastro)
+        if (cutting()) return true;
         if (!real.active()) return false;
         if (real.planningReach()) return true;
         // ela subiu num lugar logo acima dele (plataforma, torre): ele sabe onde ela está,
@@ -1396,6 +1417,361 @@ public class FroggyCombatGoal extends Goal {
     /** O plano: o susto no escuro na 1ª vez que ela perder ele de vista, sem sorteio nem esperar dias. */
     public void planJumpscare(int ticks) {
         jumpScare.plan(froggy.tickCount + ticks);
+    }
+
+    // ---------------------------------------------------------------- corta caminho (v0.7.84)
+
+    /** Correndo pro esconderijo na frente dela, ou esperando lá. */
+    private enum Cut { NONE, RUN, WAIT }
+
+    /**
+     * Quanto ele faz por tick no galope por fora (o huntSpeed: caca_blocos_por_segundo, 15 b/s = 0,75 b/t no Máx), com
+     * 10% de folga pras arrancadas: a conta do "chega antes dela".
+     */
+    private static double cutRunBpt() {
+        double ai = FroggyConfig.ai().speed;
+        return FroggyConfig.get(FroggyConfig.CACA_BLOCOS_POR_SEGUNDO) / 20.0D * ai * ai * 0.9D;
+    }
+    /** Entre um corta caminho e outro (~2 min, e mais um pouco sorteado). */
+    private static final int CUT_COOLDOWN = 2400;
+    /** Ele chega e se acomoda antes de ela estar a essa distância do esconderijo (blocos). */
+    private static final double CUT_SETTLE = 14.0D;
+
+    private Cut cut = Cut.NONE;
+    /** -1 = não armado ainda (o plano do manhunt arma; carregou o mundo no meio do manhunt, o gancho do tick arma). */
+    private int cutReadyAt = -1;
+    private int cutStageAt;
+    private int cutDeadline;
+    @javax.annotation.Nullable
+    private Vec3 cutSpot;
+    /** Por onde ele passa antes do canto: por fora dela (longe da vista) e por trás do que tapa (chega escondido). */
+    private Vec3[] cutWays = new Vec3[0];
+    private int cutWayIdx;
+    private Vec3 cutHeading = Vec3.ZERO;
+    private double cutBest;
+    private String cutKind = "";
+    /** Ticks em que ela o viu nesse corta caminho (um relance não conta; vista firme = ela viu). */
+    private int cutSeen;
+    /** Procurou e não achou lugar tapado na frente dela: só procura de novo depois desse tick. */
+    private int cutRetryAt;
+    /** Ticks com ela indo pra outro lado que não o esconderijo (desviar de uma árvore não conta; virar, sim). */
+    private int cutAstray;
+    @javax.annotation.Nullable
+    private Vec3 cutMeasureFrom;
+    /** O último tick em que o corta caminho andou (ver cutting()) e quem ele está cortando. */
+    private int cutTickedAt;
+    @javax.annotation.Nullable
+    private java.util.UUID cutPrey;
+
+    /**
+     * Correndo pro esconderijo na frente dela ou esperando lá (o diretor de voz cala as falas soltas, o susto e a emboscada
+     * esperam). Só vale se o corta caminho andou nos últimos 2 ticks: um estado que ficou pra trás (a luta pegou outra coisa
+     * no meio) não segura nada.
+     */
+    public boolean cutting() {
+        return cut != Cut.NONE && froggy.tickCount - cutTickedAt <= 2;
+    }
+
+    /** Larga o corta caminho sem log nem espera nova (o manhunt acabou, a disparada da raiva, trocou de alvo). */
+    private void dropCut() {
+        if (cut == Cut.NONE) return;
+        cut = Cut.NONE;
+        cutWays = new Vec3[0];
+        cutSpot = null;
+    }
+
+    /** O plano do manhunt: o corta caminho pode acontecer daqui a {@code ticks}. */
+    public void armCutoffs(int ticks) {
+        cutReadyAt = froggy.tickCount + ticks;
+        cutRetryAt = 0;
+    }
+
+    /** (v0.7.84) Teste ({@code /froggydude cortacaminho}): esquece a abertura do plano (1º ataque, susto) e arma já. */
+    public void armCutoffsNow() {
+        plannedFirst = null;
+        plannedUntil = 0;
+        jumpScare.plan(0);
+        armCutoffs(0);
+    }
+
+    /**
+     * (v0.7.84, LM 30/11, "corta caminho e espera": "quando tu foge na frente dele, ele adivinha teu rumo, corre fora da
+     * tua vista até um esconderijo marcado na tua frente e te espera; passou perto sem ver = bote; mudou de rumo ou viu
+     * ele: volta a caçar normal") Só no manhunt, depois de solto, uns 2 min entre um e outro. True = ele está nisso neste
+     * tick (o resto do combate espera).
+     */
+    private boolean tickCut(ServerPlayer p, double dist) {
+        if (cut != Cut.NONE && !p.getUUID().equals(cutPrey)) dropCut(); // trocou de alvo no meio
+        if (cut == Cut.NONE) return startCut(p, dist);
+        int now = froggy.tickCount;
+        cutTickedAt = now;
+        Vec3 v = targetVel.multiply(1, 0, 1);
+        // ela ainda vai pro esconderijo? (o esconderijo continua na frente dela, até ~50° do rumo)
+        if (v.length() > 0.05D) {
+            Vec3 toSpot = cutSpot.subtract(p.position()).multiply(1, 0, 1);
+            boolean ahead = toSpot.lengthSqr() < 49.0D || toSpot.normalize().dot(v.normalize()) >= 0.64D;
+            if (!ahead) cutAstray++;
+            else if (cutAstray > 0) cutAstray--;
+            if (cutAstray >= 12) return endCut("ela mudou de rumo");
+        }
+        if (cut == Cut.RUN) {
+            if (now % 20 == 0 && DEBUG_ON) {
+                Vec3 at = froggy.position();
+                debug(String.format(java.util.Locale.ROOT, "corta caminho: correndo %.2f b/t, falta %.1f até o esconderijo, ela a %.1f",
+                        cutMeasureFrom == null ? 0.0D : at.subtract(cutMeasureFrom).multiply(1, 0, 1).length() / 20.0D,
+                        at.distanceTo(cutSpot), dist));
+                cutMeasureFrom = at;
+            }
+            // um relance entre as árvores não conta; vista firme (~1 s) ou de perto, sim
+            if (PlayerSight.sees(p, froggy) && dist < 32.0D) cutSeen += 1;
+            else if (cutSeen > 0) cutSeen--;
+            if (cutSeen >= 20 || dist < 10.0D && cutSeen >= 4) return endCut("ela me viu correndo");
+            if (now > cutDeadline) return endCut("não deu tempo de chegar antes");
+            Vec3 me = froggy.position();
+            if (cutWayIdx < cutWays.length) {
+                Vec3 w = cutWays[cutWayIdx];
+                if (me.subtract(w).multiply(1, 0, 1).lengthSqr() < 4.0D || froggy.getNavigation().isDone() && now - cutStageAt > 5) {
+                    cutWayIdx++;
+                    cutStageAt = now;
+                    Vec3 next = cutWayIdx < cutWays.length ? cutWays[cutWayIdx] : cutSpot;
+                    froggy.getNavigation().moveTo(next.x, next.y, next.z, huntSpeed());
+                }
+                return true;
+            }
+            double left = me.subtract(cutSpot).multiply(1, 0, 1).length();
+            if (left <= 0.35D && Math.abs(me.y - cutSpot.y) < 1.0D) {
+                cut = Cut.WAIT;
+                cutStageAt = now;
+                cutBest = dist;
+                cutSeen = 0;
+                froggy.getNavigation().stop();
+                froggy.setDeltaMovement(0, froggy.getDeltaMovement().y, 0);
+                froggy.brainLog("corta caminho: esperando " + p.getScoreboardName() + " no esconderijo (" + cutKind + ")");
+                if (DEBUG_ON) {
+                    debug("corta caminho: tapado de onde ela está agora? "
+                            + cutHidden((ServerLevel) froggy.level(), p, new Vec3[]{p.getEyePosition()}, me, cutHeading, 0.22D));
+                }
+            } else if (left <= 2.0D) {
+                // os últimos 2 blocos reto até o ponto exato (o caminho para a ~1 bloco: do lado da moita ele aparecia)
+                froggy.getNavigation().stop();
+                froggy.getMoveControl().setWantedPosition(cutSpot.x, cutSpot.y, cutSpot.z, 1.0D);
+            } else if (froggy.getNavigation().isDone() && now % 10 == 0) {
+                froggy.getNavigation().moveTo(cutSpot.x, cutSpot.y, cutSpot.z, huntSpeed());
+            }
+            return true;
+        }
+        // esperando: parado, agachado de quatro (com alvo e parado é a pose da caçada), olhando ela chegar
+        froggy.getNavigation().stop();
+        froggy.setDeltaMovement(0, froggy.getDeltaMovement().y, 0);
+        froggy.getLookControl().setLookAt(p, 30.0F, 30.0F);
+        if (dist < 2.0D) return endCut(null); // colada nele: a luta normal
+        if (dist <= 7.0D) {
+            cut = Cut.NONE;
+            cutReadyAt = now + CUT_COOLDOWN + froggy.getRandom().nextInt(600);
+            froggy.brainLog("corta caminho: bote do esconderijo em " + p.getScoreboardName());
+            ambushPounce(p);
+            return true;
+        }
+        if (PlayerSight.sees(p, froggy)) cutSeen += 2;
+        else if (cutSeen > 0) cutSeen--;
+        if (cutSeen >= 12) return endCut("ela me viu esperando");
+        cutBest = Math.min(cutBest, dist);
+        if (dist > cutBest + 3.0D) return endCut("ela passou longe");
+        if (now - cutStageAt > 240) return endCut("cansou de esperar");
+        return true;
+    }
+
+    /** Ela foge dele no manhunt e tem esconderijo marcado na frente dela, onde ele chega antes? Então vai. */
+    private boolean startCut(ServerPlayer p, double dist) {
+        int now = froggy.tickCount;
+        if (cutReadyAt < 0 || now < cutReadyAt || now < cutRetryAt || now % 10 != 0) return false;
+        if (dist < 8.0D || dist > 40.0D || froggy.isFrenzyActive() || froggy.isStalking()
+                || froggy.getFroggyState() != FroggyState.CHASE) {
+            return false;
+        }
+        Vec3 v = targetVel.multiply(1, 0, 1);
+        double speed = v.length();
+        if (speed < 0.12D || approachSpeed(p) > -0.06D) return false; // tem que estar fugindo dele
+        Vec3 dir = v.scale(1.0D / speed);
+        Vec3 perp = new Vec3(-dir.z, 0, dir.x);
+        Vec3 her = p.position();
+        double mySide = Math.signum(froggy.position().subtract(her).dot(perp));
+        // os candidatos com folga (ele chega antes dela), do de mais folga pro de menos
+        java.util.List<Object[]> fits = new java.util.ArrayList<>();
+        int ahead = 0;
+        double topSlack = -1.0E9D;
+        double topAlong = 0;
+        for (com.froggydude.world.HuntPlan.Spot s : com.froggydude.world.HuntPlan.spots()) {
+            if (s.kind() == com.froggydude.world.HuntPlan.Kind.AGUA || s.kind() == com.froggydude.world.HuntPlan.Kind.MIRANTE) continue;
+            Vec3 c = Vec3.atBottomCenterOf(s.pos());
+            if (Math.abs(c.y - her.y) > 4.0D) continue;
+            Vec3 rel = c.subtract(her).multiply(1, 0, 1);
+            double along = rel.dot(dir);
+            double lateral = rel.dot(perp);
+            // na frente dela (24 a 56 blocos), colado no rumo (até 6 blocos de lado): ela passa perto
+            if (along < 24.0D || along > 56.0D || Math.abs(lateral) > 6.0D) continue;
+            double side = Math.abs(lateral) >= 1.0D ? Math.signum(lateral) : (mySide != 0 ? mySide : 1.0D);
+            // por fora da vista: passa 12 blocos de lado dela, não por trás nem pelo meio do caminho
+            Vec3 way = her.add(perp.scale(side * 12.0D)).add(dir.scale(6.0D));
+            double len = froggy.position().distanceTo(way) + way.distanceTo(c);
+            double mine = len * 1.1D / cutRunBpt(); // o caminho não é reto
+            // ele tem que estar lá, parado e tapado, antes de ela chegar a CUT_SETTLE blocos do lugar (antes disso ela
+            // via ele chegando: no teste, chegar só 10 ticks antes dela deu "ela me viu correndo" com ela a 5 blocos)
+            double hers = (along - CUT_SETTLE) / speed;
+            double slack = hers - mine;
+            ahead++;
+            if (slack > topSlack) {
+                topSlack = slack;
+                topAlong = along;
+            }
+            if (slack < 10.0D) continue;
+            fits.add(new Object[]{c, way, s.kind().label, slack, along / speed, along});
+        }
+        if (fits.isEmpty()) {
+            if (DEBUG_ON && now % 40 == 0) {
+                debug(String.format(java.util.Locale.ROOT, "corta caminho: nada serve (%d lugares marcados, %d na frente dela; melhor folga %.0f ticks a %.0f blocos; ela a %.1f, %.2f b/t; eu faço ~%.2f b/t)",
+                        com.froggydude.world.HuntPlan.spots().size(), ahead, topSlack, topAlong, dist, speed, cutRunBpt()));
+            }
+            return false;
+        }
+        fits.sort((a, b) -> Double.compare((double) b[3], (double) a[3]));
+        Vec3 best = null;
+        Object[] pick = null;
+        for (int i = 0; i < fits.size() && i < 2 && best == null; i++) {
+            pick = fits.get(i);
+            best = cutHide((ServerLevel) froggy.level(), p, (Vec3) pick[0], dir, (double) pick[5]);
+        }
+        if (best == null) {
+            // tem esconderijo na frente, mas nenhum canto tapado de onde ela vem: em aberto ele seria visto, não vai
+            if (DEBUG_ON) debug("corta caminho: " + fits.size() + " esconderijos na frente, nenhum canto tapado de onde ela vem");
+            cutRetryAt = now + 40;
+            return false;
+        }
+        // o desvio por fora vai pelo lado do canto tapado (não cruza na frente dela) e chega por trás do que tapa
+        double hideSide = Math.signum(best.subtract(her).dot(perp));
+        if (hideSide == 0) hideSide = 1.0D;
+        Vec3 bestWay = her.add(perp.scale(hideSide * 12.0D)).add(dir.scale(6.0D));
+        Vec3 behind = best.add(dir.scale(3.0D)).add(perp.scale(hideSide * 2.5D));
+        double len = froggy.position().distanceTo(bestWay) + bestWay.distanceTo(behind) + behind.distanceTo(best);
+        double along = best.subtract(her).multiply(1, 0, 1).dot(dir);
+        if (len * 1.1D / cutRunBpt() > (along - CUT_SETTLE) / speed) {
+            // com a volta por trás do canto não dá mais tempo
+            if (DEBUG_ON) debug("corta caminho: com a volta por trás do canto não dá tempo");
+            cutRetryAt = now + 40;
+            return false;
+        }
+        cut = Cut.RUN;
+        cutStageAt = now;
+        cutTickedAt = now;
+        cutPrey = p.getUUID();
+        cutSeen = 0;
+        cutAstray = 0;
+        cutMeasureFrom = null;
+        cutSpot = best;
+        cutWays = new Vec3[]{bestWay, behind};
+        cutWayIdx = 0;
+        cutHeading = dir;
+        cutKind = (String) pick[2];
+        cutDeadline = now + (int) (double) pick[4] + 60;
+        froggy.getNavigation().moveTo(bestWay.x, bestWay.y, bestWay.z, huntSpeed());
+        if (DEBUG_ON) {
+            debug(String.format(java.util.Locale.ROOT, "corta caminho: canto %.1f,%.1f por fora %.1f,%.1f por trás %.1f,%.1f", best.x, best.z,
+                    bestWay.x, bestWay.z, behind.x, behind.z));
+        }
+        froggy.brainLog(String.format(java.util.Locale.ROOT, "corta caminho: %s foge pra lá, vou por fora até o esconderijo (%s) a %.0f blocos na frente dela",
+                p.getScoreboardName(), cutKind, best.subtract(her).multiply(1, 0, 1).dot(dir)));
+        return true;
+    }
+
+    /**
+     * Um canto perto do esconderijo ({@code spot}, a {@code along} blocos na frente dela) onde ele fica TAPADO pra quem
+     * vem pelo rumo dela (tronco, moita, morro entre os dois), de 1,5 a 5,5 blocos do caminho dela (passa perto, mas não
+     * tromba nele). A vista é a mesma conta do cliente (ClientSight: pedaços da caixa dele contra os blocos que tapam a
+     * visão), de onde ela vai estar a ~18, ~12 e ~7 blocos dele, com folga (a caixa um pouco maior: na quina da moita,
+     * um passo pro lado e ele aparecia). Preferido: atrás do que tapa, a ~3,5 blocos do caminho. Null = não tem.
+     */
+    @javax.annotation.Nullable
+    private Vec3 cutHide(ServerLevel level, ServerPlayer p, Vec3 spot, Vec3 dir, double along) {
+        Vec3 her = p.position();
+        Vec3 perp = new Vec3(-dir.z, 0, dir.x);
+        double eyeY = p.getEyeY() - p.getY();
+        double[] back = {18.0D, 12.0D, 7.0D};
+        Vec3[] from = new Vec3[back.length];
+        for (int k = 0; k < back.length; k++) {
+            Vec3 at = her.add(dir.scale(Math.max(0.0D, along - back[k])));
+            from[k] = new Vec3(at.x, spot.y + eyeY, at.z);
+        }
+        // em volta do ponto do caminho dela na altura do esconderijo: de 1,5 a 5,5 blocos de lado, até 4 pra frente ou pra
+        // trás (a grade dos lugares marcados é de 4 em 4 e não bate com as moitas: só em volta dela, o "atrás da moita"
+        // ficava de fora), do preferido pro pior; o 1º tapado é o escolhido
+        Vec3 mid = her.add(dir.scale(along));
+        BlockPos base = BlockPos.containing(mid.x, spot.y, mid.z);
+        java.util.List<double[]> cands = new java.util.ArrayList<>();
+        for (int dx = -6; dx <= 6; dx++) {
+            for (int dz = -6; dz <= 6; dz++) {
+                Vec3 c = Vec3.atBottomCenterOf(base.offset(dx, 0, dz));
+                Vec3 rel = c.subtract(mid).multiply(1, 0, 1);
+                double lateral = Math.abs(rel.dot(perp));
+                double da = rel.dot(dir);
+                if (lateral < 1.5D || lateral > 5.5D || Math.abs(da) > 4.0D) continue;
+                cands.add(new double[]{Math.abs(lateral - 3.5D) + Math.abs(da) * 0.3D, dx, dz});
+            }
+        }
+        cands.sort((x, y) -> Double.compare(x[0], y[0]));
+        int tested = 0;
+        for (double[] cd : cands) {
+            if (tested >= 40) break;
+            for (int dy : CUT_DY) { // a altura mais perto da do caminho primeiro (não em cima da moita)
+                BlockPos at = base.offset((int) cd[1], dy, (int) cd[2]);
+                if (!cutStandable(level, at)) continue;
+                tested++;
+                Vec3 c = Vec3.atBottomCenterOf(at);
+                if (cutHidden(level, p, from, c, dir, 0.4D)) return c;
+                break;
+            }
+        }
+        return null;
+    }
+
+    private static final int[] CUT_DY = {0, -1, 1, -2, 2};
+
+    /** Chão firme com 2 de ar em cima (cabe ele de pé). */
+    private static boolean cutStandable(ServerLevel level, BlockPos at) {
+        return level.getBlockState(at).getCollisionShape(level, at).isEmpty()
+                && level.getBlockState(at.above()).getCollisionShape(level, at.above()).isEmpty()
+                && level.getBlockState(at.below()).isFaceSturdy(level, at.below(), net.minecraft.core.Direction.UP);
+    }
+
+    /**
+     * De nenhum desses pontos de vista dá pra ver um pedaço dele parado em {@code c} (blocos que tapam a vista)? A caixa
+     * dele (0,6 x 1,95) vai com {@code margin} pros lados e pra frente/trás (0,22 = a do ClientSight; mais = folga).
+     */
+    private static boolean cutHidden(ServerLevel level, ServerPlayer p, Vec3[] from, Vec3 c, Vec3 dir, double margin) {
+        Vec3 side = new Vec3(-dir.z, 0, dir.x).scale(margin);
+        Vec3 depth = dir.scale(margin);
+        Vec3[] body = {c.add(0, 0.15D, 0), c.add(0, 0.95D, 0), c.add(0, 1.85D, 0),
+                c.add(side).add(0, 0.95D, 0), c.subtract(side).add(0, 0.95D, 0),
+                c.add(side).add(0, 1.85D, 0), c.subtract(side).add(0, 1.85D, 0),
+                c.add(depth).add(0, 0.95D, 0), c.subtract(depth).add(0, 0.95D, 0)};
+        for (Vec3 eye : from) {
+            for (Vec3 b : body) {
+                if (level.clip(new net.minecraft.world.level.ClipContext(eye, b, net.minecraft.world.level.ClipContext.Block.VISUAL,
+                        net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Larga o corta caminho (com o motivo no log; null = sem log) e volta a caçar normal. */
+    private boolean endCut(@javax.annotation.Nullable String why) {
+        cut = Cut.NONE;
+        cutWays = new Vec3[0];
+        cutSpot = null;
+        cutReadyAt = froggy.tickCount + CUT_COOLDOWN + froggy.getRandom().nextInt(600);
+        if (why != null) froggy.brainLog("corta caminho: desisti (" + why + ")");
+        return false;
     }
 
     @javax.annotation.Nullable
@@ -2629,8 +3005,10 @@ public class FroggyCombatGoal extends Goal {
         pinTalked = false;
     }
 
+    private static final boolean DEBUG_ON = Boolean.getBoolean("froggydude.debug");
+
     private static void debug(String msg) {
-        if (Boolean.getBoolean("froggydude.debug")) System.out.println("[FROGGYDEBUG] " + msg);
+        if (DEBUG_ON) System.out.println("[FROGGYDEBUG] " + msg);
     }
 
     /** A vítima continua presa embaixo dele? */

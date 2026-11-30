@@ -36,7 +36,8 @@ import javax.annotation.Nullable;
  * <li>"you can't run, you can't hide", "get back here", "you think you can escape", "never lose prey", "become food":
  * só com ela fugindo dele ou escondida/sumida.</li>
  * <li>Falas de fome e de caça soltas ("I'm hungry", "hey humans"...): caladas enquanto ele está escondido de propósito
- * (emboscada, espreita, invisível, sumindo da vista pro plano do manhunt) - falar entregaria ele.</li>
+ * (emboscada, espreita, invisível, sumindo da vista pro plano do manhunt, cortando caminho até o esconderijo) - falar
+ * entregaria ele.</li>
  * </ul>
  * O resto (dor, morte, comer, em cima da vítima...) já só é chamado na própria cena e passa direto.
  */
@@ -140,6 +141,7 @@ public final class VoiceDirector {
         if (f.isInvisible()) return "invisível (no susto)";
         if (f.isStalking()) return "espreitando";
         if (f.meltingAway()) return "sumindo da vista pro plano";
+        if (f.cuttingOff()) return "cortando caminho até o esconderijo";
         return null;
     }
 }

@@ -1290,6 +1290,19 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public void endMelt() {
         planMeltUntil = 0;
     }
+
+    /** (v0.7.84) Teste ({@code /froggydude cortacaminho}): larga a abertura do plano e arma o corta caminho agora. */
+    public void armCutoffNow() {
+        planAmbushUntil = 0;
+        planMeltUntil = 0;
+        if (combatGoal != null) combatGoal.armCutoffsNow();
+        brainLog("corta caminho: armado agora (teste)");
+    }
+
+    /** (v0.7.84) Cortando caminho no manhunt: correndo por fora até o esconderijo na frente dela, ou esperando lá. */
+    public boolean cuttingOff() {
+        return combatGoal != null && combatGoal.cutting();
+    }
     @Nullable
     private UUID ambushPrey;
     /** Quando toca o 1º som, o 2º e o 3º (se ela não olhou) e quando ele desiste quieto (ticks do estado). */
@@ -1313,6 +1326,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (!(this.getTarget() instanceof ServerPlayer p) || !p.isAlive() || p.isCreative() || p.isSpectator() || p.isPassenger()) return;
         FroggyState s = getFroggyState();
         if ((s != FroggyState.CHASE && s != FroggyState.IDLE) || isFrenzyActive() || isEating() || isHolding() || isFightingNow()) return;
+        // (v0.7.84) cortando caminho no manhunt: ele já está escondido na frente dela, a emboscada por trás espera
+        if (cuttingOff()) return;
         if (this.distanceTo(p) > 40.0F || com.froggydude.player.PlayerSight.sees(p, this) || !denseForest(p)) return;
         if (!test && !planned && this.getRandom().nextInt(6) != 0) {
             ambushReadyAt = this.tickCount + 200;
@@ -1489,6 +1504,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public void applyHuntPlan(HuntPlan.Plan plan) {
         this.setXRot(0F);
         mind.setPlan(plan.targetName() + " primeiro: " + plan.why());
+        combatGoal.armCutoffs(600); // (v0.7.84) o "corta caminho e espera", da metade do 1º minuto em diante
         int window = 20 * 180;
         switch (plan.opener()) {
             case EMBOSCADA -> {

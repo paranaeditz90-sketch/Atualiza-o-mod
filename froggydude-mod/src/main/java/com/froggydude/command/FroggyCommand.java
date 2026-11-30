@@ -91,6 +91,7 @@ public final class FroggyCommand {
                 .then(Commands.literal("fase2").requires(FroggyCommand::admin).executes(c -> phase2(c.getSource())))
                 .then(Commands.literal("raiva2").requires(FroggyCommand::admin).executes(c -> rage2(c.getSource())))
                 .then(Commands.literal("emboscada").requires(FroggyCommand::admin).executes(c -> ambush(c.getSource())))
+                .then(Commands.literal("cortacaminho").requires(FroggyCommand::admin).executes(c -> cutoff(c.getSource())))
                 // (v0.7.62) a raiva do céu agora, contra quem mandou (como se tivesse matado ele)
                 .then(Commands.literal("ceu").requires(FroggyCommand::admin).executes(c -> skyRage(c.getSource())))
                 // (v0.7.58) o jumpscare sem saída: mostra se o lugar conta como beco; "forcar" = o próximo sem intervalo
@@ -552,6 +553,22 @@ public final class FroggyCommand {
             return 0;
         }
         src.sendSuccess(() -> t("ambush"), true);
+        return 1;
+    }
+
+    /** (v0.7.84) Teste: o "corta caminho e espera" do manhunt fica armado agora (só com a caçada valendo, já solto). */
+    private static int cutoff(CommandSourceStack src) {
+        FroggydudeEntity f = FroggyKeeper.find(src.getServer());
+        if (f == null) {
+            src.sendFailure(t("not_loaded"));
+            return 0;
+        }
+        if (!com.froggydude.world.Manhunt.hunting(src.getServer())) {
+            src.sendFailure(t("cutoff_no_hunt"));
+            return 0;
+        }
+        f.armCutoffNow();
+        src.sendSuccess(() -> t("cutoff"), true);
         return 1;
     }
 
