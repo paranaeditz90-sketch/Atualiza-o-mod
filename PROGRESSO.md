@@ -11,6 +11,21 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.94** o mergulho de frente (SkyRage: setFaceYawSynced a cada tick do SKY_DIVE; na gravação da 0.7.93 o cliente
+ficou a -142°, giro perdido no pacote de movimento) e com borrão leve (client/cutscene/SkyDiveBlur: carrega no pacote
+RUN, força 0,25 só com ele em SKY_DIVE). Pente fino (#74) feito: NoAI salvo só o de verdade em qualquer cena (antes só no
+renascer), VoiceDirector.fleeing pela velocidade do alvo do combate (FroggyCombatGoal.targetVelocity), knockback não
+corta o ragdoll, canto "ABC" sem a voz não segura o canal, manhunt re-segura ele na contagem depois de um save
+(Manhunt.tick) e zera WARNED_UNTIL, emboscada some só sem ninguém vendo (seenByAnyone), invasão sem esconderijo espera,
+procura respeita trégua/esconderijo/comido (FroggySearchGoal.offLimits) e parte de quem viu (Mind.seenWho; lastClue
+null), plano do manhunt passa pela IA Real, stop() cala o grito do pulo do céu, meltAway 1 caminho/s, cutHidden teto de
+400 raios, breakBody só com dead=true (LivingDeathEvent cancelado). Testado no jogo: giro 0° no mergulho, ragdoll 11,8
+blocos, NoAI=0 no meio do renascer, "can't run" fugindo e calado parado, morte de verdade em 57 cacos.
+Emotes (#80): o ticket do Essential fechou pedindo SEM o nome Essential e com a assinatura do Claude; o LM mandou
+cosmetic-cache.zip (só no scratchpad, nunca no repo). Achados os arquivos de Worshipping, Horror Chase, Backflip e
+Knuckle Running; o do Possessed é provável (conferir com os vídeos do LM). Se a sessão cair, pedir o zip de novo. Crédito: "adaptadas por Claude" (a conversão), sem dizer que criou; nomes das animações de antes. Borya (#84): mod
+"mcfriend" de Fabric 1.21.1, All Rights Reserved: só referência de comportamento, nada de código/modelo/som/fala dele.
+
 **0.7.93** mergulho da raiva do céu (LM 30/11): chega em ~1 s (SkyRage.DIVE_TICKS 20, velocidade 1,2-5 blocos/tick); a
 onda é de través na linha do mergulho, seno de ±2,2 blocos a cada 5 ticks (WAVE_A/WAVE_T); a mira trava a
 max(5, velocidade x 6) blocos (LOCK_TICKS), pra o desvio continuar com ~4 ticks. Emotes do Essential (#80): autorizado

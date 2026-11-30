@@ -330,7 +330,7 @@ public final class SkyRage {
                 }
                 run.base = run.base.add(d.scale(fast / len));
                 froggy.moveTo(run.base.x, run.base.y, run.base.z, yawTo(run.base, killer), 0F);
-                froggy.setYHeadRot(froggy.getYRot());
+                froggy.setFaceYawSynced(froggy.getYRot()); // (v0.7.94) de frente pra ela (ver o mergulho abaixo)
                 return;
             }
             // mira onde ela vai estar quando ele chegar (correndo reto não adianta); a 5 blocos trava
@@ -381,10 +381,13 @@ public final class SkyRage {
             Vec3 at = n.add(up.scale(off));
             double y = at.y;
             froggy.moveTo(at.x, y, at.z, yawTo(n, killer), 0F);
-            froggy.setYHeadRot(froggy.getYRot());
+            // (v0.7.94, LM 30/11: "ele desce de costas por algum motivo") o giro chega no cliente pelo pacote de movimento,
+            // que no mergulho rápido às vezes não pegava (na gravação da 0.7.93 o cliente ficou virado a -142°, o resto
+            // do giro deitado da subida). O rosto sincronizado (o corpo obedece ele nas cenas) não se perde.
+            froggy.setFaceYawSynced(froggy.getYRot());
             if (Boolean.getBoolean("froggydude.debug")) {
-                System.out.println(String.format(java.util.Locale.ROOT, "[FROGGYDEBUG] ceu mergulho dt=%d y=%.2f reta=%.2f onda=%.2f falta=%.1f",
-                        dt, y, n.y, off, n.distanceTo(aim)));
+                System.out.println(String.format(java.util.Locale.ROOT, "[FROGGYDEBUG] ceu mergulho dt=%d y=%.2f reta=%.2f onda=%.2f falta=%.1f yRot=%.0f",
+                        dt, y, n.y, off, n.distanceTo(aim), Mth.wrapDegrees(froggy.getYRot())));
             }
             // atravessando teto/árvore: o estrondo dos blocos (sem quebrar nada)
             BlockPos bp = BlockPos.containing(at.x, y + 1.0D, at.z);

@@ -1146,6 +1146,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      * 12-24 s no máximo, pra não virar barulho de fundo.
      */
     private void runFoursChant() {
+        // (v0.7.94) sem a voz no jar o som é vazio: não segura o canal da voz à toa (calava as falas da perseguição)
+        if (!ModSounds.voicePack()) return;
         boolean fast = isRunning() && !isFrenzyActive() && this.onGround() && getFroggyState() == FroggyState.CHASE
                 && this.getDeltaMovement().horizontalDistanceSqr() >= RUN_FOURS_SPEED * RUN_FOURS_SPEED;
         fastRunTicks = fast ? fastRunTicks + 1 : 0;
@@ -1609,7 +1611,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         // justamente o susto
         if (t % 20 == 0 && !lookingAtMe(p) && behind(p) && this.distanceTo(p) > 7.5F && ambushMoves < 4) {
             Vec3 again = ambushSpot(p);
-            if (again != null && !com.froggydude.player.PlayerSight.sees(p, this)) {
+            // (v0.7.94) ninguém pode estar vendo ele sumir daqui (não só ela: o outro jogador também)
+            if (again != null && !FroggyKeeper.seenByAnyone(this)) {
                 ambushMoves++;
                 this.moveTo(again.x, again.y, again.z, this.getYRot(), 0F);
             }
@@ -2632,7 +2635,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             return;
         }
         super.die(source);
-        if (!this.level().isClientSide) {
+        // (v0.7.94) outro mod cancelou a morte (LivingDeathEvent): ele não morreu, nada de cacos nem de "morreu"
+        if (!this.level().isClientSide && this.dead) {
             dropStolen();
             endEngagement(FroggyBrain.Outcome.FROGGY_DIED);
             FroggyKeeper.onDeath(this);
@@ -3397,6 +3401,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         voiceSound = null;
         vocalCooldown = line.ticks + 10;
         return true;
+    }
+
+    /**
+     * (v0.7.94) A velocidade do alvo (blocos/tick), medida pelo combate: no servidor o jogador não tem velocidade própria
+     * (xo = x todo tick), então o diretor de voz achava que ninguém fugia nunca.
+     */
+    public Vec3 targetVelocity() {
+        return combatGoal.targetVelocity();
     }
 
     /** Matou essa pessoa há menos de 45 s? (não caça ela de novo ainda) */
@@ -4907,7 +4919,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     @Override
     public void knockback(double strength, double x, double z) {
         FroggyState s = getFroggyState();
-        if (s == FroggyState.CONTORTING || s == FroggyState.ROAR || s == FroggyState.FINISHER) return;
+        // (v0.7.94) mole (o ragdoll do golpe gigante sai antes do empurrão do golpe): o empurrão cortava o voo pela metade
+        if (s == FroggyState.CONTORTING || s == FroggyState.ROAR || s == FroggyState.FINISHER || s == FroggyState.RAGDOLL) return;
         super.knockback(strength, x, z);
     }
 
@@ -5094,11 +5107,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (debugHeldArm) tag.putBoolean("DebugHeldArm", true);
         if (debugArmless) tag.putBoolean("DebugArmless", true);
         if (debugStalk) tag.putBoolean("DebugStalk", true);
-        if (isReviving()) {
-            tag.putBoolean("Reviving", true);
-            // o Mob grava o NoAI pelo isNoAi(), que remontando é sempre true: grava o de verdade
-            if (!super.isNoAi()) tag.remove("NoAI");
-        }
+        if (isReviving()) tag.putBoolean("Reviving", true);
+        // o Mob grava o NoAI pelo isNoAi(), que é true remontando e também na emboscada, na raiva 2, na entrada e na raiva
+        // do céu: grava o de verdade. (v0.7.94, pente fino) Antes só o renascer fazia isso: salvar no meio da emboscada
+        // (que o plano do manhunt usa) gravava NoAI e ele voltava do save parado pra sempre.
+        if (!super.isNoAi()) tag.remove("NoAI");
         if (glimpseFrozen) tag.putBoolean("GlimpseFrozen", true);
         if (introPending || getFroggyState() == FroggyState.INTRO) tag.putBoolean("IntroPending", true);
         if (debugPhase2In > 0) tag.putInt("DebugPhase2In", debugPhase2In);

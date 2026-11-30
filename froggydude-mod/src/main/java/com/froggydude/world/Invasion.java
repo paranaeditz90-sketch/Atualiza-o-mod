@@ -101,7 +101,8 @@ public final class Invasion {
                 ServerPlayer p = players.get(overworld.random.nextInt(players.size()));
                 FroggydudeEntity froggy = FroggyKeeper.find(server);
                 if (froggy == null) froggy = FroggyKeeper.spawnNear(p, 48.0D, 72.0D, FroggyKeeper.Sight.HIDDEN, -1F);
-                else FroggyKeeper.bringNear(froggy, p, 48.0D, 72.0D, FroggyKeeper.Sight.HIDDEN);
+                // (v0.7.94) sem lugar escondido agora (ou alguém vendo ele): tenta de novo no próximo segundo
+                else if (!FroggyKeeper.bringNear(froggy, p, 48.0D, 72.0D, FroggyKeeper.Sight.HIDDEN)) return;
                 froggy = FroggyKeeper.find(server);
                 if (froggy == null) return; // sem lugar agora: tenta de novo no próximo segundo
                 froggy.setTarget(p);

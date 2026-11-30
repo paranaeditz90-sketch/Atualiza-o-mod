@@ -54,11 +54,20 @@ public class FroggySearchGoal extends Goal {
         return s != FroggyState.CHASE && s != FroggyState.IDLE || froggy.isHolding() || froggy.inSkyRage();
     }
 
+    /**
+     * (v0.7.94, pente fino) Quem ele não pode caçar agora (as mesmas regras do faro, FroggyTrackGoal.valid): de trégua com
+     * ela (depois de zombar e ir embora), escondido dela se curando, ou acabou de comer ela. Antes a procura ignorava isso
+     * e ele voltava correndo pra onde ela estava, no meio da trégua.
+     */
+    private boolean offLimits(Player p) {
+        return froggy.underTruce(p) || froggy.hidingFrom(p) || froggy.isFedOn(p);
+    }
+
     @Override
     public boolean canUse() {
         if (froggy.tickCount % 5 != 0 || busy() || froggy.getTarget() != null) return false;
         Player p = froggy.mind().subject();
-        if (p == null || froggy.mind().perceives(p) || froggy.mind().searchSince() < 0) return false;
+        if (p == null || froggy.mind().perceives(p) || froggy.mind().searchSince() < 0 || offLimits(p)) return false;
         if (trailFresh(p)) return false;
         return !froggy.mind().belief().isEmpty();
     }
@@ -66,7 +75,7 @@ public class FroggySearchGoal extends Goal {
     @Override
     public boolean canContinueToUse() {
         Player p = froggy.mind().subject();
-        return p != null && froggy.getTarget() == null && !froggy.mind().perceives(p) && !busy()
+        return p != null && froggy.getTarget() == null && !froggy.mind().perceives(p) && !busy() && !offLimits(p)
                 && froggy.mind().searchSince() >= 0 && !froggy.mind().belief().isEmpty();
     }
 

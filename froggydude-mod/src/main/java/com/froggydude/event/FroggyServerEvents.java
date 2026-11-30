@@ -82,6 +82,7 @@ public class FroggyServerEvents {
     public static void onServerStopped(ServerStoppedEvent event) {
         Sabotage.clear();
         com.froggydude.world.Tutorial.clear();
+        com.froggydude.world.Manhunt.clearWarnings();
         com.froggydude.brain.Scent.clear();
         com.froggydude.world.Hunt.reset();
         com.froggydude.world.TensionDirector.reset();

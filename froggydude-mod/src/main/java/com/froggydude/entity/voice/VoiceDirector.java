@@ -123,10 +123,16 @@ public final class VoiceDirector {
         return (day ? "de dia" : "à noite") + ", a céu aberto, " + (sees ? "olhando pra ele" : "andando normal");
     }
 
-    /** Andando pra longe dele (o último tick). */
+    /**
+     * Andando pra longe dele. (v0.7.94, pente fino) No servidor o jogador não tem velocidade própria (o xo vira o x todo
+     * tick), então "p.getX() - p.xo" dava sempre zero e as falas da perseguição ("get back here", "you can't hide") ficavam
+     * caladas a céu aberto. Agora vale a velocidade que o combate mede do alvo dele; de quem não é o alvo, não dá pra saber.
+     */
     static boolean fleeing(FroggydudeEntity f, ServerPlayer p) {
-        double mx = p.getX() - p.xo;
-        double mz = p.getZ() - p.zo;
+        if (f.getTarget() != p) return false;
+        net.minecraft.world.phys.Vec3 v = f.targetVelocity();
+        double mx = v.x;
+        double mz = v.z;
         double ax = p.getX() - f.getX();
         double az = p.getZ() - f.getZ();
         double len = Math.sqrt(ax * ax + az * az);

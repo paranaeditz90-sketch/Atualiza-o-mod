@@ -65,7 +65,12 @@ public final class Mind {
     private long lastCompass = -100000L;
     private long lastHeard = -100000L;
     private long lastRumor = -100000L;
-    private Vec3 lastClue = Vec3.ZERO;
+    /** A última pista (null = nenhuma ainda). */
+    @Nullable
+    private Vec3 lastClue;
+    /** (v0.7.94) De quem é o seenPos/seenVel (a última pessoa vista de verdade). */
+    @Nullable
+    private java.util.UUID seenWho;
     private String thought = "calmo";
     /** (v0.7.80) O plano do manhunt (ou o levantamento em andamento), só pro /froggydude pensamento: é segredo. */
     @Nullable
@@ -185,6 +190,7 @@ public final class Mind {
                     f.getLookControl().setLookAt(p.getX(), p.getEyeY(), p.getZ(), 30.0F, 30.0F);
                     if (focus == null) {
                         focus = p.getUUID();
+                        lastClue = p.position(); // (v0.7.94) de relance também é pista (a procura parte daqui)
                         belief.add(sl, p.position(), 0.6F, 2.0D);
                     }
                     think("vi alguma coisa ali, perto de " + blk(p.position()));
@@ -210,6 +216,7 @@ public final class Mind {
         if (seenVel.length() > 0.4D) seenVel = seenVel.normalize().scale(0.4D); // teleporte/pérola não é "correr pra lá"
         prevPos = pos;
         focus = p.getUUID();
+        seenWho = p.getUUID();
         seenAt = t;
         seenPos = pos;
         searchSince = -1L;
@@ -220,7 +227,8 @@ public final class Mind {
 
     private void startSearch(ServerLevel sl, Player p, long t) {
         searchSince = t;
-        if (t - seenAt < 600) {
+        // (v0.7.94) só parte de onde viu por último se foi ELA (não outro jogador, nem quem saiu do jogo)
+        if (t - seenAt < 600 && p.getUUID().equals(seenWho)) {
             // perdeu de vista agora: ela estava ali e corria pra lá
             Vec3 v = seenVel.multiply(1, 0, 1);
             belief.clear();
@@ -253,7 +261,8 @@ public final class Mind {
 
     /** De onde a procura partiu: onde viu por último (ou a última pista). */
     private Vec3 origin() {
-        return now() - seenAt < 1200 ? seenPos : lastClue;
+        if (now() - seenAt < 1200) return seenPos;
+        return lastClue != null ? lastClue : f.position(); // (v0.7.94) sem pista nenhuma: em volta dele, não no 0 0 do mundo
     }
 
     public boolean shouldGiveUp() {

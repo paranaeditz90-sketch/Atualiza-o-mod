@@ -1,4 +1,4 @@
-# Froggydude - v0.7.93: o mergulho da raiva do céu bem mais rápido, em onda rápida (sobre a v0.7.92)
+# Froggydude - v0.7.94: o mergulho de frente e com borrão leve, e o pente fino (sobre a v0.7.93)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,58 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.93):
+O que testar agora (v0.7.94):
+- **O mergulho da raiva do céu de frente** (LM 30/11: "achei um bug na sua gravação: ele desce de costas por algum
+  motivo").
+  - A causa: o giro dele chega no teu jogo pelo pacote de movimento, e no mergulho rápido às vezes não pegava. Na
+    gravação da 0.7.93 o teu lado ficou com ele virado a -142° (o resto do giro deitado da subida).
+  - Agora o rosto dele vai sincronizado a cada tick do mergulho (o mesmo jeito dos ataques) e o corpo obedece ele.
+  - Medido no jogo: nos 19 ticks do mergulho o corpo ficou a 0° da direção de ti (vem de frente, de boca aberta).
+- **Borrão leve no mergulho** (LM 30/11: "adicione um leve blur enquanto ele faz o movimento de ondas até chegar no
+  player").
+  - É o mesmo borrão da cena de morte e da raiva 2: só borra o que se mexe (ele) e o cenário fica nítido. A força é
+    0,25 (a raiva 2 usa 0,2; a cena de morte, 0,35).
+  - Ligar o efeito trava a tela um instante. Por isso ele carrega no aviso "RUN FOR YOUR LIFE" (1,2 s antes, com ele
+    parado lá no alto) e só borra durante o mergulho; desliga quando ele chega.
+  - Só pra quem recebeu o aviso (quem matou e quem está perto).
+  - No celular: é o mesmo tipo de efeito da raiva 2. Se lá funciona, aqui também; se engasgar, me fala.
+- **O pente fino** (#74): 4 revisores leram o mod inteiro, e eu conferi cada achado no código antes de mexer. O que muda
+  pra ti:
+  - **Ele voltava do save congelado.** Salvar o mundo no meio da emboscada, da raiva 2, da entrada ou da raiva do céu
+    gravava "sem IA" nele (o Minecraft grava isso pelo estado da cena), e ele voltava parado pra sempre. Só o renascer
+    estava protegido. Testado: no meio do renascer, o save grava NoAI=0.
+  - **As falas da perseguição nunca saíam a céu aberto** ("can't run, can't hide", "get back here"...). O diretor de
+    voz achava que ninguém fugia nunca: no servidor o jogador não tem velocidade própria. Agora ele usa a velocidade que
+    o combate mede. Testado: tu parado = calado; tu fugindo = "can't run, can't hide".
+  - **O golpe gigante fazia ele voar só a metade.** O empurrão normal do golpe vinha depois do ragdoll e cortava o voo.
+    Testado: voou 11,8 blocos (o normal, ~11).
+  - **Sem a voz no jar**, o canto do "A, B, C..." de quatro segurava o canal da voz com som vazio e calava as outras
+    falas. Agora, sem a voz, ele nem tenta.
+  - **Manhunt.** Voltar de um save no meio da contagem soltava ele antes da hora, caçando imune. Agora ele fica segurado
+    até a contagem acabar, olhando pra quem está mais perto. Os avisos de "não bate nele" também zeram quando a caçada
+    acaba ou o mundo fecha.
+  - **Emboscada.** Ele só some pra reaparecer atrás de ti quando ninguém está vendo. Antes só conferia a vítima, e o
+    amigo dela via ele sumir.
+  - **Invasão.** Sem lugar escondido perto, ele espera e tenta de novo. Antes aparecia mesmo assim.
+  - **Procura (a Mente).**
+    - Ele não procura mais quem está de trégua com ele, quem ele está evitando pra se curar ou quem ele acabou de comer.
+    - A busca parte de onde ele viu ESSA pessoa (não outro jogador).
+    - Um relance também conta como pista.
+    - Sem pista nenhuma, ele procura em volta dele. Antes ia pro 0 0 do mundo.
+  - **O 1º ataque do plano do manhunt** (o pulo do céu) às vezes era barrado pela IA Real. Agora passa.
+  - **O grito do pulo do céu** para se o pulo é cancelado no meio (o alvo morreu, saiu...). Antes ficava gritando.
+  - **Desempenho.**
+    - Sem caminho pra sumir da vista, ele recalculava até 6 caminhos todo tick. Agora tenta 1 vez por segundo.
+    - A busca de esconderijo tem teto de 400 raios de visão por vez. O pior caso eram ~2160 num tick só, e o celular
+      sente.
+  - **Outro mod que cancela a morte dele** (um totem de mod, por exemplo): antes ele se desmontava em cacos mesmo sem
+    morrer. Agora só desmonta se morreu de verdade. Testado: a morte de verdade continua em cacos (57).
+- Pra testar:
+  - `/froggydude ceu` e olha pra cima quando acabar a voz: ele vem de frente, com um rastro borrado.
+  - Foge dele em campo aberto, de dia: de vez em quando sai "can't run, can't hide".
+  - Bate muito forte nele parado (ou `/damage`): ele voa longe.
+
+O que tinha pra testar na v0.7.93:
 - **O mergulho da raiva do céu** (LM 30/11: "sobre ele descendo com ódio no 'ritual': ele desce bem mais rápido em
   direção ao player + subindo e descendo (como onda) de forma muito rápida").
   - Lá de cima até a tua cara em **~1 s** (era ~2,2 s). O grito começa lá em cima, como antes; agora ele chega no meio

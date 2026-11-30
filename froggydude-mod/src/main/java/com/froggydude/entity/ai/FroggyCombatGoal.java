@@ -191,6 +191,14 @@ public class FroggyCombatGoal extends Goal {
     private LivingEntity trackedTarget;
     private Vec3 lastTargetPos;
     private Vec3 targetVel = Vec3.ZERO;
+
+    /** (v0.7.94) O tick da última medida do alvo (o combate parado não mede: a velocidade fica velha). */
+    private int targetVelAt = -100;
+
+    /** (v0.7.94) A velocidade do alvo, suavizada (blocos/tick); zero se o combate não mediu nos últimos 5 ticks. */
+    public Vec3 targetVelocity() {
+        return froggy.tickCount - targetVelAt <= 5 ? targetVel : Vec3.ZERO;
+    }
     /** Quanto a vítima anda por tick no chão (blocos, média de ~1 s). */
     private double targetPace;
     /** Irritado do nada: em quem foi o último sorteio e quando vem o próximo. */
@@ -305,6 +313,8 @@ public class FroggyCombatGoal extends Goal {
 
     @Override
     public void stop() {
+        // (v0.7.94) parou no meio do pulo do céu (alvo morreu/saiu, foi arremessado, outra meta): cala o grito do pulo
+        if (froggy.skyDropYelling()) froggy.stopSpeaking();
         dropCut();
         routeGoal = null; // (v0.7.71) o caminho e a subida eram dessa caçada
         climbTrySince = -1;
@@ -1792,6 +1802,7 @@ public class FroggyCombatGoal extends Goal {
      */
     @javax.annotation.Nullable
     private Vec3 cutHide(ServerLevel level, ServerPlayer p, Vec3 spot, Vec3 dir, double along) {
+        cutClips = 0;
         Vec3 her = p.position();
         Vec3 perp = new Vec3(-dir.z, 0, dir.x);
         double eyeY = p.getEyeY() - p.getY();
@@ -1842,11 +1853,17 @@ public class FroggyCombatGoal extends Goal {
                 && level.getBlockState(at.below()).isFaceSturdy(level, at.below(), net.minecraft.core.Direction.UP);
     }
 
+    /** (v0.7.94) Teto de raios de visão por busca de esconderijo (o pior caso eram ~2160 num tick: o celular sente). */
+    private static final int CUT_CLIP_BUDGET = 400;
+    private static int cutClips;
+
     /**
      * De nenhum desses pontos de vista dá pra ver um pedaço dele parado em {@code c} (blocos que tapam a vista)? A caixa
      * dele (0,6 x 1,95) vai com {@code margin} pros lados e pra frente/trás (0,22 = a do ClientSight; mais = folga).
+     * (v0.7.94) Passou do teto de raios: conta como visto (o lugar não serve).
      */
     private static boolean cutHidden(ServerLevel level, ServerPlayer p, Vec3[] from, Vec3 c, Vec3 dir, double margin) {
+        if (cutClips >= CUT_CLIP_BUDGET) return false;
         Vec3 side = new Vec3(-dir.z, 0, dir.x).scale(margin);
         Vec3 depth = dir.scale(margin);
         Vec3[] body = {c.add(0, 0.15D, 0), c.add(0, 0.95D, 0), c.add(0, 1.85D, 0),
@@ -1855,6 +1872,7 @@ public class FroggyCombatGoal extends Goal {
                 c.add(depth).add(0, 0.95D, 0), c.subtract(depth).add(0, 0.95D, 0)};
         for (Vec3 eye : from) {
             for (Vec3 b : body) {
+                cutClips++;
                 if (level.clip(new net.minecraft.world.level.ClipContext(eye, b, net.minecraft.world.level.ClipContext.Block.VISUAL,
                         net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
                     return false;
@@ -1876,6 +1894,8 @@ public class FroggyCombatGoal extends Goal {
 
     @javax.annotation.Nullable
     private Vec3 meltTo;
+    /** (v0.7.94) Sem caminho pra sumir da vista: tenta de novo só daqui a 1 s. */
+    private int meltRetryAt;
 
     /**
      * (v0.7.80) Sumir da vista dela pro plano: um lugar a 12-18 blocos dela, do lado em que ele já está (sem passar por
@@ -1885,6 +1905,9 @@ public class FroggyCombatGoal extends Goal {
     private void meltAway(ServerPlayer p) {
         boolean arrived = meltTo != null && froggy.position().distanceToSqr(meltTo) < 4.0D;
         if (meltTo != null && !arrived && froggy.tickCount % 40 != 0 && !froggy.getNavigation().isDone()) return;
+        // (v0.7.94, pente fino) sem caminho (ou o caminho parou no meio): antes recalculava até 6 caminhos TODO tick
+        if (!arrived && froggy.tickCount < meltRetryAt) return;
+        meltRetryAt = froggy.tickCount + 20;
         meltTo = null;
         Vec3 look = p.getViewVector(1.0F).multiply(1, 0, 1);
         look = look.lengthSqr() < 1.0E-4D ? new Vec3(0, 0, 1) : look.normalize();
@@ -2046,6 +2069,10 @@ public class FroggyCombatGoal extends Goal {
             lastTargetPos = null;
             targetVel = Vec3.ZERO;
             targetPace = 0.0D;
+        } else if (froggy.tickCount - targetVelAt > 5) {
+            // (v0.7.94) o combate ficou parado (outra cena): a posição velha daria um pulo falso na velocidade
+            lastTargetPos = null;
+            targetVel = Vec3.ZERO;
         }
         if (lastTargetPos != null) {
             Vec3 step = pos.subtract(lastTargetPos);
@@ -2055,6 +2082,7 @@ public class FroggyCombatGoal extends Goal {
             if (run < 4.0D) targetPace += (run - targetPace) * (run > targetPace ? 0.15D : 0.05D);
         }
         lastTargetPos = pos;
+        targetVelAt = froggy.tickCount;
     }
 
     /**
@@ -2114,7 +2142,9 @@ public class FroggyCombatGoal extends Goal {
             if (only != null && s != only) continue;
             if (onWall && s != FroggyState.BITE) continue;
             if (s.isTongue() && tongueCooldown > 0 && only == null) continue;
-            if (only == null && real.active() && !real.allows(s, approachSpeed(target))) continue;
+            // (v0.7.94) o 1º ataque do plano do manhunt (o pulo do céu, que a IA Real não sorteia sozinha) passa
+            boolean planned = s == plannedFirst && froggy.tickCount <= plannedUntil && !froggy.isFrenzyActive();
+            if (only == null && real.active() && !planned && !real.allows(s, approachSpeed(target))) continue;
             if (froggy.isReady(s) && canHit(s, target, dist)) {
                 valid.add(s);
             }

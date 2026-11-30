@@ -370,7 +370,7 @@ public final class CinematicCamera {
         // (v0.7.41) a cutscene da cabeça também usa (GrabCamera, mais fraco)
         // (v0.7.49) e as trocas de pose da raiva 2 (Rage2Blur, mais forte)
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY
-                || (entry == null && !GrabCamera.active() && !Rage2Blur.active())) return;
+                || (entry == null && !GrabCamera.active() && !Rage2Blur.active() && !SkyDiveBlur.active())) return;
         Minecraft mc = Minecraft.getInstance();
         PostChain chain = mc.gameRenderer.currentEffect();
         if (chain == null || !BLUR.toString().equals(chain.getName())) {
@@ -384,7 +384,9 @@ public final class CinematicCamera {
         int w = mc.getMainRenderTarget().width, h = mc.getMainRenderTarget().height;
         boolean fresh = prevCam == null || chain != prevChain || w != prevW || h != prevH
                 || prevCam.distanceToSqr(camPos) > BLUR_CUT_DIST * BLUR_CUT_DIST || look.dot(prevLook) < BLUR_CUT_DOT;
-        float mix = fresh ? 0F : entry != null ? BLUR_MIX : GrabCamera.active() ? GrabCamera.BLUR_MIX : Rage2Blur.BLUR_MIX;
+        // (v0.7.94) e o mergulho da raiva do céu (SkyDiveBlur: carregado no aviso, força só no mergulho)
+        float mix = fresh ? 0F : entry != null ? BLUR_MIX : GrabCamera.active() ? GrabCamera.BLUR_MIX
+                : Rage2Blur.active() ? Rage2Blur.BLUR_MIX : SkyDiveBlur.mix();
         Vec3 delta = fresh ? Vec3.ZERO : camPos.subtract(prevCam);
         Matrix4f inv = new Matrix4f(viewProj).invert();
         for (PostPass pass : passes(chain)) {

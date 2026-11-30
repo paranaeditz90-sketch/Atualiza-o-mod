@@ -88,6 +88,7 @@ public final class Manhunt {
 
     public static void stop(MinecraftServer server) {
         FroggyWorldData data = FroggyWorldData.get(server);
+        WARNED_UNTIL.clear(); // (v0.7.94) os tempos são do relógio deste mundo: não valem pra outra caçada nem outro mundo
         data.manhuntActive = false;
         data.respawnAt = -1;
         data.setDirty();
@@ -158,6 +159,11 @@ public final class Manhunt {
         WARNED_UNTIL.put(hitter.getUUID(), now + 40L);
     }
 
+    /** (v0.7.94) O servidor parou (o mundo fechou): esquece os avisos da barra. */
+    public static void clearWarnings() {
+        WARNED_UNTIL.clear();
+    }
+
     /** A cada segundo: contagem, dias, e o FroggyDude sempre no teu rastro. */
     public static void tick(MinecraftServer server) {
         FroggyWorldData data = FroggyWorldData.get(server);
@@ -175,6 +181,12 @@ public final class Manhunt {
         if (!data.released) {
             long left = (data.releaseAt - now + 19) / 20;
             if (left > 0) {
+                // (v0.7.94, pente fino) voltou de um save no meio da contagem: o "parado" dele não fica salvo e ele caçava
+                // imune antes da hora. Segura de novo até soltar, encarando quem está mais perto.
+                FroggydudeEntity held = FroggyKeeper.find(server);
+                if (held != null && !held.isHolding()) {
+                    held.holdStill((int) (data.releaseAt - now) + 20, held.level().getNearestPlayer(held, 64.0D));
+                }
                 Component msg = Component.translatable("froggydude.manhunt.countdown", left);
                 int color = countdownColor(left);
                 if (color >= 0) msg = msg.copy().withStyle(st -> st.withColor(TextColor.fromRgb(color)).withBold(left <= 2));

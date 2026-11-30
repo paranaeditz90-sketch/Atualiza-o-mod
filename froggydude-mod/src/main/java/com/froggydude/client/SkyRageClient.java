@@ -64,6 +64,8 @@ public final class SkyRageClient {
     public static void onPacket(byte kind, int ticks) {
         Minecraft mc = Minecraft.getInstance();
         if (kind == SkyRagePacket.RUN) {
+            // (v0.7.94) o borrão do mergulho já carrega agora (ligar o efeito trava a tela um instante)
+            com.froggydude.client.cutscene.SkyDiveBlur.arm(ticks);
             if (toast != null) toast.done = true;
             toast = new RunToast(Math.max(1000L, ticks * 50L + 500L));
             mc.getToasts().addToast(toast);
