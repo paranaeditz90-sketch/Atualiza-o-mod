@@ -201,7 +201,11 @@ final class RealTactics {
         if (toward < -0.15D) return null; // fugindo: ela já sabe que ele está ali
         boolean dark = PlayerSight.dark(froggy);
         float[] w = new float[Approach.values().length];
-        w[Approach.ANNOUNCE.ordinal()] = froggy.tickCount >= seeYouReadyAt && dist >= SEE_YOU_NEAR && behind(p) ? 1.0F : 0F;
+        // (v0.7.83) o "I see you... you can't hide" só se ela estiver se escondendo (o diretor de voz): de dia, a céu
+        // aberto, andando normal, ele não anuncia (LM: "fala simplesmente de dia e do nada")
+        w[Approach.ANNOUNCE.ordinal()] = froggy.tickCount >= seeYouReadyAt && dist >= SEE_YOU_NEAR && behind(p)
+                && com.froggydude.entity.voice.VoiceDirector.judge(froggy, VoiceSituation.SEE_YOU,
+                com.froggydude.entity.voice.VoiceLine.I_SEE_YOU).ok() ? 1.0F : 0F;
         w[Approach.SILENT.ordinal()] = 1.0F;
         w[Approach.RUSH.ordinal()] = dist < 10.0D ? 0.8F : 0.4F;
         float total = 0F;

@@ -11,6 +11,11 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.83** diretor de voz (entity/voice/VoiceDirector: veta fala fora de contexto pelo que a frase diz; o "I see you /
+can't hide" só com ela escondida: agachada, escuro, lugar fechado, mata ou sumida; RealTactics e JumpScare só escolhem
+a cena quando a frase cabe; vetos no /froggydude pensamento e no `/froggydude diretorvoz`). O grito do pulo do céu é
+cortado no pouso (onSkyLand). Fila: o "corta caminho e espera" (LM 30/11) e o resto.
+
 **0.7.82** o "tai tai tai" em 2 variantes (LM: "os sons novos são variantes"): smash_chant_1 = só o vídeo 1
 (17 sílabas + 7 de novo), smash_chant_2 = só o vídeo 2 (12 x 2); zip da voz atual: **FroggyDude-Voz-0.7.82.zip**.
 A câmera "virando pro lado errado" nos clipes era do teste (tp com rotação a cada tick); nos testes, só a posição.

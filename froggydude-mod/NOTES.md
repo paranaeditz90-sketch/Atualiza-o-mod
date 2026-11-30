@@ -1,4 +1,4 @@
-# Froggydude - v0.7.82: o "tai tai tai" da marreta em 2 variantes, sem misturar os vídeos (sobre a v0.7.81)
+# Froggydude - v0.7.83: diretor de voz; o grito do pulo do céu acaba no impacto (sobre a v0.7.82)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,32 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.82):
+O que testar agora (v0.7.83):
+- **Diretor de voz** (LM 30/11: "ele fala 'I see you hihihi, you can't hide from me' simplesmente de dia e do nada";
+  "acho que seria bom um diretor de voz: ele aponta se tal situação exige essa voz em específico ou não (ele não manda
+  nada principal, e não pode sobrepor)"). Toda fala passa por ele antes de tocar: ele olha o que a frase **diz** e o
+  que está acontecendo, e só **deixa ou cala**. Não escolhe fala, não dispara cena e não mexe no resto da IA; e
+  continua uma fala por vez (o canal único de voz segue valendo, nada sobrepõe).
+  - **"I see you... you can't hide from me"**: só com o jogador se escondendo de verdade: agachado, no escuro (noite
+    ou caverna), num lugar fechado (casa, caverna, até casa de vidro) ou no meio da mata, ou depois de sumir da vista
+    dele. De dia, a céu aberto, andando normal: calado.
+    - O teu caso: era a "chegada anunciada" da IA Real (ele atrás de ti sem ser visto, solta a frase e dá o bote). Ela
+      só conferia "ela não me vê". Agora ele só escolhe essa chegada quando a frase cabe; senão chega calado.
+    - O jumpscare raro (some, "I see you" nas costas, a câmera vira) também só começa quando a frase cabe.
+  - **"you can't run, you can't hide", "get back here", "you think you can escape", "never lose prey", "become
+    food"**: só com o jogador fugindo dele, escondido ou sumido da vista.
+  - **"I'm hungry", "hey humans"** e as outras falas soltas: caladas enquanto ele está escondido de propósito
+    (emboscada, espreita, invisível no susto, sumindo da vista pro plano do manhunt), porque falar entregaria ele.
+  - O que ele calou aparece no `/froggydude pensamento` ("diretor de voz calou: ..."). E tem um comando novo de
+    diagnóstico, `/froggydude diretorvoz`, que diz agora, pro jogador mais perto, se cada uma dessas falas "pode" ou fica
+    "calada" e por quê.
+  - Testado: de dia a céu aberto = calada; à noite = pode; dentro de uma casinha de vidro de dia = pode (lugar fechado).
+- **O grito do pulo do céu acaba no impacto** (LM: "ele continua gritando mesmo depois de ter caído em cima do jogador
+  por uns milésimos de segundos"): agora o grito é cortado no tick em que ele cai (na 0.7.76 seguia ~1 s, como no
+  original) e a marreta entra no soco seguinte (testado: grito cortado no pouso, o canto da marreta 5 ticks depois).
+  O pulão do pilar (quando ele encosta em ti no ar) também corta.
+
+O que tinha pra testar na v0.7.82:
 - **O "tai tai tai" da marreta em 2 variantes** (LM 30/11: "esqueci de avisar: os sons novos são variantes"): na 0.7.79
   eu tinha emendado os teus 2 vídeos um no outro. Agora cada marreta sorteia **um** dos dois e toca só o áudio dele:
   - variante 1 = só o vídeo 1 (as 17 sílabas da marreta e, pra chegar nos 24 socos, as 7 primeiras de novo);

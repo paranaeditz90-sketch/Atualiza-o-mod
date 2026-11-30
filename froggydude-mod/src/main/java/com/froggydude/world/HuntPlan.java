@@ -384,7 +384,7 @@ public final class HuntPlan {
     }
 
     /** Ela está no meio da mata agora (copa em cima e em boa parte do quadrado de 9 em volta)? */
-    static boolean forestHere(ServerLevel level, ServerPlayer p) {
+    public static boolean forestHere(ServerLevel level, ServerPlayer p) {
         int n = 0;
         int cx = p.getBlockX();
         int cz = p.getBlockZ();

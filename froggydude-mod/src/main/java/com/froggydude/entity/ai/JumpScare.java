@@ -198,6 +198,10 @@ final class JumpScare {
             int unseen = PlayerSight.unseenFor(p, froggy);
             if (planned ? (unseen >= 0 ? unseen < 30 : PlayerSight.sees(p, froggy)) : unseen != 30) return false;
             if (!planned && froggy.getRandom().nextFloat() > CHANCE) return false;
+            // (v0.7.83) a cena É o "I see you... you can't hide from me": sem ela se escondendo, não começa
+            var verdict = com.froggydude.entity.voice.VoiceDirector.judge(froggy, VoiceSituation.SEE_YOU,
+                    com.froggydude.entity.voice.VoiceLine.I_SEE_YOU);
+            if (!verdict.ok()) return false;
         }
         if (planned) froggy.brainLog("plano: o susto no escuro saiu");
         plannedUntil = 0;

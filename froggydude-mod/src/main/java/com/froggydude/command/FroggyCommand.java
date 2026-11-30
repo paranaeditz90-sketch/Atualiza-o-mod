@@ -71,6 +71,7 @@ public final class FroggyCommand {
                 .then(Commands.literal("invocar").requires(FroggyCommand::admin).executes(c -> summon(c.getSource())))
                 .then(Commands.literal("info").executes(c -> info(c.getSource())))
                 .then(Commands.literal("pensamento").requires(FroggyCommand::admin).executes(c -> thought(c.getSource())))
+                .then(Commands.literal("diretorvoz").requires(FroggyCommand::admin).executes(c -> voiceDirector(c.getSource())))
                 .then(ai())
                 .then(invasion())
                 .then(director())
@@ -583,6 +584,33 @@ public final class FroggyCommand {
             return 0;
         }
         src.sendSuccess(() -> t("cmd.thought", f.mind().describe()), false);
+        return 1;
+    }
+
+    /**
+     * (v0.7.83) /froggydude diretorvoz: o que o diretor de voz acha agora das falas que dizem alguma coisa sobre o jogador
+     * ("I see you... can't hide", "can't run, can't hide", "I'm hungry"), com o motivo.
+     */
+    private static int voiceDirector(CommandSourceStack src) {
+        FroggydudeEntity f = FroggyKeeper.find(src.getServer());
+        if (f == null) {
+            src.sendFailure(t("cmd.thought_none"));
+            return 0;
+        }
+        StringBuilder b = new StringBuilder();
+        Object[][] lines = {
+                {com.froggydude.entity.voice.VoiceSituation.SEE_YOU, com.froggydude.entity.voice.VoiceLine.I_SEE_YOU},
+                {com.froggydude.entity.voice.VoiceSituation.CHASE, com.froggydude.entity.voice.VoiceLine.CANT_RUN_CANT_HIDE},
+                {com.froggydude.entity.voice.VoiceSituation.HUNGRY, com.froggydude.entity.voice.VoiceLine.IM_HUNGRY}};
+        for (Object[] l : lines) {
+            var line = (com.froggydude.entity.voice.VoiceLine) l[1];
+            var v = com.froggydude.entity.voice.VoiceDirector.judge(f, (com.froggydude.entity.voice.VoiceSituation) l[0], line);
+            if (b.length() > 0) b.append('\n');
+            b.append(line.clip).append(": ").append(v.ok() ? "pode" : "calada (" + v.why() + ")");
+        }
+        String out = b.toString();
+        f.brainLog("diretor de voz agora: " + out.replace('\n', ' ').replace(": calada", " = calada").replace(": pode", " = pode"));
+        src.sendSuccess(() -> Component.literal(out), false);
         return 1;
     }
 

@@ -2516,6 +2516,7 @@ public class FroggyCombatGoal extends Goal {
                 attackHit = true;
                 hurtNoKnockback(sp, 5.0F);
                 froggy.spawnBlood(sp, 5);
+                froggy.cancelSkyDropYell(); // (v0.7.83) caiu em cima dela: o grito acaba no impacto
                 // empurra no rumo do pulo dele: ela sai pelo outro lado do pilar (não volta por cima dele)
                 startTackle(sp, FroggyState.SKY_DROP, froggy.getDeltaMovement().multiply(1, 0, 1));
                 return true;

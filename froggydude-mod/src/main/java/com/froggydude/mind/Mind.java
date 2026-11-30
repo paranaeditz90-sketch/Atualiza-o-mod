@@ -396,6 +396,8 @@ public final class Mind {
         Player s = subject();
         StringBuilder b = new StringBuilder(thought);
         if (planText != null) b.append(" | ").append(planText.startsWith("mapeando") ? "" : "plano: ").append(planText);
+        String veto = f.recentVoiceVeto();
+        if (veto != null) b.append(" | diretor de voz calou: ").append(veto);
         if (s != null) {
             b.append(" | foco: ").append(s.getScoreboardName()).append(", certeza ").append(Math.round(awareness(s) * 100)).append('%');
             if (searchSince >= 0) {

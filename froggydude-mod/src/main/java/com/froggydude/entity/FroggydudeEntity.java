@@ -3289,6 +3289,13 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public boolean speak(VoiceSituation situation, boolean interrupt) {
         if (!(this.level() instanceof ServerLevel server)) return false;
         if (muteTicks > 0 || screamTicks > 0) return false;
+        // (v0.7.83) o diretor de voz: a próxima fala dessa situação faz sentido agora? Calada = como canal ocupado
+        com.froggydude.entity.voice.VoiceDirector.Verdict verdict = com.froggydude.entity.voice.VoiceDirector.judge(this,
+                situation, FroggyWorldData.get(server).voice.peek(situation));
+        if (!verdict.ok()) {
+            voiceVetoed(verdict.why());
+            return false;
+        }
         if (vocalCooldown > 0) {
             if (!interrupt) return false;
             stopSpeaking(server);
@@ -3369,6 +3376,24 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     public boolean isSpeaking() {
         return vocalCooldown > 0;
+    }
+
+    /** (v0.7.83) A última fala que o diretor de voz calou e quando (pro /froggydude pensamento e o log). */
+    @Nullable
+    private String lastVeto;
+    private int lastVetoAt = -100000;
+
+    private void voiceVetoed(String why) {
+        boolean news = !why.equals(lastVeto) || this.tickCount - lastVetoAt > 200;
+        lastVeto = why;
+        lastVetoAt = this.tickCount;
+        if (news) brainLog("diretor de voz calou: " + why);
+    }
+
+    /** (v0.7.83) A fala que o diretor de voz calou no último minuto, ou null. */
+    @Nullable
+    public String recentVoiceVeto() {
+        return lastVeto != null && this.tickCount - lastVetoAt < 1200 ? lastVeto : null;
     }
 
     private static VoiceLine nextLine(ServerLevel server, VoiceSituation situation) {
@@ -3497,8 +3522,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** O baque do pulo altíssimo no chão. */
     public void onSkyLand() {
-        // (v0.7.76) com o grito do pulo do céu ainda tocando, sem o baque: no original o grito atravessa o impacto
-        if (!skyDropYelling()) this.playSound(ModSounds.SKY_LAND.get(), 2.0F, 0.85F + this.getRandom().nextFloat() * 0.1F);
+        // (v0.7.83, LM 30/11: "ele continua gritando mesmo depois de ter caído em cima do jogador por uns milésimos de
+        // segundos") o grito do pulo do céu acaba no impacto (na 0.7.76 seguia ~1 s, como no original). Sem o baque
+        // nesse caso, como no original
+        if (skyDropYelling()) {
+            stopSpeaking();
+            return;
+        }
+        this.playSound(ModSounds.SKY_LAND.get(), 2.0F, 0.85F + this.getRandom().nextFloat() * 0.1F);
     }
 
     /**
