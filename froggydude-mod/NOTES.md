@@ -1,4 +1,4 @@
-# Froggydude - v0.7.85: tela anti-trapaça (Viltrumite, roda de adaptação) (sobre a v0.7.84)
+# Froggydude - v0.7.86: a tela anti-trapaça no idioma do jogo (sobre a v0.7.85)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,13 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.85):
+O que testar agora (v0.7.86):
+- **A tela anti-trapaça no idioma do jogo** (LM 30/11: os dois do Invincible continuam travando; a mensagem "pelo idioma
+  do jogo"): quem joga em português (do Brasil ou de Portugal) vê a tua frase, "Odeio trapaças, que tal jogar limpo?" e
+  "Humano." embaixo; em qualquer outro idioma, em inglês: "I hate cheating, how about playing fair?" e "Human.". Testado
+  com o Minecraft em inglês e em português (o jar falso com o id do Viltrumite na pasta mods). O resto da tela não mudou.
+
+O que tinha pra testar na v0.7.85:
 - **Tela anti-trapaça** (LM 26/11: "se o jogador usar mods como 'viltrumite' e semelhantes (como aquele mod de adaptação
   da âncora), antes de iniciar o Minecraft aparece uma tela em preto escrito em vermelho: 'Odeio trapaças, que tal jogar
   limpo? Humano.'"; 29/11: "Wheel of Adaptation e algumas variantes. E sim, bloqueia qualquer botão do jogo do menu,

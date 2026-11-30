@@ -167,6 +167,8 @@
   "froggydude.cmd.ambush": "He's hiding behind you...",
   "froggydude.cmd.cutoff": "Cut-off armed: when you run ahead of him, he guesses your heading, hides in front of you and waits...",
   "froggydude.cmd.cutoff_no_hunt": "Only during a manhunt, after he is released.",
+  "froggydude.trapaca.linha1": "I hate cheating, how about playing fair?",
+  "froggydude.trapaca.linha2": "Human.",
   "froggydude.rage2.run": "RUN! NOW!",
   "froggydude.cmd.survival_only": "Only in survival/adventure.",
   "froggydude.cmd.finisher": "Finishing move.",

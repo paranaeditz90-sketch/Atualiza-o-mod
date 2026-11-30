@@ -11,6 +11,12 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.86** a tela anti-trapaça no idioma do jogo (froggydude.trapaca.linha1/linha2 em pt_br, pt_pt e en_us; LM 30/11:
+Invincible continua travando, mensagem "pelo idioma do jogo"). Animações (#80): os emotes do Essential NÃO são
+extraídos (são da Essential, vários pagos, o patcher destrava o pago, o repo é público); refazemos pelo vídeo, como
+sempre. Pedi pro LM gravar os 5 emotes de lado (e de frente), boneco grande, do começo ao fim; ordem proposta: Knuckle
+Running, Horror Chase, Worshipping, Possessed (junto da raiva do céu sem ondas na subida, #85), Backflip.
+
 **0.7.85** tela anti-trapaça (integrity/ModsDeTrapaca + client/trapaca: mod de trapaça instalado = toda tela vira a
 TrapacaScreen, preta, "Odeio trapaças, que tal jogar limpo? / Humano." em vermelho 2x, sem botão, sem Esc, sem música;
 o anti-porte vem antes). Ids lidos nos jars de verdade: adaptationwheel, mahoragawheel, mahoraga_mod, mahoraga,

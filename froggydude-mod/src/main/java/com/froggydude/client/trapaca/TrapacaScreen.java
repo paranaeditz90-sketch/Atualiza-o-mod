@@ -21,10 +21,14 @@ import java.util.List;
  */
 public class TrapacaScreen extends Screen {
 
-    /** O texto do LM, palavra por palavra ("Odeio trapaças, que tal jogar limpo? Humano."); o "Humano." embaixo. */
+    /**
+     * O texto do LM, palavra por palavra ("Odeio trapaças, que tal jogar limpo? Humano."), com o "Humano." embaixo. (v0.7.86,
+     * LM 30/11: "pelo idioma do jogo") Quem joga em português vê a frase dele; em outro idioma, em inglês ("I hate
+     * cheating, how about playing fair? / Human."): froggydude.trapaca.* nos arquivos de idioma.
+     */
     private static final Component[] LINHAS = {
-            Component.literal("Odeio trapaças, que tal jogar limpo?"),
-            Component.literal("Humano.")};
+            Component.translatable("froggydude.trapaca.linha1"),
+            Component.translatable("froggydude.trapaca.linha2")};
     private static final int VERMELHO = 0xFFD01818;
 
     public TrapacaScreen() {
