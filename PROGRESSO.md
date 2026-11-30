@@ -11,6 +11,10 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.82** o "tai tai tai" em 2 variantes (LM: "os sons novos são variantes"): smash_chant_1 = só o vídeo 1
+(17 sílabas + 7 de novo), smash_chant_2 = só o vídeo 2 (12 x 2); zip da voz atual: **FroggyDude-Voz-0.7.82.zip**.
+A câmera "virando pro lado errado" nos clipes era do teste (tp com rotação a cada tick); nos testes, só a posição.
+
 **0.7.81** nos 45 s ele volta a só encarar (LM: o agachar farejando parecia bug); o mapa e o plano seguem por baixo.
 Próximo (LM escolheu 30/11): **"corta caminho e espera"**: quando ela foge na frente dele, ele adivinha o rumo, corre
 fora da vista até um esconderijo marcado na frente dela e espera; passou perto sem ver = bote (uns 2 min entre um e
@@ -29,7 +33,7 @@ froggydude.dat do mundo de teste (patch_data.py: sem diretor de tensão, entrada
 6 s com 24 sílabas a 4/s (o ritmo dos socos, SMASH_EVERY 5), um som só (froggydude.smash_chant, pré-carregado) que
 entra no 1º soco e para no fim da marreta (FroggydudeEntity.onSmashHit/endSmashChant e uma rede de segurança no
 tickVoiceClock); sem o "give me your body" nem as falas de "em cima" na marreta; sem a voz no jar, o jeito antigo
-(ModSounds.voicePack()). Zip da voz atual: **FroggyDude-Voz-0.7.79.zip** (o LM precisa trocar no FROGGY_VOZ_URL).
+(ModSounds.voicePack()). Zip da voz da época: FroggyDude-Voz-0.7.79.zip (substituído pelo 0.7.82).
 (O achado da marreta que não passava pro comer vivo foi consertado na 0.7.80, com o OK do LM.) **0.7.78** manhunt: imune nos 45 s, aviso amarelo, -5 s da contagem por golpe.
 Fila nova (30/11, por ordem de pedido, depois do resto): comandos `/manhunt` (caçada até o dragão), `/survive` (5 dias)
 e `/summon FroggydudeMC`.

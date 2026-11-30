@@ -1,4 +1,4 @@
-# Froggydude - v0.7.81: manhunt, nos 45 s ele volta a só encarar (sobre a v0.7.80)
+# Froggydude - v0.7.82: o "tai tai tai" da marreta em 2 variantes, sem misturar os vídeos (sobre a v0.7.81)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,21 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.81):
+O que testar agora (v0.7.82):
+- **O "tai tai tai" da marreta em 2 variantes** (LM 30/11: "esqueci de avisar: os sons novos são variantes"): na 0.7.79
+  eu tinha emendado os teus 2 vídeos um no outro. Agora cada marreta sorteia **um** dos dois e toca só o áudio dele:
+  - variante 1 = só o vídeo 1 (as 17 sílabas da marreta e, pra chegar nos 24 socos, as 7 primeiras de novo);
+  - variante 2 = só o vídeo 2 (as 12 sílabas, duas vezes).
+  - A emenda de cada uma é no vão entre duas sílabas, no ritmo dos socos (desvio máximo de 0,045 s). Testado no jogo:
+    numa marreta tocou a variante 1, noutra a 2 (conferi pela forma de onda da gravação: 91-93% com a certa, 38% com
+    a outra).
+- **A câmera virando pro lado errado na marreta** (LM: "isso é do seu teste ou é bug?"): era do meu teste. Na gravação
+  da 0.7.80/0.7.81 o teste teleportava o jogador a cada tick com a rotação travada, e isso brigava com a câmera de
+  quem está preso (que vira pelo lado mais curto até ele). Com a câmera livre (as marretas deste vídeo e a da 0.7.79)
+  ela olha certo, pra cima, pra ele. Nada mudou no mod.
+- O som mudou no pacote de voz: troca o zip do link do segredo FROGGY_VOZ_URL pelo **FroggyDude-Voz-0.7.82.zip**.
+
+O que tinha pra testar na v0.7.81:
 - **Nos 45 s do manhunt ele só encara** (LM 30/11, com print dele agachado de quatro: "acho que é o certo ele ficar
   encarando os jogadores, fica parecendo bug ele assim"): saiu o agachar farejando e o olhar em volta. Ele fica em pé
   te encarando a contagem inteira; com mais de um jogador, encara um de cada vez (uns 3 s cada), e nos últimos 3 s
