@@ -11,6 +11,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.92** raiva do céu: a subida (SKY_RISE, durante a profecia) ficou lisa, sem a onda (SkyRage: ny = b.y); a onda só
+no mergulho, como antes (LM 26/11). Falta do #85: só a descrição da página do mod (no fim de tudo, depois do resto).
+
 **0.7.91** morte lego (Revive.tryStart: a 1ª morte de cada vida sempre renasce, FroggydudeEntity.revivedOnce salvo no
 NBT "RevivedOnce"; as seguintes 35%/75% como antes) e a morte de verdade em cacos (die() manda BloodFx.breakBody dele;
 ModelCapture aceita o GeckoLib só do FroggyDude: 16 cubos -> 63 cacos). Falta do #85: raiva do céu sem ondas na subida,

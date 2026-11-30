@@ -51,12 +51,13 @@ import java.util.UUID;
  * fica reto, tomba de costas, sobe um pouco e GIRA deitado em volta do próprio eixo (~5,5 voltas) até a voz acabar; aí
  * dispara pro céu e vem o aviso. E o mergulho dá pra DESVIAR (LM: "não matar o jogador logo de cara, ficaria
  * injogável").
- * (v0.7.64, LM 24/11, o vídeo do deserto) Sem a sombra no chão: a subida depois da voz e o mergulho são em ONDA (sobe uns
- * 3-4 blocos e volta, sem parar de vir), e ele fica lá em cima NA FRENTE de quem matou, pra dar pra ver ele vindo. O
+ * (v0.7.64, LM 24/11, o vídeo do deserto) Sem a sombra no chão: o mergulho é em ONDA (sobe uns 3-4 blocos e volta, sem
+ * parar de vir; v0.7.92, LM 26/11: a subida não, ela é lisa), e ele fica lá em cima NA FRENTE de quem matou, pra dar pra
+ * ver ele vindo. O
  * mergulho vem em linha reta na pessoa, ondulando; a 5 blocos ele trava a mira: quem já saiu do caminho escapa (ele passa
  * reto e bate no chão: cratera pequena e tonto ~4 s, apanhando). Quem não saiu: a cara enche a tela, a câmera treme e o
  * vermelho vai subindo (~1,2 s) até a tela de morte.
- * (v0.7.65, LM 24/11) Ele SOBE durante a voz (girando e ondulando), chega lá em cima no fim dela, fica ~1,2 s parado e
+ * (v0.7.65, LM 24/11) Ele SOBE durante a voz (girando), chega lá em cima no fim dela, fica ~1,2 s parado e
  * aí vem o GRITO novo (o "UHHH!!!" do vídeo do LM, esticado) com ele descendo em onda, chegando no fim do grito. O
  * desvio: até 5 blocos ele vem direto em ti, mirando onde tu vai estar (correr reto não salva); a 5 blocos trava a mira,
  * e só quem muda de rumo/para ali escapa.
@@ -235,14 +236,16 @@ public final class SkyRage {
                 Vec3 look = killer.getViewVector(1.0F).multiply(1, 0, 1); // lá em cima: na frente de onde ela olha
                 run.side = look.lengthSqr() < 1.0E-4D ? new Vec3(0, 0, 1) : look.normalize();
             }
-            // sobe durante a voz (devagar no começo, devagar no fim) até o lugar lá em cima, na frente dela, em ONDA
-            // (o vídeo do deserto: sobe, volta um pouco, sobe), girando; chega no fim da voz e fica lá
+            // sobe durante a voz (devagar no começo, devagar no fim) até o lugar lá em cima, na frente dela, girando;
+            // chega no fim da voz e fica lá. (v0.7.92, LM 26/11: "quando ele cai e começa a subir, ele não fica em
+            // movimento de ondas, ele fica normal. Só quando ele desce do céu que fica em movimento de ondas") Subida
+            // lisa, sem a onda; a onda é só no mergulho.
             Vec3 hover = hoverSpot(killer, run, level);
             double pr = Mth.clamp((t - STILL) / (double) (PROPHECY - STILL), 0.0D, 1.0D);
             double e = pr * pr * (3.0D - 2.0D * pr);
             Vec3 b = run.riseFrom.add(hover.subtract(run.riseFrom).scale(e));
             run.baseY = b.y;
-            double nx = b.x, nz = b.z, ny = b.y + wave(t - STILL) * Math.min(1.0D, pr * 5.0D);
+            double nx = b.x, nz = b.z, ny = b.y;
             if (t >= PROPHECY && !run.warned) warn(froggy, run, killer, level);
             // deitado, girando em volta do próprio eixo durante a voz (como um espeto); subindo, meio girando, devagar
             float spin = Mth.wrapDegrees(froggy.getYRot() + (t < PROPHECY ? SPIN_RATE : 1.6F));

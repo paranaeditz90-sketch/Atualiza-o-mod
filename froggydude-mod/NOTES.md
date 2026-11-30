@@ -1,4 +1,4 @@
-# Froggydude - v0.7.91: a 1ª morte é sempre o lego; a de verdade, em cacos (sobre a v0.7.90)
+# Froggydude - v0.7.92: a raiva do céu sobe lisa, a onda é só na descida (sobre a v0.7.91)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,20 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.91):
+O que testar agora (v0.7.92):
+- **A raiva do céu sem onda na subida** (LM 26/11: "Quando ele cai e começa a subir, ele não fica em movimento de ondas,
+  ele fica normal. Só quando ele desce do céu que fica em movimento de ondas sabe? Ex: Ele 'cai' para trás, enquanto
+  começa a levitar, e aí sim ele desce do céu em movimento de ondas").
+  - Agora: ele fica reto, cai de costas e sobe **liso** durante a voz de profecia (girando deitado, como antes), até
+    virar um pontinho no céu. Nada de sobe-e-volta na subida.
+  - A **onda ficou só no mergulho** (a descida até a tua cara), igual antes.
+  - Medido no jogo: a altura dele na subida só aumenta (de -60 a -28, sem nenhuma volta pra baixo); no mergulho os
+    passos variam (a onda). O gráfico antes × agora está no começo do vídeo.
+  - Pra testar: `/froggydude ceu` (ele faz a raiva do céu em ti na hora).
+  - A animação do emote "Possessed" (o corpo dele nessa cena) é outra coisa: continua esperando a autorização da
+    Essential ou as tuas gravações de lado (#80).
+
+O que tinha pra testar na v0.7.91:
 - **A morte "lego"** (LM 26/11: "aquela animação que quando ele morre, ele desmonta? Igual lego? Só que hoje, ele tem
   uma chance de acontecer isso. Bora deixar como 100% (Pelo menos 1 morte precisa acontecer isso, sempre de primeira).
   E quando ele morre mesmo, basicamente ele desmonta em pedacinhos igual qualquer outro mob").
