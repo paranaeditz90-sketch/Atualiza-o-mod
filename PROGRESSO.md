@@ -11,6 +11,12 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.90** o som novo do LM (28/11, vídeo b5a2260d do TikTok: "AAAAAH!" + "Give me your body!"; Demucs, -15,5 LUFS):
+o grito virou VoiceLine.POUNCE_SCREAM (VoiceSituation.POUNCE, FroggydudeEntity.onPounceLaunch: no ar, no bote em cima
+de jogador; emboscada sempre, bote comum 2 em 5; o PIN/marreta que vem depois corta) e a fala o GIVE_ME_YOUR_BODY_4
+(4ª do PIN). Só com a voz no jar; zip novo FroggyDude-Voz-0.7.90.zip pro segredo FROGGY_VOZ_URL. Falta do #85: morte
+lego 100% na 1ª, raiva do céu sem ondas na subida, descrição da página (no fim de tudo).
+
 **0.7.89** teleporte nunca visto (FroggyKeeper: Sight.HIDDEN sem cair pro ANY e fora da vista de todos,
 visibleToAnyone; bringNear escondido só com ninguém vendo, seenByAnyone; o ir embora e a emboscada também). Cenas em
 que aparecer é o susto ficam (beco, cama, vislumbre, "I see you").

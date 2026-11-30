@@ -45,6 +45,10 @@ public enum VoiceLine {
     GIVE_ME_YOUR_BODY_1("pin_give_me_your_body_1", 40),
     GIVE_ME_YOUR_BODY_2("pin_give_me_your_body_2", 35),
     GIVE_ME_YOUR_BODY_3("pin_give_me_your_body_3", 22),
+    // (v0.7.90, LM 28/11: "Novo som", vídeo b5a2260d) o "give me your body" que vem depois do grito do bote
+    GIVE_ME_YOUR_BODY_4("pin_give_me_your_body_4", 28),
+    // (v0.7.90) o grito ("AAAAAH!") do mesmo vídeo: no ar, no bote em cima de alguém (VoiceSituation.POUNCE)
+    POUNCE_SCREAM("pounce_scream", 44),
     STAY_ON_GROUND("pin_stay_on_ground", 92),
     // comendo
     MMMM("eat_mmmm", 19),

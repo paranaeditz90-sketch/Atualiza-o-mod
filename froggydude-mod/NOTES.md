@@ -1,4 +1,4 @@
-# Froggydude - v0.7.89: ele nunca aparece nem some na tua frente (sobre a v0.7.88)
+# Froggydude - v0.7.90: o som novo, o grito do bote e o 4º "give me your body" (sobre a v0.7.89)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,22 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.89):
+O que testar agora (v0.7.90):
+- **O som novo** (LM 28/11, "Novo som", o vídeo b5a2260d do TikTok: ele vem voando e berrando "AAAAAH!" e cai em cima
+  com o "Give me your body!"). O áudio tem as duas partes; cada uma foi pro lugar dela no mod:
+  - **O grito "AAAAAH!"** toca no ar, no bote em cima de alguém (o pulo que derruba). Na emboscada da mata, sempre
+    (quando tu vira pro barulho e ele pula); no bote comum da luta, 2 em cada 5 (pra não cansar). Quando ele cai em cima,
+    o que vem depois (a marreta ou o "give me your body") corta o grito, como no vídeo.
+  - **O "Give me your body!"** virou a 4ª versão da fala de quando ele te derruba (vem na vez dela, depois das 3 que já
+    tinham).
+  - Separado da música do vídeo (Demucs) e no mesmo volume das outras falas. A batida ("BAM!") do meio do vídeo ficou de
+    fora: não é a voz dele.
+  - Só com a voz no jar. Sem ela, o bote continua calado como antes.
+  - Pra testar: `/froggydude emboscada` e vira pra ele quando ouvir o barulho atrás.
+  - **Atenção**: o jar do GitHub só tem o som novo depois que o segredo `FROGGY_VOZ_URL` apontar pro
+    `FroggyDude-Voz-0.7.90.zip` (mandei junto).
+
+O que tinha pra testar na v0.7.89:
 - **Ninguém vê ele surgir nem sumir** (LM 25/11: "o teletransporte deveria ser dinâmico, nenhum jogador pode ver ele
   surgindo do nada/teleportando e o teletransporte deve ter sempre um porquê"; "fica estranho olhar para trás e ver o
   Froggydude sumir e aparecer do teu lado").

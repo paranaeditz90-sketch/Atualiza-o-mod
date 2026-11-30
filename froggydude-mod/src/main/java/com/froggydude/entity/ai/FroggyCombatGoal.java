@@ -239,6 +239,8 @@ public class FroggyCombatGoal extends Goal {
     private boolean fired1;
     private boolean fired2;
     private boolean launched;
+    /** (v0.7.90) Este bote saiu de uma emboscada: o grito do bote toca sempre (FroggydudeEntity.onPounceLaunch). */
+    private boolean ambushLeap;
     /** (v0.7.76) O aviso do pulo do céu (o áudio inteiro) já começou. */
     private boolean skyWarned;
     /** Bote do teto (ceilingDive): true = só empurra. */
@@ -1928,6 +1930,7 @@ public class FroggyCombatGoal extends Goal {
     public void ambushPounce(LivingEntity target) {
         real.skipAnnounce(1200);
         beginAttack(FroggyState.JUMP_PIN, target, froggy.distanceTo(target));
+        ambushLeap = true;
     }
 
     /** O pulo altíssimo calculado (RealTactics.solveArc), pra cair do lado dela em {@code land}. */
@@ -2193,6 +2196,7 @@ public class FroggyCombatGoal extends Goal {
         fired1 = false;
         fired2 = false;
         launched = false;
+        ambushLeap = false;
         skyWarned = false;
         froggy.faceTarget(target);
         froggy.getNavigation().stop();
@@ -2312,6 +2316,8 @@ public class FroggyCombatGoal extends Goal {
                     launched = true;
                     boolean ok = high ? launch(target, HIGH_JUMP_VY, HIGH_JUMP_AIR, 3.5D, 10.0D)
                             : launch(target, JUMP_PIN_VY, JUMP_PIN_AIR, 2.5D, 7.5D);
+                    // (v0.7.90) no ar: o grito do bote (o "give me your body" do derrubar corta ele)
+                    if (ok) froggy.onPounceLaunch(target, ambushLeap);
                     if (!ok) {
                         if (froggy.distanceTo(target) <= 3.0D && froggy.hasLineOfSight(target)) {
                             // perto demais pra pular (vinha correndo na direção dele): se joga em cima

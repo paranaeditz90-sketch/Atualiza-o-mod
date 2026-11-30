@@ -1078,6 +1078,24 @@
     ],
     "subtitle": "subtitles.froggydude.voice.pin_give_me_your_body_3"
   },
+  "froggydude.voice.pin_give_me_your_body_4": {
+    "sounds": [
+      {
+        "name": "froggydude:froggydude.pin",
+        "type": "event"
+      }
+    ],
+    "subtitle": "subtitles.froggydude.voice.pin_give_me_your_body_4"
+  },
+  "froggydude.voice.pounce_scream": {
+    "sounds": [
+      {
+        "name": "froggydude:froggydude.leap",
+        "type": "event"
+      }
+    ],
+    "subtitle": "subtitles.froggydude.voice.pounce_scream"
+  },
   "froggydude.voice.hunt_smell_mile_away": {
     "sounds": [
       {

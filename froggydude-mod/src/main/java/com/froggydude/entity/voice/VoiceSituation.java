@@ -53,7 +53,7 @@ public enum VoiceSituation {
     TONGUE_HIT(0, LIKE_THE_WAY_YOU_TASTE),
     TONGUE_DODGED(0, SCARED_OF_MY_TONGUE),
     PAIN(0, LOVE_PAIN_1, LOVE_PAIN_2, LOVE_PAIN_3, LOVE_PAIN_4),
-    PIN(0, GIVE_ME_YOUR_BODY_1, GIVE_ME_YOUR_BODY_2, GIVE_ME_YOUR_BODY_3),
+    PIN(0, GIVE_ME_YOUR_BODY_1, GIVE_ME_YOUR_BODY_2, GIVE_ME_YOUR_BODY_3, GIVE_ME_YOUR_BODY_4),
     ON_TOP(0, STAY_ON_GROUND, WANNA_EAT_YOU),
     LAST_BITE(0, WANT_YOUR_FLESH),
     CHEWING(0, MMMM),
@@ -81,7 +81,12 @@ public enum VoiceSituation {
      * aproximar com uma arma, ele fala 'Yes shoot me...' E o restante do diálogo"; a ordem do vídeo 1 dele).
      */
     DOWN_LOVE_PAIN(0, LOVE_PAIN_4),
-    DOWN_SHOOT_ME(0, SHOOT_ME);
+    DOWN_SHOOT_ME(0, SHOOT_ME),
+    /**
+     * (v0.7.90, LM 28/11: "Novo som", vídeo b5a2260d: ele vem voando, berrando "AAAAAH!", e cai em cima com o "give me
+     * your body!") O grito no ar, no bote em cima de alguém; quando derruba, o "give me your body" (PIN) corta o grito.
+     */
+    POUNCE(0, POUNCE_SCREAM);
 
     final VoiceLine[] lines;
     final int loopFrom;
@@ -94,7 +99,7 @@ public enum VoiceSituation {
     /** Caçando ele berra de longe (ouve-se a ~32 blocos); em cima da vítima fala de perto. */
     public float volume() {
         return switch (this) {
-            case SPOT, CHASE, CAUGHT_UP, FOUND, SEARCH, SEE_YOU, SMELL, STANDOFF, PLAN -> 2.0F;
+            case SPOT, CHASE, CAUGHT_UP, FOUND, SEARCH, SEE_YOU, SMELL, STANDOFF, PLAN, POUNCE -> 2.0F;
             case DEATH -> 1.6F;
             default -> 1.4F;
         };

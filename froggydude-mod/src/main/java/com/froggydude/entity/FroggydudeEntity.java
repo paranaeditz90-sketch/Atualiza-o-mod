@@ -3531,6 +3531,19 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (this.getRandom().nextInt(3) == 0) vocalize(ModSounds.LEAP.get(), 1.0F);
     }
 
+    /**
+     * (v0.7.90, LM 28/11: "Novo som", vídeo b5a2260d) O bote saiu do chão em cima de alguém: com a voz no jar, o grito
+     * ("AAAAAH!") no ar, como no vídeo (ele vem voando e berrando); se ele derruba, o "give me your body" corta o grito
+     * ({@link #onPinStart()}). Na emboscada (saiu do esconderijo) sempre, e corta o que estivesse tocando; no bote comum,
+     * 2 em cada 5, e só se não estiver falando. Sem a voz no jar, nada muda (o bote é calado como antes).
+     */
+    public void onPounceLaunch(LivingEntity target, boolean ambush) {
+        if (!ModSounds.voicePack() || !(target instanceof Player)) return;
+        if (!ambush && this.getRandom().nextInt(5) >= 2) return;
+        if (ambush) muteTicks = 0; // saiu do esconderijo: acabou o "de mansinho"
+        speak(VoiceSituation.POUNCE, ambush);
+    }
+
     /** Derrubou: "give me your body!" na hora, cortando o que estivesse falando. */
     public void onPinStart() {
         // (v0.7.76) caiu do pulo do céu em cima dela: o grito do pulo ainda está acabando, o "give me your body" não entra
