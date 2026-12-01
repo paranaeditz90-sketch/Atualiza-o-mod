@@ -1643,6 +1643,15 @@ ANIMS["run_frenzy"] = adaptada("run_frenzy")
 # soco a cada 5 ticks, SMASH_EVERY). O punho desce a ~1,2 bloco dele (antes 0,8): cai em cima de quem está a 1,5.
 ANIMS["smash"] = adaptada("smash")
 
+# (v0.7.99, LM 29/11: "É a outra raiva, quando ele sobe no ar (...) só precisa arrumar quando o froggydude cai para
+# trás flutuando, aí sim ele começa a subir e descer em 'ondas'") a raiva do céu com o emote: em pé, a cabeça e o tronco
+# curvam pra frente (~1 s), aí ele arqueia pra trás subindo 1 bloco no ar até ficar deitado de barriga pra cima, as
+# pernas penduradas e os braços caídos (sky_tip, 4 s: deita no mesmo ponto da voz de antes, quando o servidor começa a
+# subir, SkyRage.STILL). Depois o loop do emote (sky_rise): deitado no ar, respirando devagar. O giro deitado do emote
+# (90°/s, escrito em fórmula) ficou de fora: quem gira é o servidor, nas ~5,5 voltas da voz.
+ANIMS["sky_tip"] = adaptada("sky_tip", ground=False)
+ANIMS["sky_rise"] = adaptada("sky_rise", ground=False)
+
 
 def main():
     data = json.load(open(MAIN))

@@ -68,8 +68,9 @@ import java.util.UUID;
 public final class SkyRage {
 
     /**
-     * Parado antes de subir: o tombo do "sky_tip" (LM 24/11: reto ~2,8 s, depois o corpo cai de costas em ~0,9 s). Sobe
-     * quando ele acaba de deitar.
+     * Parado antes de subir: o tombo do "sky_tip" (o emote original: curva pra frente ~1 s, arqueia pra trás subindo 1
+     * bloco e deita no ar aos ~3,3-4 s; o vídeo da profecia do LM de 24/11 deita aos ~3,5 s da voz). Sobe quando ele
+     * acaba de deitar.
      */
     static final int STILL = 74;
     /** A voz de "profecia" (froggydude.sky_prophecy, 17,1 s): sobe girando durante ela e chega lá em cima no fim. */

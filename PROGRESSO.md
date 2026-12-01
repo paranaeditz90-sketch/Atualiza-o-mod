@@ -1,6 +1,6 @@
 # Onde paramos (pra retomar numa conversa nova)
 
-Atualizado em 30/11/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
+Atualizado em 01/12/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
 neste repositório, na branch `claude/froggydude-mod-research-pxrwch`, e escreve:
 **"lê o PROGRESSO.md e continua de onde parou"**.
 
@@ -10,6 +10,16 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 ---
 
 ## Agora (30/11): fila grande do LM (25-30/11)
+
+**0.7.99** a raiva do céu com o tombo do emote (#80, 4º emote; prévia aprovada pelo LM 01/12: "Ficou incrível!"):
+`sky_tip` = o começo do emote inteiro (4 s: curva pra frente, arqueia pra trás subindo 1 bloco e deita no ar;
+SKY_TIP_TICKS 81 -> 80) e `sky_rise` = o loop dele (4 s, deitado respirando). O giro do loop (root_angle
+"30+query.anim_time*90", MoLang) ficou de fora: quem gira é o servidor (SkyRage, ~5,5 voltas na voz; o LM aprovou assim
+no vídeo). SkyRage.STILL continua 74: ele deita no mesmo ponto da voz (~3,5 s, bate com o vídeo de referência de 24/11).
+Conversor `emote_conv3.py` (scratchpad): o esqueleto completo do emote (root_orbit, root_angle, leg_*_ext) e `--set
+osso.canal=x,y,z` pra canal em fórmula; dá o mesmo resultado do v2 nos emotes antigos (conferido byte a byte). O arquivo
+do emote foi confirmado pelo ícone da roda de emotes no vídeo do LM de 29/11. Próximo: o mortal pra levantar
+do ragdoll e depois de comer (o último emote), com prévia antes.
 
 **0.7.98** a marreta do emote (#80, 3º emote; prévia 2 aprovada pelo LM): `smash` = o loop do emote girado meio ciclo (a pancada no meio, onde o servidor e o "tai" esperam) e comprimido 2 s -> 0,5 s (mainAnimSpeed toca em dobro: um soco a cada 5 ticks); o punho desce a ~1,2 bloco (antes 0,8), no meio de quem está a 1,5. O tranco na câmera da vítima a cada pancada (LM 01/12): `ClientForgeEvents.smashKick`, no relógio do cliente (getClientStateAge, SMASH_FIRST + k * SMASH_EVERY, até SMASH_HITS, que virou public): abaixa 5°, torce 2,5° alternando o lado, vira 1°, volta em 3,5 ticks. Próximo: a raiva do céu (cai pra trás flutuando) e o levantar do ragdoll (mortal), cada um com prévia antes.
 

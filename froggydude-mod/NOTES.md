@@ -1,4 +1,4 @@
-# Froggydude - v0.7.98: a marreta do emote, com tranco na câmera (sobre a v0.7.97)
+# Froggydude - v0.7.99: a raiva do céu com o tombo do emote (sobre a v0.7.98)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,23 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.98):
+O que testar agora (v0.7.99):
+- **A raiva do céu com o tombo do emote** (LM 29/11: "É a outra raiva, quando ele sobe no ar (...) só precisa arrumar
+  quando o froggydude cai para trás flutuando, aí sim ele começa a subir e descer em 'ondas'"). Prévia aprovada em 01/12
+  ("Ficou incrível!").
+  - **O tombo é o do emote:** quando a raiva começa, ele curva pra frente (~1 s, a cabeça cai), arqueia pra trás
+    subindo 1 bloco e fica deitado no ar de barriga pra cima, as pernas penduradas e a cabeça jogada pra trás. Antes
+    ficava reto ~2,8 s e caía duro, feito tábua.
+  - **Deitado no ar**, subindo durante a voz: a pose do emote, respirando devagar. O giro deitado continua o do mod
+    (~5,5 voltas durante a voz). O emote tem um giro próprio mais lento (uma volta a cada 4 s), que ficou de fora pra
+    ele não girar dobrado.
+  - **No mesmo ponto da voz:** ele termina de deitar aos ~3,5 s da profecia, como antes, e começa a subir. A subida
+    lisa, a pausa lá em cima, o grito e o mergulho em ondas não mudaram.
+  - Crédito no COPYRIGHT, como as outras.
+- Pra testar: `/froggydude ceu` olhando pra ele (a cena começa na hora, contra quem mandou).
+- Próximo: o mortal pra levantar (depois do ragdoll e depois de comer), primeiro em prévia.
+
+O que tinha pra testar na v0.7.98:
 - **A marreta do emote** (LM 29/11: "É o 'martelar' os players (...) só precisa centralizar melhor e aumentar a
   velocidade para ficar igual a dos vídeos"; LM 01/12: "na câmera, tu faz ela tremer como se ele tivesse acertando a
   câmera sabe? O tremor corresponde com os 'tai tai' e batidas da marreta"). Prévia aprovada em 01/12 ("MDS, CINEMA!").

@@ -5218,11 +5218,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private static final RawAnimation ANIM_INTRO = RawAnimation.begin().thenPlayAndHold("intro");
     private static final RawAnimation ANIM_RAGE2 = RawAnimation.begin().thenPlayAndHold("rage2");
     private static final RawAnimation ANIM_SKY_RISE = RawAnimation.begin().thenLoop("sky_rise");
-    // o tombo antes da subida (reto, cai de costas); separado do loop pelo mesmo motivo do contort/contort_hold
+    // o tombo antes da subida (o do emote: curva, arqueia e deita no ar); separado do loop como o contort/contort_hold
     private static final RawAnimation ANIM_SKY_TIP =
             RawAnimation.begin().then("sky_tip", Animation.LoopType.HOLD_ON_LAST_FRAME);
-    /** Duração do "sky_tip" em ticks (build_anims.py: SKY_TIP_END = 4,05 s). */
-    private static final int SKY_TIP_TICKS = 81;
+    /** Duração do "sky_tip" em ticks (o tombo do emote, tools/anim/adaptadas/sky_tip.json: 4 s). */
+    private static final int SKY_TIP_TICKS = 80;
     private static final RawAnimation ANIM_SKY_DIVE = RawAnimation.begin().thenLoop("sky_dive");
     private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("walk");
     private static final RawAnimation ANIM_RUN = RawAnimation.begin().thenLoop("run");
