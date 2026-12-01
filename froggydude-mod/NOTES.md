@@ -1,4 +1,4 @@
-# Froggydude - v0.7.97: a fase 2 com a contorção e a corrida do emote (sobre a v0.7.96)
+# Froggydude - v0.7.98: a marreta do emote, com tranco na câmera (sobre a v0.7.97)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,23 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.97):
+O que testar agora (v0.7.98):
+- **A marreta do emote** (LM 29/11: "É o 'martelar' os players (...) só precisa centralizar melhor e aumentar a
+  velocidade para ficar igual a dos vídeos"; LM 01/12: "na câmera, tu faz ela tremer como se ele tivesse acertando a
+  câmera sabe? O tremor corresponde com os 'tai tai' e batidas da marreta"). Prévia aprovada em 01/12 ("MDS, CINEMA!").
+  - **O movimento é o do emote:** sentado em cima da vítima, ele arqueia pra trás com os braços lá em cima e desce de
+    uma vez, curvando até o chão (antes ficava ajoelhado e só descia os punhos).
+  - **Mais rápida:** um golpe a cada 0,25 s, como nos vídeos (o emote parado faz um a cada 2 s). Cada pancada cai junto
+    com o dano, o sangue e o "tai".
+  - **Centralizada:** o punho desce a ~1,2 bloco dele (antes 0,8). Com a vítima a 1,5 bloco, cai no meio dela.
+  - **O tranco na câmera:** a cada pancada a tela de quem apanha abaixa ~5°, torce um tiquinho (um lado de cada vez)
+    e volta em ~0,17 s, por cima do tremor de sempre. No mesmo relógio da animação e dos socos do servidor: bate junto
+    com o punho e com cada "tai".
+  - Crédito no COPYRIGHT, como as outras.
+- Pra testar: deixa ele te derrubar (ou `/summon froggydude:froggydude ~ ~ ~5 {DebugAttack:"SMASH"}`).
+- Próximo: a raiva do céu com o emote (ele cai pra trás flutuando antes de subir), primeiro em prévia.
+
+O que tinha pra testar na v0.7.97:
 - **A fase 2 com a contorção e a corrida do emote** (LM 29/11: "É a famosa fase 2 que ele se contorce... Só precisa congelar
   a animação no timing (...) ele congela essa parte, daí sim toca a animação de correr da animação"). Prévia aprovada
   pelo LM em 01/12 ("MDS! INCRÍVEL TAMBEM!").

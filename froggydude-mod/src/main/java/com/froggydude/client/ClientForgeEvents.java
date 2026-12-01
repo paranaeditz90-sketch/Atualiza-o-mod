@@ -142,6 +142,7 @@ public class ClientForgeEvents {
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         if (Minecraft.getInstance().player == null) return;
         float partial = (float) event.getPartialTick();
+        smashKick(event, partial);
         float amount = ClientShakeHandler.getShakeAmount(partial);
         if (amount <= 0F) return;
 
@@ -150,5 +151,36 @@ public class ClientForgeEvents {
         event.setYaw(event.getYaw() + ClientShakeHandler.noise(1, time) * amount * 3.0F);
         // só um tiquinho de giro: o resto é sacudida
         event.setRoll(event.getRoll() + ClientShakeHandler.noise(2, time) * amount * 1.2F);
+    }
+
+    /** O tranco de cada pancada da marreta: quanto a câmera abaixa (graus), torce, vira e em quantos ticks volta. */
+    private static final float KICK_PITCH = 5.0F;
+    private static final float KICK_ROLL = 2.5F;
+    private static final float KICK_YAW = 1.0F;
+    private static final float KICK_TICKS = 3.5F;
+
+    /**
+     * (v0.7.98, LM 01/12: "na câmera, tu faz ela tremer como se ele tivesse acertando a câmera sabe? O tremor corresponde
+     * com os 'tai tai' e batidas da marreta") Preso embaixo da marreta: a cada pancada a câmera leva um tranco seco
+     * (abaixa e torce um tiquinho, alternando o lado) e volta em ~3 ticks, por cima do tremor de sempre. No mesmo relógio
+     * da animação e dos socos do servidor (SMASH_FIRST + k * SMASH_EVERY): bate junto com o punho e com cada "tai".
+     */
+    private static void smashKick(ViewportEvent.ComputeCameraAngles event, float partial) {
+        if (!ClientShakeHandler.isKnockedDown() || FREE_CAM) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || !(mc.level.getEntity(ClientShakeHandler.getPinnerId()) instanceof FroggydudeEntity f)) return;
+        if (f.getFroggyState() != FroggyState.SMASH || !f.getDebugAnim().isEmpty()) return;
+        float age = f.getClientStateAge() + partial - com.froggydude.entity.ai.FroggyCombatGoal.SMASH_FIRST;
+        if (age < 0F) return;
+        int hit = (int) (age / com.froggydude.entity.ai.FroggyCombatGoal.SMASH_EVERY);
+        if (hit >= com.froggydude.entity.ai.FroggyCombatGoal.SMASH_HITS) return;
+        float since = age - hit * com.froggydude.entity.ai.FroggyCombatGoal.SMASH_EVERY;
+        if (since >= KICK_TICKS) return;
+        float k = 1F - since / KICK_TICKS;
+        k *= k;
+        float side = (hit & 1) == 0 ? 1F : -1F;
+        event.setPitch(event.getPitch() + KICK_PITCH * k);
+        event.setRoll(event.getRoll() + KICK_ROLL * side * k);
+        event.setYaw(event.getYaw() + KICK_YAW * side * k);
     }
 }

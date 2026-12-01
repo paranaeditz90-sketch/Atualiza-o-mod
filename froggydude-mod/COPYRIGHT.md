@@ -15,10 +15,10 @@ O jar oficial confere a si mesmo: se o código do mod for alterado, o jogo para 
 
 O personagem FroggyDude e a voz dele pertencem ao criador original (FroggyDude) e são usados com autorização dele.
 
-Algumas animações (a corrida de quatro, desde a v0.7.95, a decolagem do pulo do céu, desde a v0.7.96, e a contorção
-e a corrida da fase 2, desde a v0.7.97) são animações de terceiros **adaptadas por Claude** (IA da Anthropic) para o
-corpo do FroggyDude, usadas com autorização dos donos e só neste mod. Os direitos delas continuam com os donos
-originais; elas não fazem parte do que este mod licencia ou deixa de licenciar.
+Algumas animações (a corrida de quatro, desde a v0.7.95, a decolagem do pulo do céu, desde a v0.7.96, a contorção e
+a corrida da fase 2, desde a v0.7.97, e a marreta, desde a v0.7.98) são animações de terceiros **adaptadas por
+Claude** (IA da Anthropic) para o corpo do FroggyDude, usadas com autorização dos donos e só neste mod. Os direitos
+delas continuam com os donos originais; elas não fazem parte do que este mod licencia ou deixa de licenciar.
 
 Para pedir permissão, fale com o autor (LM) pelos canais oficiais do mod.
 
@@ -31,6 +31,6 @@ port this mod to any other platform, loader or game version, redistribute it or 
 versions or works based on this code. The official jar checks itself: if the mod's code is changed, the game stops at
 a screen that asks for a code from the author. The FroggyDude character and his voice belong to their original creator
 and are used with his permission. Some animations (the four-legged run since v0.7.95, the sky jump takeoff since
-v0.7.96, the phase 2 contortion and run since v0.7.97) are third-party animations **adapted by Claude** (Anthropic's
-AI) to the FroggyDude model, used with their owners' permission and only in this mod; their rights remain with their
-original owners.
+v0.7.96, the phase 2 contortion and run since v0.7.97, the smash since v0.7.98) are third-party animations **adapted
+by Claude** (Anthropic's AI) to the FroggyDude model, used with their owners' permission and only in this mod; their
+rights remain with their original owners.

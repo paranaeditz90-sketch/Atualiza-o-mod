@@ -159,7 +159,8 @@ public class FroggyCombatGoal extends Goal {
     public static final int SMASH_EVERY = 5;
     /** O 1º soco do esmagamento (tick do estado); o relógio do "smash" no cliente usa o mesmo (FroggydudeEntity). */
     public static final int SMASH_FIRST = 5;
-    private static final int SMASH_HITS = 24;
+    /** Quantos socos tem a marreta (o tranco da câmera da vítima conta os mesmos, ClientForgeEvents). */
+    public static final int SMASH_HITS = 24;
     private static final float SMASH_DAMAGE = 0.2F;
     /** (v0.7.80) Quanto o "preso" da marreta passa do fim dela, pra ela emendar no comer vivo sem soltar. */
     private static final int SMASH_PIN_SPARE = 5;

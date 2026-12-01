@@ -1636,6 +1636,13 @@ _TORTO = adaptada_keys("contort")[-1][1]
 ANIMS["contort_hold"] = animation(2.0, [(0.0, _TORTO), (2.0, _TORTO)], True)
 ANIMS["run_frenzy"] = adaptada("run_frenzy")
 
+# (v0.7.98, LM 29/11: "Worshipping: É o 'martelar' os players (...) só precisa centralizar melhor e aumentar a
+# velocidade para ficar igual a dos vídeos") a marreta é a do emote: sentado em cima dela, arqueia pra trás com os braços
+# lá em cima e desce de uma vez, curvando até o chão. Um golpe por ciclo, girado meio ciclo pra pancada cair no meio
+# (como a nossa, que o servidor e o "tai" esperam) e comprimido de 2 s pra 0,5 s (o mainAnimSpeed toca em dobro: um
+# soco a cada 5 ticks, SMASH_EVERY). O punho desce a ~1,2 bloco dele (antes 0,8): cai em cima de quem está a 1,5.
+ANIMS["smash"] = adaptada("smash")
+
 
 def main():
     data = json.load(open(MAIN))
