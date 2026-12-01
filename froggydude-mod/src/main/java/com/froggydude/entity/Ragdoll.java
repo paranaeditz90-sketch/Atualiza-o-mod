@@ -41,9 +41,12 @@ public final class Ragdoll {
     /** O empurrão (blocos/tick): no chão plano ~11 blocos e ~0,55 s no ar, como no vídeo 1. */
     static final double SPEED = 1.55D;
     static final double UP = 0.46D;
-    /** O levantar (ticks): o corpo mole vai pra pose de bruços (cliente), depois a animação "ragdoll_getup" (1,55 s). */
+    /**
+     * O levantar (ticks): o corpo mole vai pra pose de bruços (cliente), depois o mortal do emote ("ragdoll_flip",
+     * 1,82 s) ou, sem espaço em cima, o levantar antigo ("ragdoll_getup", 1,55 s, e fica em pé o resto). Antes era 31.
+     */
     public static final int BLEND = 8;
-    public static final int GETUP = 31;
+    public static final int GETUP = 37;
     /** Deitado: o mínimo antes de falar/levantar; sozinho (ninguém armado perto) levanta depois disso. */
     static final int MIN_LIE = 30;
     static final int ALONE = 160;

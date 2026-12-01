@@ -75,8 +75,13 @@ public final class SkyRage {
     static final int STILL = 74;
     /** A voz de "profecia" (froggydude.sky_prophecy, 17,1 s): sobe girando durante ela e chega lá em cima no fim. */
     static final int PROPHECY = 342;
-    /** O giro deitado (graus/tick): ~5,5 voltas do fim do tombo até o fim da voz (LM: "umas 5-6 voltas"). */
-    private static final float SPIN_RATE = 360F * 5.5F / (PROPHECY - STILL);
+    /**
+     * O giro deitado (graus/tick), do fim do tombo até o fim da voz. Era ~5,5 voltas (LM 24/11: "umas 5-6 voltas",
+     * contadas num repost que parece acelerado). (LM 01/12: "usa para caber certinho com o áudio original") Agora é o
+     * ritmo do emote (90°/s, uma volta a cada 4 s) acertado pra caber na voz: 3,5 voltas (~94°/s), a última acabando
+     * junto com ela. Meia volta a mais, como antes: ele termina virado pro mesmo lado, e o resto da cena não muda.
+     */
+    private static final float SPIN_RATE = 360F * 3.5F / (PROPHECY - STILL);
     /** Parado lá em cima depois da voz, antes do grito e do mergulho (LM: "uns 1,2 s"). */
     static final int PAUSE = 24;
     /** O grito do mergulho (froggydude.sky_scream, 2,44 s): ele chega na pessoa quando o grito acaba. */

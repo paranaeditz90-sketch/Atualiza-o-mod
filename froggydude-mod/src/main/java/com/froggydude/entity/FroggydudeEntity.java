@@ -3842,6 +3842,21 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     private double ragdollGetupLast = -1D;
 
+    /**
+     * O levantar do ragdoll com o mortal do emote sobe ~3,3 blocos: só com espaço em cima; sem espaço, o levantar antigo
+     * (sem atravessar o teto da caverna). Decide uma vez por levantar (upAt), pra não trocar de animação no meio.
+     */
+    private boolean ragdollFlipRoom(long upAt) {
+        if (upAt != ragdollFlipAt) {
+            ragdollFlipAt = upAt;
+            ragdollFlip = this.level().noCollision(this, this.getBoundingBox().expandTowards(0.0D, 1.6D, 0.0D));
+        }
+        return ragdollFlip;
+    }
+
+    private long ragdollFlipAt = Long.MIN_VALUE;
+    private boolean ragdollFlip;
+
     /** Quantas mordidas da flexão já foram neste estado (a 1ª é 1). */
     public int getPushupBites() {
         return pushupBites;
@@ -5212,6 +5227,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private static final RawAnimation ANIM_REVIVE_FLIP = RawAnimation.begin().thenPlayAndHold("revive_flip");
     private static final RawAnimation ANIM_REVIVE_SHAKE = RawAnimation.begin().thenPlayAndHold("revive_shake");
     private static final RawAnimation ANIM_RAGDOLL_GETUP = RawAnimation.begin().thenPlayAndHold("ragdoll_getup");
+    private static final RawAnimation ANIM_RAGDOLL_FLIP = RawAnimation.begin().thenPlayAndHold("ragdoll_flip");
     private static final RawAnimation ANIM_RAGE_IDLE = RawAnimation.begin().thenLoop("rage_idle");
     private static final RawAnimation ANIM_RAGE_CRACK = RawAnimation.begin().thenPlayAndHold("rage_crack");
     private static final RawAnimation ANIM_HEAD_GRAB = RawAnimation.begin().thenPlayAndHold("head_grab");
@@ -5344,7 +5360,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
                 // emendar no levantar sem pulo. A troca vem antes, pra mistura do controlador acabar antes de aparecer.
                 Ragdoll.Params rd = ragdollParams();
                 if (rd != null && rd.rising() && this.level().getGameTime() - rd.upAt() >= Ragdoll.BLEND - REVIVE_PRESWITCH) {
-                    return state.setAndContinue(ANIM_RAGDOLL_GETUP);
+                    return state.setAndContinue(ragdollFlipRoom(rd.upAt()) ? ANIM_RAGDOLL_FLIP : ANIM_RAGDOLL_GETUP);
                 }
                 return state.setAndContinue(ANIM_REVIVE_LIE);
             }

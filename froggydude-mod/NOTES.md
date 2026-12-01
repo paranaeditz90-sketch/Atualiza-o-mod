@@ -1,4 +1,4 @@
-# Froggydude - v0.7.99: a raiva do céu com o tombo do emote (sobre a v0.7.98)
+# Froggydude - v0.7.100: o giro no ritmo do emote e o levantar com mortal (sobre a v0.7.99)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,25 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.99):
+O que testar agora (v0.7.100):
+- **O giro da raiva do céu no ritmo do emote** (LM 01/12: "usa para caber certinho com o áudio original"). Prévia
+  aprovada em 01/12.
+  - Deitado no ar, subindo durante a voz da profecia, ele gira 3,5 voltas (~94°/s; o emote faz 90°/s). Antes eram 5,5.
+  - A última volta termina junto com a voz, e ele para virado pro mesmo lado de antes: a pausa lá em cima, o grito e o
+    mergulho não mudaram.
+- **O levantar do ragdoll com o mortal do emote** (LM 29/11: "ele não se levanta normalmente. Mas sim dando um
+  mortal"). Prévia aprovada em 01/12.
+  - Deitado de bruços, ele salta pro agachado e dá o mortal pra trás: sobe ~3 blocos, faz a volta inteira, cai em pé e
+    mexe os braços. Leva 1,85 s (o levantar antigo levava 1,55 s).
+  - Sem espaço em cima (teto a menos de ~3,5 blocos do chão), ele levanta do jeito antigo, pra não atravessar o teto.
+  - O fim do mortal não dá o "giro relâmpago" na troca de animação: ele termina a volta e já sai correndo, sem desgirar.
+  - Crédito no COPYRIGHT, como as outras.
+- Pra testar: `/froggydude ceu` (o giro) e `/froggydude ragdoll` perto dele (ele voa; levanta sozinho em ~8 s, ou na
+  hora se tu bater nele deitado).
+- Próximo: o mortal depois de comer (LM 01/12: "Vai ser aleatório (chance 2x maior para jogadores)"), primeiro em
+  prévia.
+
+O que tinha pra testar na v0.7.99:
 - **A raiva do céu com o tombo do emote** (LM 29/11: "É a outra raiva, quando ele sobe no ar (...) só precisa arrumar
   quando o froggydude cai para trás flutuando, aí sim ele começa a subir e descer em 'ondas'"). Prévia aprovada em 01/12
   ("Ficou incrível!").

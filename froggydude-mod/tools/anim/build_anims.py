@@ -1653,6 +1653,39 @@ ANIMS["sky_tip"] = adaptada("sky_tip", ground=False)
 ANIMS["sky_rise"] = adaptada("sky_rise", ground=False)
 
 
+def _sem_volta(anim, bone="root"):
+    """Um mortal termina com o osso a -360°, e na troca pra próxima animação o GeckoLib desgira a volta inteira (vai de
+    -360 a 0 na mistura de 3 ticks: um giro relâmpago). Aqui, no instante em que a volta fecha, entra um quadro de
+    duração zero (o mesmo tempo escrito de outro jeito: "1.05" e "1.050") que troca -360 por 0. O GeckoLib nunca toca
+    quadro de duração zero (getCurrentKeyFrameLocation só para quando o total passa da idade) e lê os quadros na ordem
+    do arquivo, sem juntar os repetidos (BakedAnimationsAdapter, 4.4.9): o salto nunca aparece e dali pra frente o osso
+    fica em 0, que visto de fora é a mesma pose."""
+    rot = anim["bones"][bone]["rotation"]
+    out, turned = {}, False
+    for k, v in rot.items():
+        if turned:
+            v = [round(v[0] + 360.0, 2), v[1], v[2]]
+        out[k] = v
+        if not turned and v[0] <= -359.99:
+            out[k + "0" if "." in k else k + ".0"] = [round(v[0] + 360.0, 2), v[1], v[2]]
+            turned = True
+    anim["bones"][bone]["rotation"] = out
+    return anim
+
+
+# (v0.7.100, LM 29/11: "É a mesma animação dele quando ele cai em ragdoll/termina de comer alguém (essa a animação toca
+# quando ele se levanta, ele não se levanta normalmente. Mas sim dando um mortal)") o levantar do ragdoll com o mortal
+# do emote: de bruços (a pose do revive_lie, onde o corpo mole termina), ele salta pro agachado do emote em 0,25 s e dá
+# o mortal pra trás (sobe ~3 blocos, a volta inteira), cai em pé e mexe os braços (1,57 s). Sem espaço em cima (o mortal
+# sobe ~3,3 blocos), o cliente usa o levantar antigo (ragdoll_getup); os dois cabem no Ragdoll.GETUP (37 ticks).
+_BF = adaptada_keys("backflip")
+BF_AGACHA = 0.1      # o agachado do emote, de onde ele sai do chão
+BF_SALTA = 0.25      # de bruços até esse agachado
+_RFL = [(0.0, _rev(90.0, (0, 2.0, 0)))] + [(round(t - BF_AGACHA + BF_SALTA, 4), p) for t, p in _BF
+                                           if t >= BF_AGACHA - 1e-9]
+ANIMS["ragdoll_flip"] = _sem_volta(animation(1.85, _RFL, "hold_on_last_frame", ground=False))
+
+
 def main():
     data = json.load(open(MAIN))
     for name, anim in ANIMS.items():

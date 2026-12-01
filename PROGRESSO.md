@@ -11,6 +11,17 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.100** o giro da raiva do céu e o levantar com mortal (#80, 5º emote; prévias aprovadas pelo LM 01/12). Giro:
+SkyRage.SPIN_RATE = 3,5 voltas na voz (~94°/s, o ritmo do emote, 90°/s; LM: "usa para caber certinho com o áudio
+original"); meia volta a mais, como antes, ele termina virado pro mesmo lado. Mortal: `ragdoll_flip` = de bruços
+(revive_lie) -> o agachado do emote em 0,25 s -> o emote do 0,1 s em diante (1,82 s); Ragdoll.GETUP 31 -> 37; o cliente
+escolhe o mortal só com espaço em cima (FroggydudeEntity.ragdollFlipRoom: a caixa dele + 1,6 bloco livre, decidido uma
+vez por levantar), senão o ragdoll_getup antigo. `build_anims._sem_volta`: quadro de duração zero no instante em que a
+volta fecha (-360 -> 0), pro GeckoLib não desgirar a volta na troca de animação (ele pula quadro de duração zero e lê
+os quadros na ordem do arquivo; conferido no bytecode do 4.4.9). Falta: o mortal depois de comer (LM 01/12: "Vai ser
+aleatório (chance 2x maior para jogadores)") e conferir o fim do revive_flip (termina a -360: deve ter o giro
+relâmpago).
+
 **0.7.99** a raiva do céu com o tombo do emote (#80, 4º emote; prévia aprovada pelo LM 01/12: "Ficou incrível!"):
 `sky_tip` = o começo do emote inteiro (4 s: curva pra frente, arqueia pra trás subindo 1 bloco e deita no ar;
 SKY_TIP_TICKS 81 -> 80) e `sky_rise` = o loop dele (4 s, deitado respirando). O giro do loop (root_angle
