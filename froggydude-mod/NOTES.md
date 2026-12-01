@@ -1,4 +1,4 @@
-# Froggydude - v0.7.96: a decolagem do pulo do céu com o começo do emote (sobre a v0.7.95)
+# Froggydude - v0.7.97: a fase 2 com a contorção e a corrida do emote (sobre a v0.7.96)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,24 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.96):
+O que testar agora (v0.7.97):
+- **A fase 2 com a contorção e a corrida do emote** (LM 29/11: "É a famosa fase 2 que ele se contorce... Só precisa congelar
+  a animação no timing (...) ele congela essa parte, daí sim toca a animação de correr da animação"). Prévia aprovada
+  pelo LM em 01/12 ("MDS! INCRÍVEL TAMBEM!").
+  - **A contorção** é a do emote: dobra pra frente, chicoteia pra trás e fica torto, as costas pra trás, a cabeça
+    tombada e os braços jogados (a pose do print do LM). Leva 2,25 s.
+  - **Congela nessa pose** até o grito (antes ele ficava curvado com a cabeça girando). O grito sai com ele congelado,
+    como antes.
+  - **A disparada** é a corrida do emote: braços jogados pra trás, cabeça torta. No nosso ritmo (0,3 s por ciclo,
+    acompanhando a velocidade dele).
+  - A **raiva 2** ("FUJA! AGORA!") dispara com a mesma corrida nova (as duas usam a mesma animação). Se quiser a antiga
+    lá, é só falar.
+  - O som não mudou: com o pacote de voz, a contorção toca o áudio original inteiro, com os estalos.
+  - Crédito no COPYRIGHT, como as outras.
+- Pra testar: `/froggydude fase2` perto dele.
+- Próximo: a marreta do emote (centralizada e mais rápida), primeiro em prévia.
+
+O que tinha pra testar na v0.7.96:
 - **A decolagem do pulo do céu** (LM 29/11: "ele pula quando já tá bem para trás os braços, ele fica até a uma altura
   bem alta e aí toca a nossa animação de cair"). Prévia aprovada pelo LM em 30/11 ("MDS, CINEMA!").
   - A preparação agora é o começo do mesmo emote da corrida: os braços sobem pelos lados em V, são jogados pra trás com

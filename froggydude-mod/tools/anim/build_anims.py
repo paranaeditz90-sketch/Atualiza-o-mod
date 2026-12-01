@@ -1589,11 +1589,22 @@ def static(p):
 ADAPT_DIR = os.path.join(HERE, "adaptadas")
 
 
+def _adapt_keys(a):
+    """Os quadros de uma adaptada como (tempo, pose); o root entra zerado se não vier (a rede do chão mexe nele)."""
+    ts = sorted({float(t) for chans in a["bones"].values() for kf in chans.values() for t in kf})
+    keys = []
+    for t in ts:
+        p = sample(a, t)
+        root = p.setdefault("root", {})
+        root.setdefault("position", [0.0, 0.0, 0.0])
+        root.setdefault("rotation", [0.0, 0.0, 0.0])
+        keys.append((round(t, 4), p))
+    return keys
+
+
 def adaptada(name, ground=True):
     a = json.load(open(os.path.join(ADAPT_DIR, name + ".json")))
-    ts = sorted({float(t) for chans in a["bones"].values() for kf in chans.values() for t in kf})
-    keys = [(round(t, 4), sample(a, t)) for t in ts]
-    return animation(a["animation_length"], keys, a["loop"], ground=ground)
+    return animation(a["animation_length"], _adapt_keys(a), a["loop"], ground=ground)
 
 
 # (v0.7.95, LM 29/11: "a mesma dele correr de 4") a corrida de quatro é a adaptada, no nosso ritmo de 0,25 s por
@@ -1603,9 +1614,7 @@ ANIMS["run"] = adaptada("run")
 
 def adaptada_keys(name):
     """Os quadros de uma adaptada como (tempo, pose), pra emendar com poses nossas."""
-    a = json.load(open(os.path.join(ADAPT_DIR, name + ".json")))
-    ts = sorted({float(t) for chans in a["bones"].values() for kf in chans.values() for t in kf})
-    return [(round(t, 4), sample(a, t)) for t in ts]
+    return _adapt_keys(json.load(open(os.path.join(ADAPT_DIR, name + ".json"))))
 
 
 # (v0.7.96, LM 29/11: "ele pula quando já tá bem para trás os braços, ele fica até a uma altura bem alta e aí toca a
@@ -1616,6 +1625,16 @@ def adaptada_keys(name):
 _DECOLA = adaptada_keys("sky_decola")
 ANIMS["sky_drop"] = animation(SKY_FIM, _DECOLA + [(SKY_LAPIS, _DECOLA[-1][1])]
                               + [k for k in _SKY if k[0] >= SKY_ABRE_V - 1e-9], "hold_on_last_frame")
+
+# (v0.7.97, LM 29/11: "Horror chase: É a famosa fase 2 que ele se contorce... Só precisa congelar a animação no timing
+# (...) ele congela essa parte, daí sim toca a animação de correr da animação") a fase 2: a contorção do emote até a pose
+# mais torta (as costas pra trás, 2,25 s; o estado CONTORTING segue com 59 ticks e o último quadro segura), congelada nela
+# (contort_hold) até o grito, e a corrida do emote na disparada (run_frenzy, no nosso ritmo de 0,3 s por ciclo;
+# mainAnimSpeed não mudou). A disparada da raiva 2 usa a mesma run_frenzy.
+ANIMS["contort"] = adaptada("contort")
+_TORTO = adaptada_keys("contort")[-1][1]
+ANIMS["contort_hold"] = animation(2.0, [(0.0, _TORTO), (2.0, _TORTO)], True)
+ANIMS["run_frenzy"] = adaptada("run_frenzy")
 
 
 def main():
