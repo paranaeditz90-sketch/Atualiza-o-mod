@@ -11,6 +11,19 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (30/11): fila grande do LM (25-30/11)
 
+**0.7.101** a raiva 2 com a corrida de raiva, de quatro atrás de comida e o mortal depois de comer (vídeo e prévia
+aprovados pelo LM 01/12). Raiva 2: DATA_RAGE2_RUSH (sincronizado) liga a `run_frenzy` e a cadência/poeira da fase 2 no
+cliente; a disparada (+70%) vai até pegar (PIN_HOLD, SMASH, TACKLE, ARM_RIP, HEAD_GRAB, FINISHER), perder (60 ticks sem
+ela de alvo, criativo, mais de 64 blocos), ela morrer ou sair, ou 60 s (RAGE2_RUSH 240 -> 1200); sem o po-po-po
+(runFoursChant pula rage2Rushing). A 0.7.97 dizia que a raiva 2 já usava a run_frenzy: não usava, era a "run" de quatro.
+Comida: updateLocomotion conta o alvo da FroggyFeedGoal e a ida até o banquete como caça (de quatro); FeedGoal e
+FeastGoal andam a FroggyCombatGoal.huntSpeed() (antes 1,3 e 1,0). Mortal depois de comer: FroggyState.FLIP_UP (no fim da
+lista), o endFeast terminado sorteia 25% (bicho) ou 50% (jogador; -PflipAlways nos testes), beginFlipUp no tick (1,6
+bloco livre em cima), 37 ticks parado, animação `feast_flip` = a flexão -> o agachado do emote em 0,25 s -> o mortal.
+Renascer: o `revive_flip` passou pelo `_sem_volta` (sumia ~0,15 s no chão na troca pra contorção, visto quadro a
+quadro). Testado no jogo: raiva 2 (pegou em 7 s, corrida de raiva o tempo todo), vaca (de quatro, come, mortal).
+Próximo: #84 Mente etapa 2, #92 comandos, #85 descrição.
+
 **0.7.100** o giro da raiva do céu e o levantar com mortal (#80, 5º emote; prévias aprovadas pelo LM 01/12). Giro:
 SkyRage.SPIN_RATE = 3,5 voltas na voz (~94°/s, o ritmo do emote, 90°/s; LM: "usa para caber certinho com o áudio
 original"); meia volta a mais, como antes, ele termina virado pro mesmo lado. Mortal: `ragdoll_flip` = de bruços
@@ -34,7 +47,7 @@ do ragdoll e depois de comer (o último emote), com prévia antes.
 
 **0.7.98** a marreta do emote (#80, 3º emote; prévia 2 aprovada pelo LM): `smash` = o loop do emote girado meio ciclo (a pancada no meio, onde o servidor e o "tai" esperam) e comprimido 2 s -> 0,5 s (mainAnimSpeed toca em dobro: um soco a cada 5 ticks); o punho desce a ~1,2 bloco (antes 0,8), no meio de quem está a 1,5. O tranco na câmera da vítima a cada pancada (LM 01/12): `ClientForgeEvents.smashKick`, no relógio do cliente (getClientStateAge, SMASH_FIRST + k * SMASH_EVERY, até SMASH_HITS, que virou public): abaixa 5°, torce 2,5° alternando o lado, vira 1°, volta em 3,5 ticks. Próximo: a raiva do céu (cai pra trás flutuando) e o levantar do ragdoll (mortal), cada um com prévia antes.
 
-**0.7.97** a fase 2 com a contorção e a corrida do emote (#80, 2º emote; prévia aprovada pelo LM): `contort` = começo do emote 0-2,25 s (até a pose mais torta, as costas pra trás; o CONTORTING segue com 59 ticks e o último quadro segura), `contort_hold` = essa pose congelada, `run_frenzy` = o loop do emote comprimido 2,667 -> 1,2 s (0,3 s por ciclo; a raiva 2 usa a mesma). Conversor novo `emote_conv2.py` (scratchpad): resolve cada parte do corpo pela transformação de mundo (aceita os ossos extras do emote: pescoço, ombros, tronco separado). `build_anims._adapt_keys` põe o root zerado quando a adaptada não tem. Próximo: a marreta, a raiva do céu e o levantar do ragdoll (mortal), cada um com prévia antes.
+**0.7.97** a fase 2 com a contorção e a corrida do emote (#80, 2º emote; prévia aprovada pelo LM): `contort` = começo do emote 0-2,25 s (até a pose mais torta, as costas pra trás; o CONTORTING segue com 59 ticks e o último quadro segura), `contort_hold` = essa pose congelada, `run_frenzy` = o loop do emote comprimido 2,667 -> 1,2 s (0,3 s por ciclo; a raiva 2 não usava, apesar do que dizia aqui: corrigido na 0.7.101). Conversor novo `emote_conv2.py` (scratchpad): resolve cada parte do corpo pela transformação de mundo (aceita os ossos extras do emote: pescoço, ombros, tronco separado). `build_anims._adapt_keys` põe o root zerado quando a adaptada não tem. Próximo: a marreta, a raiva do céu e o levantar do ragdoll (mortal), cada um com prévia antes.
 
 **0.7.96** a decolagem do pulo do céu (#80, 2ª parte do 1º emote; prévia aprovada pelo LM): o começo do emote (0-1,17 s) comprimido pro ritmo do vídeo (braços lá atrás aos 0,4 s), `tools/anim/adaptadas/sky_decola.json`; `build_anims` emenda: decolagem adaptada + segura a pose até SKY_LAPIS + a nossa queda desde SKY_ABRE_V. O servidor solta o pulo no tick 11 (FroggyCombatGoal.SKY_LAUNCH = 8 + MAIN_BLEND): a animação no cliente conta depois da mistura de 3 ticks. Próximo emote: Horror Chase, prévia primeiro.
 

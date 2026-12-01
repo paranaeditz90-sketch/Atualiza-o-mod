@@ -87,7 +87,7 @@ public class FroggyFeastGoal extends Goal {
         double d = dir.length();
         if (!lying) {
             if (d > MOUTH + 0.5D && walked++ < WALK_LIMIT) {
-                froggy.getNavigation().moveTo(at.x, at.y, at.z, 1.0D);
+                froggy.getNavigation().moveTo(at.x, at.y, at.z, FroggyCombatGoal.huntSpeed()); // (v0.7.101) de quatro
                 froggy.getLookControl().setLookAt(at.x, at.y + 0.2D, at.z);
                 return;
             }

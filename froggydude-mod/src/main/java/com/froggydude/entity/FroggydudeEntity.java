@@ -115,6 +115,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.BYTE);
     private static final EntityDataAccessor<Boolean> DATA_FRENZY =
             SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.BOOLEAN);
+    /** (v0.7.101) Na disparada do fim da raiva 2 (o cliente toca a corrida de raiva, a mesma da fase 2). */
+    private static final EntityDataAccessor<Boolean> DATA_RAGE2_RUSH =
+            SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.BOOLEAN);
     /**
      * (v0.7.61) O cliente põe ele na posição nova na hora, sem deslizar 3 ticks (lerpTo). Só no susto do beco: a corrida de
      * ~20 blocos/s e a cara colada; com o deslize o cliente mostrava ele ~1 bloco atrás e o corte vinha antes da cara encher
@@ -427,6 +430,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         this.entityData.define(DATA_GORE_STAGE, (byte) 0);
         this.entityData.define(DATA_SKIN_VARIANT, (byte) SkinVariant.NORMAL.ordinal());
         this.entityData.define(DATA_FRENZY, false);
+        this.entityData.define(DATA_RAGE2_RUSH, false);
         this.entityData.define(DATA_SNAP, false);
         this.entityData.define(DATA_TIRED, false);
         this.entityData.define(DATA_TONGUE_LEN, 0.0F);
@@ -1148,7 +1152,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private void runFoursChant() {
         // (v0.7.94) sem a voz no jar o som é vazio: não segura o canal da voz à toa (calava as falas da perseguição)
         if (!ModSounds.voicePack()) return;
-        boolean fast = isRunning() && !isFrenzyActive() && this.onGround() && getFroggyState() == FroggyState.CHASE
+        // (v0.7.101) na disparada da raiva 2 ele corre em pé (a corrida de raiva): sem o po-po-po de quatro
+        boolean fast = isRunning() && !isFrenzyActive() && !rage2Rushing() && this.onGround()
+                && getFroggyState() == FroggyState.CHASE
                 && this.getDeltaMovement().horizontalDistanceSqr() >= RUN_FOURS_SPEED * RUN_FOURS_SPEED;
         fastRunTicks = fast ? fastRunTicks + 1 : 0;
         if (fastRunTicks < 10 || this.tickCount < runFoursAt || vocalCooldown > 0 || screamTicks > 0 || muteTicks > 0) return;
@@ -1178,29 +1184,63 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public static final int RAGE2_GLITCH = 32, RAGE2_HOLD = 260;
     /** Perto no fim da raiva 2 (blocos): o pulo absurdo; mais longe: a disparada. */
     private static final double RAGE2_NEAR = 12.0D;
-    /** A disparada depois da raiva 2: +70% de velocidade por 12 s. */
-    private static final int RAGE2_RUSH = 240;
+    /**
+     * A disparada depois da raiva 2: +70% de velocidade, com a corrida de raiva. Era 12 s e depois ele voltava pro galope
+     * comum (LM 01/12: "ele corre só durante um tempo e começa a galopar normalmente. Consegue deixar ele com a raiva?").
+     * Agora vai até pegar quem fugiu ou perder ela (sumiu da mira por 3 s, morreu, foi longe), no máximo 60 s.
+     */
+    private static final int RAGE2_RUSH = 1200;
+    private static final int RAGE2_RUSH_LOST = 60;
     private static final UUID RAGE2_RUSH_ID = UUID.fromString("6f1c2a9e-3b7d-4e55-9a1e-2d8c4b7f0a57");
     private int rage2RushUntil = -1;
+    @Nullable
+    private UUID rage2RushPrey;
+    private int rage2RushLost;
 
     /** (v0.7.57) Na disparada do fim da raiva 2: só corre atrás, sem chegar de mansinho nem encarar. */
     public boolean rage2Rushing() {
         return rage2RushUntil >= 0;
     }
 
-    private void startRage2Rush() {
+    /** No cliente: a disparada da raiva 2 (a corrida de raiva). */
+    public boolean isRage2RushVisual() {
+        return this.entityData.get(DATA_RAGE2_RUSH);
+    }
+
+    private void startRage2Rush(Player prey) {
         var speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null && speed.getModifier(RAGE2_RUSH_ID) == null) {
             speed.addTransientModifier(new AttributeModifier(RAGE2_RUSH_ID, "froggy_rage2_rush", 0.7D,
                     AttributeModifier.Operation.MULTIPLY_TOTAL));
         }
         rage2RushUntil = this.tickCount + RAGE2_RUSH;
-        combatGoal.skipAnnounce(RAGE2_RUSH); // vem direto, sem parar pra anunciar
+        rage2RushPrey = prey.getUUID();
+        rage2RushLost = 0;
+        this.entityData.set(DATA_RAGE2_RUSH, true);
+        // vem direto, sem parar pra anunciar: corta a chegada de mansinho que estiver no meio. Durante a disparada o
+        // RealTactics já fica de fora (rage2Rushing); sem prazo extra, pra não calar o "I see you" depois dela
+        combatGoal.skipAnnounce(0);
     }
 
     private void tickRage2Rush() {
-        if (rage2RushUntil < 0 || this.tickCount < rage2RushUntil) return;
+        if (rage2RushUntil < 0) return;
+        LivingEntity t = this.getTarget();
+        boolean onPrey = t != null && t.isAlive() && t.getUUID().equals(rage2RushPrey) && this.distanceTo(t) < 64.0F
+                && !(t instanceof Player p && (p.isCreative() || p.isSpectator()));
+        rage2RushLost = onPrey ? 0 : rage2RushLost + 1;
+        FroggyState s = getFroggyState();
+        // pegou: a raiva cumpriu o aviso (o resto é o ataque de sempre)
+        boolean caught = s == FroggyState.PIN_HOLD || s == FroggyState.SMASH || s == FroggyState.TACKLE
+                || s == FroggyState.ARM_RIP || s == FroggyState.HEAD_GRAB || s == FroggyState.FINISHER;
+        // morreu (de uma mordida no caminho) ou saiu do mundo: acaba na hora, sem os 3 s de "perdi"
+        Player prey = this.level().getPlayerByUUID(rage2RushPrey);
+        String why = caught ? "peguei" : prey == null || !prey.isAlive() ? "ela morreu ou saiu"
+                : rage2RushLost >= RAGE2_RUSH_LOST ? "perdi ela" : this.tickCount >= rage2RushUntil ? "60 s" : null;
+        if (why == null) return;
+        brainLog("disparada da raiva 2 acabou: " + why + " (" + (this.tickCount - rage2RushUntil + RAGE2_RUSH) / 20 + " s)");
         rage2RushUntil = -1;
+        rage2RushPrey = null;
+        this.entityData.set(DATA_RAGE2_RUSH, false);
         var speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) speed.removeModifier(RAGE2_RUSH_ID);
         drives.anger = Math.min(drives.anger, 0.6F); // agora sim a raiva sai
@@ -1265,7 +1305,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             } else {
                 // fugiu: o grito e a disparada atrás dela (a raiva só baixa quando a disparada acaba)
                 voice(ModSounds.FRENZY_RUN.get(), 3.5F, 0.95F, voiceTicks(ModSounds.FRENZY_RUN.get()), true);
-                startRage2Rush();
+                startRage2Rush(sp);
                 brainLog("raiva 2 acabou: disparada atrás de " + sp.getScoreboardName());
             }
         }
@@ -2583,7 +2623,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         return super.isNoAi() || isReviving() || getFroggyState() == FroggyState.INTRO || getFroggyState() == FroggyState.RAGE2
                 || getFroggyState() == FroggyState.AMBUSH || getFroggyState() == FroggyState.SKY_RISE
                 || getFroggyState() == FroggyState.SKY_DIVE || getFroggyState() == FroggyState.SKY_LAND
-                || getFroggyState() == FroggyState.SKY_STUN || skyRun != null;
+                || getFroggyState() == FroggyState.SKY_STUN || getFroggyState() == FroggyState.FLIP_UP || skyRun != null;
     }
 
     /** Remontando: não empurra nem é empurrado, não dá pra mirar nele (os pedaços estão no chão). */
@@ -2604,8 +2644,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public net.minecraft.world.phys.AABB getBoundingBoxForCulling() {
         // os pedaços se espalham uns blocos em volta: não some da tela por causa da caixa dele
         if (isReviving()) return super.getBoundingBoxForCulling().inflate(5.0D);
-        // (v0.7.40) mole, o corpo passa da caixa (braço, cabeça pra fora)
-        if (getFroggyState() == FroggyState.RAGDOLL) return super.getBoundingBoxForCulling().inflate(2.0D);
+        // (v0.7.40) mole, o corpo passa da caixa (braço, cabeça pra fora); (v0.7.101) no mortal depois de comer ele sobe
+        // ~3,3 blocos acima do chão, fora da caixa: sem isso, olhando pra cima de perto, ele sumia no alto do mortal
+        if (getFroggyState() == FroggyState.RAGDOLL || getFroggyState() == FroggyState.FLIP_UP) {
+            return super.getBoundingBoxForCulling().inflate(2.0D);
+        }
         return super.getBoundingBoxForCulling();
     }
 
@@ -3857,6 +3900,31 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private long ragdollFlipAt = Long.MIN_VALUE;
     private boolean ragdollFlip;
 
+    /**
+     * (v0.7.101) O mortal depois de comer (LM 01/12: "Vai ser aleatório (chance 2x maior para jogadores)"): acabou o
+     * banquete (os pedaços de quem ele matou), às vezes ele levanta dando o mortal do emote, parado no lugar.
+     */
+    private static final float FLIP_UP_CHANCE = 0.25F;
+    private static final float FLIP_UP_CHANCE_PLAYER = 0.5F;
+    /** Quanto dura o "feast_flip" (0,25 s até o agachado + o mortal do emote, 1,85 s); o estado dura isso + MAIN_BLEND. */
+    public static final int FLIP_UP_TICKS = 37;
+    private boolean feastFromPlayer;
+    private boolean pendingFlipUp;
+
+    /**
+     * Começa o mortal (no tick, fora da volta das metas: o banquete acabou dentro dela). Só se ele ficou à toa ou
+     * caçando (nada mais pegou a vez) e com espaço em cima (o mortal sobe ~3,3 blocos).
+     */
+    private void beginFlipUp() {
+        FroggyState s = getFroggyState();
+        if (!this.isAlive() || isReviving() || skyRun != null || s != FroggyState.IDLE && s != FroggyState.CHASE) return;
+        if (!this.level().noCollision(this, this.getBoundingBox().expandTowards(0.0D, 1.6D, 0.0D))) return;
+        this.goalSelector.getRunningGoals().forEach(WrappedGoal::stop);
+        this.getNavigation().stop();
+        setFroggyState(FroggyState.FLIP_UP);
+        brainLog("comi: levanto com o mortal");
+    }
+
     /** Quantas mordidas da flexão já foram neste estado (a 1ª é 1). */
     public int getPushupBites() {
         return pushupBites;
@@ -4499,6 +4567,22 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             else ambushTick();
             return;
         }
+        if (pendingFlipUp) {
+            pendingFlipUp = false;
+            beginFlipUp();
+        }
+        if (getFroggyState() == FroggyState.FLIP_UP) {
+            // o mortal depois de comer: parado no lugar até a animação acabar. Sem IA o jogo não aplica a gravidade: se
+            // o banquete acabou com ele fora do chão, cai na vertical (frozenFall), em vez de ficar parado no ar.
+            // A animação no cliente só começa depois da mistura (MAIN_BLEND): espera ela, senão corta o pouso.
+            tickVoiceClock();
+            this.getNavigation().stop();
+            frozenFall();
+            if (stateTicks >= FLIP_UP_TICKS + MAIN_BLEND) {
+                setFroggyState(this.getTarget() != null ? FroggyState.CHASE : FroggyState.IDLE);
+            }
+            return;
+        }
         if (introPending && this.tickCount % 10 == 0) tryStartIntro();
         // (v0.7.42) a IA dinâmica: o decisor escolhe o que fazer; as vontades andam a cada 1 s
         mind.tick();
@@ -4784,8 +4868,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         // (sumido no jumpscare: nada de poeira entregando onde ele está)
         if (isRunning() && isMovingSynced() && this.onGround() && !isClimbing() && !this.isInvisible()
                 && getFroggyState() == FroggyState.CHASE) {
-            // duas patadas por passada: galope = 5 ticks por passada, corrida da fase 2 = 6
-            double step = isFrenzyActive() ? 3.0D : 2.5D;
+            // duas patadas por passada: galope = 5 ticks por passada, corrida da fase 2 (e da raiva 2) = 6
+            double step = isFrenzyActive() || isRage2RushVisual() ? 3.0D : 2.5D;
             hopClock += mainAnimSpeed();
             if (hopClock >= step) {
                 hopClock -= step;
@@ -4804,7 +4888,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         double off = hind ? -0.45D : 0.55D;
         double px = this.getX() + fx * off;
         double pz = this.getZ() + fz * off;
-        boolean frenzy = isFrenzyActive();
+        // (v0.7.101) a disparada da raiva 2 é a mesma corrida de raiva da fase 2: mesma poeira e mesma pancada
+        boolean frenzy = isFrenzyActive() || isRage2RushVisual();
         // a "fumaça" de terra (vídeo "never kill my dog", 10,0-10,4 s): a cada patada um
         // bolo de nuvenzinhas claras rente ao chão, abrindo pros lados e ficando pra trás
         int puffs = frenzy ? 9 : 6;
@@ -4855,7 +4940,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         if (isClimbing() && !this.onGround() && getDebugAnim().isEmpty()) {
             // na parede é o galope (0,25 s por passada), na cadência do chão
-            return isFrenzyActive() ? 1.3D : 1.0D;
+            return isFrenzyActive() || isRage2RushVisual() ? 1.3D : 1.0D;
         }
         if ((s != FroggyState.CHASE && s != FroggyState.IDLE) || !isMovingSynced()
                 || isFrenzyTired() || !getDebugAnim().isEmpty()) {
@@ -4867,7 +4952,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             // cresce é o tamanho da passada) - assim a passada fica longa como na referência
             // (a 0,75 b/t o galope fica em ~1,0: passada de ~3,7 blocos, a do guepardo;
             // a 0,95 b/t da fase 2, ciclo de ~4,8 ticks e passada de ~4,5)
-            if (isFrenzyActive()) return Mth.clamp(0.5D + clientGroundSpeed * 0.8D, 0.5D, 1.4D);
+            if (isFrenzyActive() || isRage2RushVisual()) return Mth.clamp(0.5D + clientGroundSpeed * 0.8D, 0.5D, 1.4D);
             return Mth.clamp(0.3D + clientGroundSpeed * 0.95D, 0.45D, 1.3D);
         }
         return Mth.clamp(clientGroundSpeed * 12.5D, 0.5D, 1.6D);
@@ -4884,7 +4969,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         double dx = this.getX() - this.xo;
         double dz = this.getZ() - this.zo;
         double speed = Math.sqrt(dx * dx + dz * dz);
-        boolean chasing = this.getTarget() != null || isFrenzyActive() || tracking;
+        // (v0.7.101, LM 01/12: "ele anda até os mobs pra comer ao invés de poder também fazer o mesmo") atrás de comida
+        // (o bicho que ele caça, os pedaços de quem matou) também de quatro, como atrás de gente
+        // (comendo o bicho, FEEDING, já não é caça: ao acabar ele levanta na hora, como antes)
+        boolean chasing = this.getTarget() != null || isFrenzyActive() || tracking
+                || getFeedTarget() != null && getFroggyState() != FroggyState.FEEDING
+                || hasFeast() && getFroggyState() != FroggyState.FEAST;
 
         if (speed > 0.02D) movingHold = 8;
         else if (movingHold > 0) movingHold--;
@@ -5228,6 +5318,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     private static final RawAnimation ANIM_REVIVE_SHAKE = RawAnimation.begin().thenPlayAndHold("revive_shake");
     private static final RawAnimation ANIM_RAGDOLL_GETUP = RawAnimation.begin().thenPlayAndHold("ragdoll_getup");
     private static final RawAnimation ANIM_RAGDOLL_FLIP = RawAnimation.begin().thenPlayAndHold("ragdoll_flip");
+    private static final RawAnimation ANIM_FEAST_FLIP = RawAnimation.begin().thenPlayAndHold("feast_flip");
     private static final RawAnimation ANIM_RAGE_IDLE = RawAnimation.begin().thenLoop("rage_idle");
     private static final RawAnimation ANIM_RAGE_CRACK = RawAnimation.begin().thenPlayAndHold("rage_crack");
     private static final RawAnimation ANIM_HEAD_GRAB = RawAnimation.begin().thenPlayAndHold("head_grab");
@@ -5410,6 +5501,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
                 return state.setAndContinue(ANIM_FLUNG);
             case FEAST:
                 return state.setAndContinue(ANIM_FEED_MOB);
+            case FLIP_UP:
+                return state.setAndContinue(ANIM_FEAST_FLIP);
             case BUILD:
             case TAUNT:
                 // em pé, como jogador (o agachar e o soco vêm por cima, no modelo)
@@ -5430,12 +5523,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (isMovingSynced()) {
             // caçando = de quatro (run); passeando sem alvo = walk (em pé)
             if (!isRunning()) return state.setAndContinue(ANIM_WALK);
-            return state.setAndContinue(isFrenzyActive() ? ANIM_RUN_FRENZY : ANIM_RUN);
+            return state.setAndContinue(isFrenzyActive() || isRage2RushVisual() ? ANIM_RUN_FRENZY : ANIM_RUN);
         }
         if (isRunning()) {
             // parado no meio da caçada: continua de quatro, respirando (não levanta);
-            // na fase 2, em pé curvado, ofegando
-            return state.setAndContinue(isFrenzyActive() ? ANIM_FRENZY_IDLE : ANIM_CROUCH_IDLE);
+            // na fase 2 (e na disparada da raiva 2, v0.7.101), em pé curvado, ofegando
+            return state.setAndContinue(isFrenzyActive() || isRage2RushVisual() ? ANIM_FRENZY_IDLE : ANIM_CROUCH_IDLE);
         }
         return state.setAndContinue(ANIM_IDLE);
     }
@@ -5578,6 +5671,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (!this.isAlive() || victim instanceof FroggydudeEntity || GoreSafe.spared(victim)) return false;
         feastSpot = presetFeastSpot != null ? presetFeastSpot : victim.position();
         presetFeastSpot = null;
+        feastFromPlayer = victim instanceof Player;
         feastTicksLeft = 60 + this.getRandom().nextInt(81);
         feastSpeech = speech;
         BloodType type = BloodType.of(victim);
@@ -5633,6 +5727,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             speak(feastSpeech, true);
             if (this.getRandom().nextBoolean()) speakAfter(VoiceSituation.WANTS_MORE, 10);
         }
+        // (v0.7.101) comeu tudo: o sorteio do mortal pra levantar (jogador: o dobro); -PflipAlways nos testes
+        if (finished && !this.level().isClientSide && (Boolean.getBoolean("froggydude.flipAlways")
+                || this.getRandom().nextFloat() < (feastFromPlayer ? FLIP_UP_CHANCE_PLAYER : FLIP_UP_CHANCE))) {
+            pendingFlipUp = true;
+        }
+        feastFromPlayer = false;
         feastSpot = null;
         feastTicksLeft = 0;
         feastSpeech = null;

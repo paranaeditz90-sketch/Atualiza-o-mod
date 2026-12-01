@@ -152,7 +152,12 @@ public enum FroggyState {
      * (v0.7.63) Errou o mergulho (quem matou saiu da sombra a tempo): bateu no chão, abriu a cratera e fica tonto uns 4 s.
      * Sem IA, mas aqui apanha (o prêmio de quem desviou).
      */
-    SKY_STUN(0);
+    SKY_STUN(0),
+    /**
+     * (v0.7.101) O mortal depois de comer (LM 01/12: "Vai ser aleatório (chance 2x maior para jogadores)"): acabou o
+     * banquete, às vezes ele levanta dando o mortal do emote, parado no lugar (FroggydudeEntity.FLIP_UP_TICKS). Sem IA.
+     */
+    FLIP_UP(0);
 
     public final int durationTicks;
 

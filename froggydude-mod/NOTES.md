@@ -1,4 +1,4 @@
-# Froggydude - v0.7.100: o giro no ritmo do emote e o levantar com mortal (sobre a v0.7.99)
+# Froggydude - v0.7.101: raiva 2 com a corrida de raiva, comida de quatro, mortal depois de comer (sobre a v0.7.100)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,42 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.100):
+O que testar agora (v0.7.101):
+- **A disparada da raiva 2 com a corrida de raiva** (LM 01/12: "ele corre só durante um tempo e começa a galopar
+  normalmente. Consegue deixar ele com a raiva?"). Vídeo aprovado em 01/12.
+  - Depois do "FUJA! AGORA!", se tu fugiu pra longe, ele sai na corrida de raiva (a mesma da fase 2: em pé, braços
+    jogados pra trás) e não volta mais pro galope.
+  - A disparada (+70% de velocidade) agora dura até ele te pegar ou te perder (3 s sem ser tu o alvo, tu no criativo ou
+    a mais de 64 blocos; se tu morrer ou sair, acaba na hora), no máximo 60 s. Antes eram 12 s fixos.
+  - Nessa corrida não toca mais o "po-po-po" de quatro (ele está em pé). A poeira e a pancada dos passos seguem o ritmo
+    dela, como na fase 2. Se ele para um instante no meio (parede, porta), fica em pé curvado, ofegando, como na fase
+    2, em vez de agachar de quatro.
+  - Enquanto a disparada dura, ele continua "transformado" (ignora 30% do dano), como já era nos 12 s antigos. Agora
+    isso vale até a disparada acabar (no máximo 60 s).
+  - **Correção:** nas notas da v0.7.97 eu escrevi que a raiva 2 já usava essa corrida. Não usava: lá ele ia de quatro.
+    Agora usa.
+- **De quatro atrás de comida** (LM 01/12: "ele anda até os mobs pra comer ao invés de poder também fazer o mesmo").
+  Vídeo aprovado em 01/12.
+  - Com fome, indo atrás do bicho, ele corre de quatro na velocidade de caça, como atrás de gente (antes ia andando em
+    pé, mais devagar). Também quando vai até os pedaços de quem matou, pra comer.
+  - Galopando rápido, o "po-po-po" pode tocar aí também, como em qualquer galope.
+- **O mortal depois de comer** (LM 01/12: "Vai ser aleatório (chance 2x maior para jogadores)"). Prévia aprovada em
+  01/12.
+  - Quando termina de comer os pedaços (o banquete), às vezes ele levanta dando o mortal do emote, parado no lugar: sai
+    da flexão pro agachado, dá a volta inteira pra trás e cai em pé. Leva 1,85 s.
+  - Chance: 1 em 4 depois de comer bicho, 1 em 2 depois de comer jogador. Sem espaço em cima (teto baixo), ele levanta
+    normal.
+  - Crédito no COPYRIGHT, como as outras.
+- **Conserto: o fim do mortal do renascer.** Na troca pra contorção, ele girava pelos pés e sumia dentro do chão por
+  ~0,15 s. Agora termina a volta e segue, sem sumir (o mesmo conserto do mortal do ragdoll da v0.7.100).
+- Pra testar:
+  - raiva 2: `/froggydude raiva2` e corre pra mais de 12 blocos antes de acabar a parada;
+  - comida: `/froggydude vontade fome 100` com uma vaca ou um porco por perto;
+  - mortal depois de comer: deixa ele matar e comer um bicho (1 em 4) ou um jogador (1 em 2);
+  - renascer: `/froggydude renascer` (o mortal é uma das duas versões; se ele sacudir a cabeça, repete).
+- Próximo: a Mente etapa 2 (com as tuas respostas), depois os comandos novos.
+
+O que tinha pra testar na v0.7.100:
 - **O giro da raiva do céu no ritmo do emote** (LM 01/12: "usa para caber certinho com o áudio original"). Prévia
   aprovada em 01/12.
   - Deitado no ar, subindo durante a voz da profecia, ele gira 3,5 voltas (~94°/s; o emote faz 90°/s). Antes eram 5,5.
@@ -74,7 +109,7 @@ O que tinha pra testar na v0.7.97:
   - **A disparada** é a corrida do emote: braços jogados pra trás, cabeça torta. No nosso ritmo (0,3 s por ciclo,
     acompanhando a velocidade dele).
   - A **raiva 2** ("FUJA! AGORA!") dispara com a mesma corrida nova (as duas usam a mesma animação). Se quiser a antiga
-    lá, é só falar.
+    lá, é só falar. (Errado: não usava, lá ele ia de quatro. Corrigido na v0.7.101.)
   - O som não mudou: com o pacote de voz, a contorção toca o áudio original inteiro, com os estalos.
   - Crédito no COPYRIGHT, como as outras.
 - Pra testar: `/froggydude fase2` perto dele.

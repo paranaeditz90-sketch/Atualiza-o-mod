@@ -244,7 +244,8 @@ public class FroggyFeedGoal extends Goal {
         chaseTimeout--;
         froggy.getLookControl().setLookAt(victim, 30F, 30F);
         // levou o boom do warden: o dobro (corre violentamente pra cima dele)
-        double speed = fight ? FroggyCombatGoal.huntSpeed() * (froggy.isEnraged() ? 2.0D : 1.0D) : 1.3D;
+        // (v0.7.101, LM 01/12) atrás de comida corre de quatro, como atrás de gente (antes ia andando em pé, a 1,3)
+        double speed = FroggyCombatGoal.huntSpeed() * (fight && froggy.isEnraged() ? 2.0D : 1.0D);
         froggy.getNavigation().moveTo(victim, speed);
 
         double dist = froggy.distanceTo(victim);

@@ -20,7 +20,9 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public final class ModNetwork {
 
-    private static final String PROTOCOL = "14";
+    // (v0.7.101) 15: dado novo sincronizado do FroggyDude (a disparada da raiva 2) e o estado novo FLIP_UP. Com versões
+    // diferentes, o cliente leria os dados dele trocados; com o número novo, o Forge recusa a entrada e diz o motivo.
+    private static final String PROTOCOL = "15";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModEntityTypes.MOD_ID, "main"),

@@ -1673,6 +1673,12 @@ def _sem_volta(anim, bone="root"):
     return anim
 
 
+# (v0.7.101) o mortal do renascer (v0.7.35) também terminava a -360: na troca pro estado seguinte (a contorção da fase
+# 2) o GeckoLib desgirava a volta inteira em 3 ticks, girando pelos pés, e ele sumia dentro do chão por ~0,15 s (visto
+# quadro a quadro na gravação de 01/12). O mesmo conserto: o quadro de duração zero quando a volta fecha.
+ANIMS["revive_flip"] = _sem_volta(ANIMS["revive_flip"])
+
+
 # (v0.7.100, LM 29/11: "É a mesma animação dele quando ele cai em ragdoll/termina de comer alguém (essa a animação toca
 # quando ele se levanta, ele não se levanta normalmente. Mas sim dando um mortal)") o levantar do ragdoll com o mortal
 # do emote: de bruços (a pose do revive_lie, onde o corpo mole termina), ele salta pro agachado do emote em 0,25 s e dá
@@ -1684,6 +1690,11 @@ BF_SALTA = 0.25      # de bruços até esse agachado
 _RFL = [(0.0, _rev(90.0, (0, 2.0, 0)))] + [(round(t - BF_AGACHA + BF_SALTA, 4), p) for t, p in _BF
                                            if t >= BF_AGACHA - 1e-9]
 ANIMS["ragdoll_flip"] = _sem_volta(animation(1.85, _RFL, "hold_on_last_frame", ground=False))
+
+# (v0.7.101, LM 01/12: "Vai ser aleatório (chance 2x maior para jogadores)") o mortal depois de comer: do alto da flexão
+# do banquete (o feed_mob), o mesmo salto pro agachado e o mesmo mortal (FroggyState.FLIP_UP, 37 ticks).
+_FFL = [(0.0, flexao_pose(0.0))] + [(round(t - BF_AGACHA + BF_SALTA, 4), p) for t, p in _BF if t >= BF_AGACHA - 1e-9]
+ANIMS["feast_flip"] = _sem_volta(animation(1.85, _FFL, "hold_on_last_frame", ground=False))
 
 
 def main():
