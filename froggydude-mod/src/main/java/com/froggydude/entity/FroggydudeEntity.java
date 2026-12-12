@@ -1939,6 +1939,12 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public static final byte DUEL_CROUCH = 0, DUEL_STAND = 1, DUEL_CONTORT = 2, DUEL_ROAR = 3, DUEL_RUN = 4, DUEL_POUNCE = 5;
     /** (v0.7.103) A entrada (surge e uiva), a mordida e voar pra trás com o golpe do Lookout3D. */
     public static final byte DUEL_INTRO = 6, DUEL_BITE = 7, DUEL_FLUNG = 8;
+    /**
+     * (v0.7.104) A luta inteira: em guarda (rage_idle), o mortal pra trás pra desviar, caído, socando quem está no
+     * chão, a chicotada da língua, levantando e segurando em cima.
+     */
+    public static final byte DUEL_READY = 9, DUEL_FLIP = 10, DUEL_LIE = 11, DUEL_SMASH = 12, DUEL_WHIP = 13,
+            DUEL_GETUP = 14, DUEL_PIN = 15;
 
     public byte getDuelPose() {
         return this.entityData.get(DATA_DUEL_POSE);
@@ -1958,6 +1964,13 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case DUEL_INTRO -> ANIM_INTRO;
             case DUEL_BITE -> ANIM_BITE;
             case DUEL_FLUNG -> ANIM_FLUNG;
+            case DUEL_READY -> ANIM_RAGE_IDLE;
+            case DUEL_FLIP -> ANIM_FEAST_FLIP;
+            case DUEL_LIE -> ANIM_REVIVE_LIE;
+            case DUEL_SMASH -> ANIM_SMASH;
+            case DUEL_WHIP -> ANIM_WHIP;
+            case DUEL_GETUP -> ANIM_RAGDOLL_GETUP;
+            case DUEL_PIN -> ANIM_PIN_HOLD;
             default -> ANIM_CROUCH_IDLE;
         };
     }
