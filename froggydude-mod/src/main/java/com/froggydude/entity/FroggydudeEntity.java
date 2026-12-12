@@ -216,6 +216,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     /** (v0.7.44) A cutscene de entrada: o id de quem assiste (-1 = ninguém). */
     private static final EntityDataAccessor<Integer> DATA_INTRO =
             SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.INT);
+    /** (v0.7.102) A pose do duelo com o Lookout3D (crossover.LookoutDuel; DUEL_* abaixo). */
+    private static final EntityDataAccessor<Byte> DATA_DUEL_POSE =
+            SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.BYTE);
     /** (v0.7.48) O bote com ragdoll: o id de quem voa (-1 = ninguém). */
     private static final EntityDataAccessor<Integer> DATA_TACKLE =
             SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.INT);
@@ -456,6 +459,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         this.entityData.define(DATA_RAGE, (byte) 0);
         this.entityData.define(DATA_HEADGRAB, new CompoundTag());
         this.entityData.define(DATA_INTRO, -1);
+        this.entityData.define(DATA_DUEL_POSE, (byte) 0);
         this.entityData.define(DATA_TACKLE, -1);
     }
 
@@ -1929,6 +1933,30 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         if (viewer != null && !viewer.isCreative() && !viewer.isSpectator() && !underTruce(viewer)) setTarget(viewer);
     }
 
+    // ---------------------------------------------------------------- (v0.7.102) o duelo com o Lookout3D
+
+    /** As poses do duelo (crossover.LookoutDuel): só animações que já estão no mod. */
+    public static final byte DUEL_CROUCH = 0, DUEL_STAND = 1, DUEL_CONTORT = 2, DUEL_ROAR = 3, DUEL_RUN = 4, DUEL_POUNCE = 5;
+
+    public byte getDuelPose() {
+        return this.entityData.get(DATA_DUEL_POSE);
+    }
+
+    public void setDuelPose(byte pose) {
+        this.entityData.set(DATA_DUEL_POSE, pose);
+    }
+
+    private RawAnimation duelAnimation() {
+        return switch (getDuelPose()) {
+            case DUEL_STAND -> ANIM_IDLE;
+            case DUEL_CONTORT -> ANIM_CONTORT;
+            case DUEL_ROAR -> ANIM_ROAR;
+            case DUEL_RUN -> ANIM_RUN_FRENZY;
+            case DUEL_POUNCE -> ANIM_JUMP_PIN;
+            default -> ANIM_CROUCH_IDLE;
+        };
+    }
+
     // ---------------------------------------------------------------- (v0.7.44) o destravador
 
     /** Quantos segundos seguidos ele está parado sem fazer nada com gente perto. */
@@ -2623,7 +2651,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         return super.isNoAi() || isReviving() || getFroggyState() == FroggyState.INTRO || getFroggyState() == FroggyState.RAGE2
                 || getFroggyState() == FroggyState.AMBUSH || getFroggyState() == FroggyState.SKY_RISE
                 || getFroggyState() == FroggyState.SKY_DIVE || getFroggyState() == FroggyState.SKY_LAND
-                || getFroggyState() == FroggyState.SKY_STUN || getFroggyState() == FroggyState.FLIP_UP || skyRun != null;
+                || getFroggyState() == FroggyState.SKY_STUN || getFroggyState() == FroggyState.FLIP_UP || skyRun != null
+                || getFroggyState() == FroggyState.DUEL;
     }
 
     /** Remontando: não empurra nem é empurrado, não dá pra mirar nele (os pedaços estão no chão). */
@@ -4550,6 +4579,14 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             return;
         }
         FroggyState frozen = getFroggyState();
+        if (frozen == FroggyState.DUEL) {
+            // (v0.7.102) o duelo com o Lookout3D: a cena (crossover.LookoutDuel) põe ele no lugar e escolhe a pose; aqui
+            // nada pensa. Sem a cena (recarregou o mundo no meio), volta ao normal.
+            tickVoiceClock();
+            this.getNavigation().stop();
+            if (!com.froggydude.crossover.LookoutDuel.controls(this)) setFroggyState(FroggyState.IDLE);
+            return;
+        }
         if (skyRun != null) {
             tickVoiceClock();
             SkyRage.tick(this, skyRun);
@@ -5051,6 +5088,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         }
         // (v0.7.44) na entrada também (só /kill e o fundo do mundo)
         if (getFroggyState() == FroggyState.INTRO && !Revive.final_(source)) return false;
+        // (v0.7.102) no duelo com o Lookout3D também: é cinema
+        if (getFroggyState() == FroggyState.DUEL && !Revive.final_(source)) return false;
         // (v0.7.47) na raiva 2 também: parado na pose (13 s desde a v0.7.77) e nada machuca (LM: "não recebe dano nessa posição")
         if (getFroggyState() == FroggyState.RAGE2 && !Revive.final_(source)) return false;
         // (v0.7.54) acertaram ele escondido: a emboscada acaba e ele parte pra cima
@@ -5422,6 +5461,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             }
             case INTRO:
                 return state.setAndContinue(ANIM_INTRO);
+            case DUEL:
+                return state.setAndContinue(duelAnimation());
             case SKY_RISE:
                 return state.setAndContinue(clientStateAge < SKY_TIP_TICKS ? ANIM_SKY_TIP : ANIM_SKY_RISE);
             case SKY_DIVE:

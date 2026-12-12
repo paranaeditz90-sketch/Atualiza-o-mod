@@ -1,4 +1,4 @@
-# Froggydude - v0.7.101: raiva 2 com a corrida de raiva, comida de quatro, mortal depois de comer (sobre a v0.7.100)
+# Froggydude - v0.7.102: FroggyDude vs Lookout3D, a cena de encontro (sobre a v0.7.101)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -12,6 +12,26 @@ está em `../PLANO.md`.
 - v0.4.0: o vídeo do LM (0.1x, analisado em 60 fps): gore em 5 níveis, sangue
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
+
+O que testar agora (v0.7.102):
+- **FroggyDude vs Lookout3D** (LM 12/12), só com o mod LookOut3D 2.0 (PKFL, CurseForge) instalado junto. Sem ele o
+  comando avisa e nada muda no mod. Por enquanto é a cena de TESTE: só o encontro, uns 15 s.
+  - `/froggydude vs lookout3d`, olhando pra um lugar aberto: a arena fica uns 12 blocos na tua frente. O sapo do
+    mundo vai pra lá (ou nasce um, se não tiver), agachado de costas. O Lookout3D chega andando da beira, com passos
+    pesados. O sapo fareja e vira, o coração bate no close do Lookout3D, o sapo se contorce (os mesmos estalos e
+    gemidos da raiva), grita, dispara no galope e pula. No meio do pulo, corte pro preto, uma pancada e o título.
+  - 5 planos de câmera com faixas pretas, sem HUD, sem mão e sem andar. Tu não leva dano durante a cena.
+  - Os dois ficam sem IA e sem dano durante a cena. O Lookout3D da cena some no preto; o sapo volta ao normal onde caiu.
+  - O id do mod e da criatura do Lookout3D são achados com o jogo rodando (o jar dele não deu pra baixar daqui) e
+    aparecem no chat quando a cena começa. Se vier errado, me manda o que apareceu.
+  - Só animações que já estavam no mod (agachado, contorção, grito, corrida de raiva, pulo). O Lookout3D anda com a
+    animação dele; os golpes dele (soco, agarrão, pancada, pulo, decapitar) ainda não entram, porque não dá pra mandar
+    nele sem as classes do mod dele.
+- **Quem vence** (base pronta, a cena ainda não chega lá): `/froggydude vs lookout3d chances`. Resistência = vida máxima
+  x (1 + 4% por armadura + 2% por dureza); força = dano de ataque (5 sem esse atributo); sorte de 0,75 a 1,25 sorteada
+  pela semente do mundo pra cada um. Quem precisa de menos golpes pra derrubar o outro vence. Mesmo mundo, mesmo
+  vencedor; outro mundo pode virar. Se um for muito mais forte, a sorte não vira.
+- Protocolo de rede 16 (pacote novo do duelo, estado novo DUEL).
 
 O que testar agora (v0.7.101):
 - **A disparada da raiva 2 com a corrida de raiva** (LM 01/12: "ele corre só durante um tempo e começa a galopar

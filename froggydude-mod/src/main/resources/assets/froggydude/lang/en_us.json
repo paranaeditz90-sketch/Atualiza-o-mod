@@ -253,5 +253,17 @@
   "subtitles.froggydude.smash_chant": "FroggyDude: \"Tai tai tai tai!\"",
   "subtitles.froggydude.sky_drop": "FroggyDude yells and leaps",
   "froggydude.manhunt.hit_warn": "Worry about the Ender Dragon, not him.",
-  "froggydude.manhunt.hit_warn.survive": "Worry about surviving, not him."
+  "froggydude.manhunt.hit_warn.survive": "Worry about surviving, not him.",
+  "froggydude.cmd.vs.no_mod": "This duel needs the LookOut3D mod installed (Forge 1.20.1).",
+  "froggydude.cmd.vs.no_entity": "Found the mod %s, but not the Lookout3D creature in it.",
+  "froggydude.cmd.vs.busy": "A duel is already running.",
+  "froggydude.cmd.vs.froggy_busy": "FroggyDude is busy right now (reassembling, hunting someone or in another scene). Try again soon.",
+  "froggydude.cmd.vs.no_space": "No flat ground in front of you for the duel. Face a more open spot and try again.",
+  "froggydude.cmd.vs.started": "FroggyDude vs Lookout3D (mod: %s)",
+  "froggydude.cmd.vs.chances.froggy": "FroggyDude: toughness %s, strength %s, this world's luck %s (needs %s hits)",
+  "froggydude.cmd.vs.chances.lookout": "Lookout3D (%s): toughness %s, strength %s, this world's luck %s (needs %s hits)",
+  "froggydude.cmd.vs.chances.froggy_wins": "In this world, FroggyDude wins (margin %s).",
+  "froggydude.cmd.vs.chances.lookout_wins": "In this world, Lookout3D wins (margin %s).",
+  "froggydude.duel.title": "FROGGYDUDE vs LOOKOUT3D",
+  "froggydude.duel.continue": "to be continued..."
 }

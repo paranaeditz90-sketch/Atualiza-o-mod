@@ -22,7 +22,8 @@ public final class ModNetwork {
 
     // (v0.7.101) 15: dado novo sincronizado do FroggyDude (a disparada da raiva 2) e o estado novo FLIP_UP. Com versões
     // diferentes, o cliente leria os dados dele trocados; com o número novo, o Forge recusa a entrada e diz o motivo.
-    private static final String PROTOCOL = "15";
+    // (v0.7.102) 16: o pacote do duelo com o Lookout3D (11), um dado sincronizado novo e o estado DUEL.
+    private static final String PROTOCOL = "16";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModEntityTypes.MOD_ID, "main"),
@@ -59,6 +60,10 @@ public final class ModNetwork {
                 SkyRagePacket::encode, SkyRagePacket::decode, SkyRagePacket::handle);
         CHANNEL.registerMessage(10, EscapePacket.class,
                 EscapePacket::encode, EscapePacket::decode, EscapePacket::handle);
+        // (v0.7.102) FroggyDude vs Lookout3D (só com o mod dele; o pacote existe sempre, vazio sem ele)
+        CHANNEL.registerMessage(11, DuelPacket.class,
+                DuelPacket::encode, DuelPacket::decode, DuelPacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
     }
 
     /** (v0.7.62) A raiva do céu: o aviso de correr, a tela vermelha do acerto, o fim. */
@@ -79,6 +84,11 @@ public final class ModNetwork {
     /** (v0.7.33) A língua soltou essa entidade no arremesso: quem vê (e ela mesma) desenha o voo mole. */
     public static void sendFling(net.minecraft.world.entity.Entity flung, int ticks, float dx, float dz) {
         CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> flung), new FlingPacket(flung.getId(), ticks, dx, dz));
+    }
+
+    /** (v0.7.102) O duelo com o Lookout3D: começa/acaba a cena pra quem assiste. */
+    public static void sendDuel(ServerPlayer player, DuelPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 
     /** Só treme a câmera. */

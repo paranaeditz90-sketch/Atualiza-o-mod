@@ -69,6 +69,7 @@ public class ClientModEvents {
         // faixas pretas e o escuro da cutscene do golpe final: por cima de tudo
         event.registerAboveAll("cutscene", (gui, gfx, partial, w, h) -> {
             com.froggydude.client.cutscene.CinematicCamera.renderOverlay(gfx, partial, w, h);
+            com.froggydude.client.cutscene.DuelCamera.renderOverlay(gfx, partial, w, h); // (v0.7.102)
             JumpscareView.render(gfx, partial, w, h);
         });
     }

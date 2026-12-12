@@ -157,7 +157,12 @@ public enum FroggyState {
      * (v0.7.101) O mortal depois de comer (LM 01/12: "Vai ser aleatório (chance 2x maior para jogadores)"): acabou o
      * banquete, às vezes ele levanta dando o mortal do emote, parado no lugar (FroggydudeEntity.FLIP_UP_TICKS). Sem IA.
      */
-    FLIP_UP(0);
+    FLIP_UP(0),
+    /**
+     * (v0.7.102) O duelo com o Lookout3D (crossover.LookoutDuel, só com o mod dele): quem manda é a cena, sem IA e sem
+     * dano. A pose vem de FroggydudeEntity.getDuelPose(). No fim da lista: os números dos outros não mudam.
+     */
+    DUEL(0);
 
     public final int durationTicks;
 

@@ -70,6 +70,7 @@ public final class FroggyCommand {
         d.register(Commands.literal("froggydude").requires(FroggyCommand::player)
                 .then(Commands.literal("invocar").requires(FroggyCommand::admin).executes(c -> summon(c.getSource())))
                 .then(Commands.literal("info").executes(c -> info(c.getSource())))
+                .then(versus())
                 .then(Commands.literal("pensamento").requires(FroggyCommand::admin).executes(c -> thought(c.getSource())))
                 .then(Commands.literal("diretorvoz").requires(FroggyCommand::admin).executes(c -> voiceDirector(c.getSource())))
                 .then(ai())
@@ -280,6 +281,61 @@ public final class FroggyCommand {
     private static int setCheats(CommandSourceStack src, boolean allowed) {
         AntiCheat.set(src.getServer(), allowed);
         src.sendSuccess(() -> t(allowed ? "cheats_yes" : "cheats_no"), true);
+        return 1;
+    }
+
+    /**
+     * (v0.7.102) /froggydude vs lookout3d [chances]: o FroggyDude contra o caçador do mod LookOut3D (só com ele
+     * instalado; sem ele o comando existe e explica). "chances" mostra quem vence neste mundo (crossover.DuelOdds).
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> versus() {
+        return Commands.literal("vs").then(Commands.literal("lookout3d")
+                .executes(c -> {
+                    ServerPlayer p = c.getSource().getPlayerOrException();
+                    Component why = com.froggydude.crossover.LookoutDuel.start(p);
+                    if (why != null) {
+                        c.getSource().sendFailure(why);
+                        return 0;
+                    }
+                    c.getSource().sendSuccess(() -> t("vs.started", com.froggydude.crossover.Lookout3DCompat.modId()), false);
+                    return 1;
+                })
+                .then(Commands.literal("chances").executes(c -> duelOdds(c.getSource()))));
+    }
+
+    private static int duelOdds(CommandSourceStack src) throws CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        if (!com.froggydude.crossover.Lookout3DCompat.loaded()) {
+            src.sendFailure(t("vs.no_mod"));
+            return 0;
+        }
+        net.minecraft.server.level.ServerLevel level = p.serverLevel();
+        FroggydudeEntity froggy = FroggyKeeper.find(src.getServer());
+        boolean tempFroggy = froggy == null;
+        if (tempFroggy) froggy = com.froggydude.init.ModEntityTypes.FROGGYDUDE.get().create(level);
+        net.minecraft.world.entity.Mob lookout = com.froggydude.crossover.Lookout3DCompat.create(level);
+        if (froggy == null || lookout == null) {
+            if (tempFroggy && froggy != null) froggy.discard();
+            if (lookout != null) lookout.discard();
+            src.sendFailure(t("vs.no_entity", String.valueOf(com.froggydude.crossover.Lookout3DCompat.modId())));
+            return 0;
+        }
+        com.froggydude.crossover.DuelOdds o = com.froggydude.crossover.DuelOdds.of(level, froggy, lookout);
+        String id = com.froggydude.crossover.Lookout3DCompat.idOf(lookout);
+        if (tempFroggy) froggy.discard();
+        lookout.discard();
+        String f1 = String.format(java.util.Locale.ROOT, "%.0f", o.froggyResist);
+        String f2 = String.format(java.util.Locale.ROOT, "%.1f", o.froggyForce);
+        String f3 = String.format(java.util.Locale.ROOT, "%.2f", o.froggyLuck);
+        String l1 = String.format(java.util.Locale.ROOT, "%.0f", o.lookoutResist);
+        String l2 = String.format(java.util.Locale.ROOT, "%.1f", o.lookoutForce);
+        String l3 = String.format(java.util.Locale.ROOT, "%.2f", o.lookoutLuck);
+        String fh = String.format(java.util.Locale.ROOT, "%.1f", o.froggyHits);
+        String lh = String.format(java.util.Locale.ROOT, "%.1f", o.lookoutHits);
+        String margin = String.format(java.util.Locale.ROOT, "%.0f%%", o.margin() * 100D);
+        src.sendSuccess(() -> t("vs.chances.froggy", f1, f2, f3, fh), false);
+        src.sendSuccess(() -> t("vs.chances.lookout", id, l1, l2, l3, lh), false);
+        src.sendSuccess(() -> t(o.froggyWins() ? "vs.chances.froggy_wins" : "vs.chances.lookout_wins", margin), false);
         return 1;
     }
 
