@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 
 /**
  * (v0.7.102) O mod LookOut3D (PKFL, CurseForge 1846042, Forge 1.20.1) como dependência OPCIONAL: nada daqui é usado
@@ -36,8 +37,20 @@ public final class Lookout3DCompat {
     private static boolean searched;
     @Nullable
     private static String modId;
+    // (v0.7.103) só a gravação de teste (src/cinetest, fora do jar) liga isto: um boneco no lugar do caçador quando o
+    // mod dele não está carregado. No jogo de verdade fica sempre null.
+    @Nullable
+    private static String standInId;
+    @Nullable
+    private static Function<ServerLevel, Mob> standIn;
 
     private Lookout3DCompat() {
+    }
+
+    /** Só pro teste de gravação (não é chamado por nada do mod): um boneco faz o papel do caçador. */
+    public static void standIn(String id, Function<ServerLevel, Mob> factory) {
+        standInId = id;
+        standIn = factory;
     }
 
     /** O id do mod LookOut3D carregado (null sem ele). */
@@ -63,7 +76,7 @@ public final class Lookout3DCompat {
             }
             modId = best;
         }
-        return modId;
+        return modId != null ? modId : standInId;
     }
 
     public static boolean loaded() {
@@ -105,7 +118,7 @@ public final class Lookout3DCompat {
             if (e instanceof Mob m) return m;
             if (e != null) e.discard();
         }
-        return null;
+        return standIn != null ? standIn.apply(level) : null;
     }
 
     public static String idOf(Entity e) {

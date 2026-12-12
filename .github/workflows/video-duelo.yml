@@ -1,0 +1,131 @@
+name: Vídeo de teste do duelo (FroggyDude vs boneco)
+
+# (v0.7.103) Grava a cena do /froggydude vs lookout3d num Minecraft de teste, sem tela (Xvfb + Mesa por software), com um
+# husk chamado "LookOut3D" no lugar do caçador (o mod dele não vem aqui). O teste e o boneco ficam em src/cinetest e só
+# entram com -PcineTest: o jar do mod não tem nada disso. Sem o pacote de voz (os sons de reserva do Minecraft).
+# Pelo botão "Run workflow" na aba Actions, ou quando o teste/este arquivo mudam no ramo do duelo.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'claude/froggydude-vs-lookout3d'
+    paths:
+      - '.github/workflows/video-duelo.yml'
+      - 'froggydude-mod/src/cinetest/**'
+
+permissions:
+  contents: write
+
+jobs:
+  video:
+    name: Gravar a cena
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: froggydude-mod
+    env:
+      DISPLAY: ':99'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GALLIUM_DRIVER: llvmpipe
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17 (Forge 1.20.1)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Preparar Gradle (com cache)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Tela virtual, som virtual e o gravador
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb ffmpeg pulseaudio libgl1-mesa-dri libglx-mesa0 mesa-utils x11-utils >/dev/null
+          Xvfb :99 -screen 0 1280x720x24 -nolisten tcp &
+          sleep 3
+          pulseaudio -D --exit-idle-time=-1 --system=false || true
+          sleep 2
+          pactl load-module module-null-sink sink_name=cine sink_properties=device.description=cine || true
+          pactl set-default-sink cine || true
+          glxinfo -B | head -20 || true
+
+      - name: Opções do Minecraft de teste (leve, sem as telas da primeira vez)
+        run: |
+          mkdir -p run
+          printf '%s\n' 'renderDistance:6' 'simulationDistance:6' 'graphicsMode:0' 'maxFps:60' 'enableVsync:false' \
+            'guiScale:2' 'fov:0.0' 'onboardAccessibility:false' 'tutorialStep:none' 'skipMultiplayerWarning:true' \
+            'joinedFirstServer:true' 'soundCategory_master:1.0' 'soundCategory_music:0.0' 'pauseOnLostFocus:false' \
+            'narrator:0' > run/options.txt
+
+      - name: Compilar o mod e o teste
+        run: |
+          chmod +x gradlew
+          ./gradlew classes cinetestClasses -PcineTest --no-daemon
+
+      - name: Rodar o Minecraft e gravar
+        run: |
+          ( ./gradlew runClient -PcineTest -PwinW=1280 -PwinH=720 --no-daemon > "$RUNNER_TEMP/jogo.log" 2>&1; echo "saiu: $?" >> "$RUNNER_TEMP/jogo.log" ) &
+          GAME=$!
+          # espera a janela do jogo aparecer pra começar a gravar
+          for i in $(seq 1 1500); do
+            if xwininfo -root -tree 2>/dev/null | grep -qi 'minecraft'; then break; fi
+            sleep 1
+          done
+          date +%s%3N > "$RUNNER_TEMP/gravacao-inicio.txt"
+          ffmpeg -nostdin -y -loglevel warning -f x11grab -video_size 1280x720 -framerate 30 -i :99 \
+            -f pulse -i cine.monitor -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k \
+            "$RUNNER_TEMP/bruto.mkv" &
+          REC=$!
+          wait $GAME || true
+          sleep 1
+          kill -INT $REC || true
+          wait $REC || true
+          tail -n 60 "$RUNNER_TEMP/jogo.log"
+          echo "---- o que importa do latest.log ----"
+          grep -E "CINETEST|FroggyDude\] duelo|ERROR|Exception|Caused by" run/logs/latest.log | head -120 || true
+          echo "---- marcas ----"
+          cat run/cinetest-marks.txt || true
+
+      - name: Cortar o vídeo na cena
+        run: |
+          mkdir -p ../video
+          START=$(cat "$RUNNER_TEMP/gravacao-inicio.txt")
+          CMD=$(grep '^comando ' run/cinetest-marks.txt | awk '{print $2}' || true)
+          END=$(grep '^fim ' run/cinetest-marks.txt | awk '{print $2}' || true)
+          if [ -n "$CMD" ] && [ -n "$END" ]; then
+            SS=$(python3 -c "print(max(0,($CMD-$START)/1000-1.0))")
+            DUR=$(python3 -c "print(($END-$CMD)/1000+2.5)")
+            ffmpeg -nostdin -y -loglevel warning -ss "$SS" -i "$RUNNER_TEMP/bruto.mkv" -t "$DUR" \
+              -c:v libx264 -preset veryfast -crf 23 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart \
+              ../video/duelo-teste.mp4
+          else
+            echo "Sem as marcas da cena: vai o vídeo inteiro (pode ter dado erro antes)."
+            ffmpeg -nostdin -y -loglevel warning -i "$RUNNER_TEMP/bruto.mkv" -c:v libx264 -preset veryfast -crf 26 \
+              -pix_fmt yuv420p -c:a aac -movflags +faststart ../video/duelo-teste.mp4
+          fi
+          cp "$RUNNER_TEMP/jogo.log" ../video/jogo.log
+          cp run/logs/latest.log ../video/latest.log || true
+          ls -la ../video
+
+      - name: Disponibilizar o vídeo (aba Actions > esta execução > Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-duelo
+          path: video/
+          if-no-files-found: error
+
+      # O vídeo também vai pro ramo "video-duelo" (só o vídeo, sem histórico do mod), pra ser buscado de fora do Actions.
+      - name: Guardar o vídeo no ramo video-duelo
+        working-directory: video
+        run: |
+          git init -q -b video-duelo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add duelo-teste.mp4
+          git commit -q -m "Vídeo de teste do duelo (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" video-duelo

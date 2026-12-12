@@ -13,6 +13,18 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+// (v0.7.103) Só pra gravar o vídeo de teste no GitHub (workflow video-duelo.yml): -PcineTest junta src/cinetest ao
+// Minecraft de teste (um mundo plano, um boneco no lugar do Lookout3D, a cena e fecha). Fica fora do jar do mod.
+if (project.hasProperty('cineTest')) {
+    sourceSets {
+        cinetest {
+            java.srcDir 'src/cinetest/java'
+            compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+            runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+        }
+    }
+}
+
 println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
 
 minecraft {
@@ -30,6 +42,9 @@ minecraft {
             mods {
                 "${mod_id}" {
                     source sourceSets.main
+                    if (project.hasProperty('cineTest')) {
+                        source sourceSets.cinetest
+                    }
                 }
             }
         }
@@ -42,6 +57,9 @@ minecraft {
             }
             if (project.hasProperty('froggyDebug')) {
                 property 'froggydude.debug', 'true'
+            }
+            if (project.hasProperty('cineTest')) {
+                property 'froggydude.cineTest', 'true'
             }
             // Entrar com outro nome (ex.: -PplayerName=FroggyDudeMC pro easter egg, ver client.EasterEgg)
             // O bote com ragdoll sempre (em vez de 1 em 3), pra testar (-PtackleAlways)
