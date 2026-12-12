@@ -4,6 +4,9 @@
  */
 package com.froggydude.cinetest;
 
+import com.froggydude.client.screen.GoreScreens;
+import com.froggydude.client.screen.GoreWarningScreen;
+import com.froggydude.config.GoreLevel;
 import com.froggydude.crossover.Lookout3DCompat;
 import com.froggydude.crossover.LookoutDuel;
 import com.froggydude.init.ModEntityTypes;
@@ -72,8 +75,17 @@ public final class CineTest {
             mc.stop();
             return;
         }
+        if (total % 100 == 0) {
+            System.out.println("[CINETEST] etapa " + stage + ", tela: " + (mc.screen == null ? "nenhuma" : mc.screen.getClass().getName()));
+        }
         switch (stage) {
             case 0 -> { // tela inicial: cria o mundo
+                if (mc.screen instanceof GoreWarningScreen) { // o aviso de gore da primeira vez: fica no padrão (forte)
+                    GoreScreens.apply(GoreLevel.HEAVY);
+                    mc.setScreen(new TitleScreen());
+                    ticks = 0;
+                    return;
+                }
                 if (!(mc.screen instanceof TitleScreen) || ticks < 60) return;
                 Lookout3DCompat.standIn("boneco-de-teste", level -> {
                     Husk h = new Husk(EntityType.HUSK, level) {
