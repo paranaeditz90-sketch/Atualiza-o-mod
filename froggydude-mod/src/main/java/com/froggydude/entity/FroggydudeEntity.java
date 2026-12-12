@@ -1937,6 +1937,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
 
     /** As poses do duelo (crossover.LookoutDuel): só animações que já estão no mod. */
     public static final byte DUEL_CROUCH = 0, DUEL_STAND = 1, DUEL_CONTORT = 2, DUEL_ROAR = 3, DUEL_RUN = 4, DUEL_POUNCE = 5;
+    /** (v0.7.103) A entrada (surge e uiva), a mordida e voar pra trás com o golpe do Lookout3D. */
+    public static final byte DUEL_INTRO = 6, DUEL_BITE = 7, DUEL_FLUNG = 8;
 
     public byte getDuelPose() {
         return this.entityData.get(DATA_DUEL_POSE);
@@ -1953,6 +1955,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case DUEL_ROAR -> ANIM_ROAR;
             case DUEL_RUN -> ANIM_RUN_FRENZY;
             case DUEL_POUNCE -> ANIM_JUMP_PIN;
+            case DUEL_INTRO -> ANIM_INTRO;
+            case DUEL_BITE -> ANIM_BITE;
+            case DUEL_FLUNG -> ANIM_FLUNG;
             default -> ANIM_CROUCH_IDLE;
         };
     }

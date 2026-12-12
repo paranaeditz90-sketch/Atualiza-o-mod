@@ -1,4 +1,4 @@
-# Froggydude - v0.7.102: FroggyDude vs Lookout3D, a cena de encontro (sobre a v0.7.101)
+# Froggydude - v0.7.103: FroggyDude vs Lookout3D, o começo novo (sobre a v0.7.102)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -12,6 +12,21 @@ está em `../PLANO.md`.
 - v0.4.0: o vídeo do LM (0.1x, analisado em 60 fps): gore em 5 níveis, sangue
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
+
+O que testar agora (v0.7.103):
+- **FroggyDude vs Lookout3D, o começo novo** (LM 12/12, depois de testar a 0.7.102). Sem a voz se o jar vier do
+  GitHub sem o segredo FROGGY_VOZ_URL (o uivo vira o do lobo).
+  - Os dois nascem JÁ de frente um pro outro e não giram mais (antes nasciam virados pro lado errado e viravam):
+    corpo, cabeça e os valores de antes travados no servidor e no cliente durante a cena toda.
+  - Roteiro (~10 s): o Lookout3D vem andando da beira; o FroggyDude surge na fumaça (sobe do chão; "FroggyDude entrou
+    no jogo" no chat, como na entrada dele), fica na pose da entrada, uiva pro céu (a animação e o som da entrada) e
+    dispara de quatro. O Lookout3D começa a correr um pouco antes dele.
+  - O primeiro golpe varia a cada vez: o pulo em cima ou a mordida do sapo; o soco, a pancada no chão ou o pulo do
+    Lookout3D. Pende pro mais forte deste mundo (60% a 75%, por DuelOdds). Logo depois do golpe, corte pro preto. No fim
+    da cena o chat diz o mod achado e qual foi o golpe.
+  - Os golpes do Lookout3D chamam `/lookout3d attack punch|slam|jump` rodado como a própria criatura da cena (não
+    testado: o jar dele não baixa daqui). O latest.log mostra `[FroggyDude] duelo: /lookout3d attack ... -> ...`. Se
+    ele não fizer o golpe, a cena faz o braço, o som e o sapo voando do mesmo jeito.
 
 O que testar agora (v0.7.102):
 - **FroggyDude vs Lookout3D** (LM 12/12), só com o mod LookOut3D 2.0 (PKFL, CurseForge) instalado junto. Sem ele o

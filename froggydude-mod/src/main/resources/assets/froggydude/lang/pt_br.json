@@ -259,11 +259,16 @@
   "froggydude.cmd.vs.busy": "Já tem um duelo rolando.",
   "froggydude.cmd.vs.froggy_busy": "O FroggyDude tá ocupado agora (remontando, caçando alguém ou em outra cena). Tenta daqui a pouco.",
   "froggydude.cmd.vs.no_space": "Sem chão plano na tua frente pro duelo. Vira pra um lugar mais aberto e tenta de novo.",
-  "froggydude.cmd.vs.started": "FroggyDude vs Lookout3D (mod: %s)",
+  "froggydude.cmd.vs.started": "FroggyDude vs Lookout3D (mod: %s). Primeiro golpe: %s.",
   "froggydude.cmd.vs.chances.froggy": "FroggyDude: resistência %s, força %s, sorte deste mundo %s (precisa de %s golpes)",
   "froggydude.cmd.vs.chances.lookout": "Lookout3D (%s): resistência %s, força %s, sorte deste mundo %s (precisa de %s golpes)",
   "froggydude.cmd.vs.chances.froggy_wins": "Neste mundo, o FroggyDude vence (folga de %s).",
   "froggydude.cmd.vs.chances.lookout_wins": "Neste mundo, o Lookout3D vence (folga de %s).",
   "froggydude.duel.title": "FROGGYDUDE vs LOOKOUT3D",
-  "froggydude.duel.continue": "continua..."
+  "froggydude.duel.continue": "continua...",
+  "froggydude.duel.strike.froggy_pounce": "o pulo do FroggyDude",
+  "froggydude.duel.strike.froggy_bite": "a mordida do FroggyDude",
+  "froggydude.duel.strike.lookout_punch": "o soco do Lookout3D",
+  "froggydude.duel.strike.lookout_slam": "a pancada no chão do Lookout3D",
+  "froggydude.duel.strike.lookout_jump": "o pulo do Lookout3D"
 }

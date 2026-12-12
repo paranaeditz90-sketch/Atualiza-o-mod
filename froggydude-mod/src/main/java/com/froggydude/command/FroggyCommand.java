@@ -297,7 +297,7 @@ public final class FroggyCommand {
                         c.getSource().sendFailure(why);
                         return 0;
                     }
-                    c.getSource().sendSuccess(() -> t("vs.started", com.froggydude.crossover.Lookout3DCompat.modId()), false);
+                    // (v0.7.103) a linha com o mod e o primeiro golpe vem no fim da cena (LookoutDuel.finish)
                     return 1;
                 })
                 .then(Commands.literal("chances").executes(c -> duelOdds(c.getSource()))));

@@ -259,11 +259,16 @@
   "froggydude.cmd.vs.busy": "A duel is already running.",
   "froggydude.cmd.vs.froggy_busy": "FroggyDude is busy right now (reassembling, hunting someone or in another scene). Try again soon.",
   "froggydude.cmd.vs.no_space": "No flat ground in front of you for the duel. Face a more open spot and try again.",
-  "froggydude.cmd.vs.started": "FroggyDude vs Lookout3D (mod: %s)",
+  "froggydude.cmd.vs.started": "FroggyDude vs Lookout3D (mod: %s). First hit: %s.",
   "froggydude.cmd.vs.chances.froggy": "FroggyDude: toughness %s, strength %s, this world's luck %s (needs %s hits)",
   "froggydude.cmd.vs.chances.lookout": "Lookout3D (%s): toughness %s, strength %s, this world's luck %s (needs %s hits)",
   "froggydude.cmd.vs.chances.froggy_wins": "In this world, FroggyDude wins (margin %s).",
   "froggydude.cmd.vs.chances.lookout_wins": "In this world, Lookout3D wins (margin %s).",
   "froggydude.duel.title": "FROGGYDUDE vs LOOKOUT3D",
-  "froggydude.duel.continue": "to be continued..."
+  "froggydude.duel.continue": "to be continued...",
+  "froggydude.duel.strike.froggy_pounce": "FroggyDude's pounce",
+  "froggydude.duel.strike.froggy_bite": "FroggyDude's bite",
+  "froggydude.duel.strike.lookout_punch": "Lookout3D's punch",
+  "froggydude.duel.strike.lookout_slam": "Lookout3D's ground slam",
+  "froggydude.duel.strike.lookout_jump": "Lookout3D's jump"
 }
