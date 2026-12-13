@@ -38,6 +38,12 @@ import net.minecraftforge.fml.common.Mod;
 
 import javax.annotation.Nullable;
 
+import static com.froggydude.crossover.LookoutDuel.SHOT_HERO;
+import static com.froggydude.crossover.LookoutDuel.SHOT_LOW;
+import static com.froggydude.crossover.LookoutDuel.SHOT_OTS_FROGGY;
+import static com.froggydude.crossover.LookoutDuel.SHOT_OTS_LOOKOUT;
+import static com.froggydude.crossover.LookoutDuel.SHOT_PIN;
+
 /**
  * (v0.7.103) A câmera do FroggyDude vs Lookout3D (crossover.LookoutDuel), em 5 planos e o corte:
  *
@@ -45,7 +51,14 @@ import javax.annotation.Nullable;
  *   2. baixo, por cima do ombro do sapo (de costas pra câmera): ele surge na fumaça, o Lookout3D lá na frente;
  *   3. o uivo: atrás dele, baixo e de lado, olhando pro céu por cima da cabeça (como na entrada dele);
  *   4. de lado, os dois no quadro, seguindo com atraso: o Lookout3D dispara, o sapo sai de quatro;
- *   5. o golpe: parada no ponto do encontro, o zoom fecha e treme no impacto; depois, preto, a pancada e o título.
+ *   5. o golpe: parada no ponto do encontro, o zoom fecha e treme no impacto.
+ *
+ * (v0.7.104) Depois do primeiro golpe, a luta inteira (montada no servidor, LookoutDuel.Fight) vem com os planos e as
+ * pancadas no pacote. Os planos seguem o vídeo de referência do LM (a luta do Ajthebold, 12/12: um corte a cada ~2 s,
+ * aberto de lado, por cima do ombro de quem ataca, rente ao chão quando alguém cai, de baixo pra cima com o vencedor
+ * em cima do perdedor e o vencedor no fim), sempre do mesmo lado do eixo da luta (o sapo na esquerda da tela, o
+ * Lookout3D na direita). Cada pancada treme a câmera e dá um soco de zoom. No ko o Lookout3D deita (o mod dele não tem
+ * animação de cair: a gente gira o desenho dele). No fim, o preto, a pancada e o título com o vencedor.
  *
  * Os dois ficam travados de frente um pro outro também aqui no cliente (lockFacing): o mod do Lookout3D pode virar
  * a criatura sozinho, e o corpo não pode girar atrasado (LM 12/12: "nascem de costas e depois se viram, fica estranho").
@@ -72,6 +85,17 @@ public final class DuelCamera {
     /** O ponto do encontro (o plano 5 fica parado ali). */
     @Nullable
     private static Vec3 anchor;
+    /** (v0.7.104) A luta: o corte pro preto, quando o perdedor cai de vez (-1 = ninguém), quem vence. */
+    private static int cut, ko = -1;
+    private static boolean froggyWins;
+    /** Os planos da luta (tick e qual, em ordem) e os ticks das pancadas. */
+    private static int[] cueTicks = new int[0];
+    private static byte[] cueShots = new byte[0];
+    private static int[] impactTicks = new int[0];
+    /** O plano da luta em que a câmera está (o atraso do "seguir" recomeça a cada corte). */
+    private static int shotIdx = -1;
+    /** O enquadramento do plano de lado agora (0 ou 1; muda = corte). */
+    private static int sideVariant = -1;
 
     private DuelCamera() {
     }
@@ -80,7 +104,8 @@ public final class DuelCamera {
         return active;
     }
 
-    public static void onPacket(byte kind, int froggy, int lookout, long startTick, double cx, double cy, double cz, float fx, float fz) {
+    public static void onPacket(byte kind, int froggy, int lookout, long startTick, double cx, double cy, double cz, float fx, float fz,
+                                int cutAt, int koAt, boolean frogWins, int[] cues, byte[] shots, int[] impacts) {
         Minecraft mc = Minecraft.getInstance();
         if (kind == com.froggydude.network.DuelPacket.END) {
             stop(mc);
@@ -92,6 +117,15 @@ public final class DuelCamera {
         center = new Vec3(cx, cy, cz);
         fwd = new Vec3(fx, 0, fz).normalize();
         u = new Vec3(-fwd.z, 0, fwd.x);
+        cut = cutAt;
+        ko = koAt;
+        froggyWins = frogWins;
+        int n = Math.min(cues.length, shots.length);
+        cueTicks = java.util.Arrays.copyOf(cues, n);
+        cueShots = java.util.Arrays.copyOf(shots, n);
+        impactTicks = impacts.clone();
+        shotIdx = -1;
+        sideVariant = -1;
         thud = false;
         follow = null;
         anchor = null;
@@ -125,7 +159,7 @@ public final class DuelCamera {
         }
         float t = t(mc, event.renderTickTime);
         Entity f = mc.level.getEntity(froggyId);
-        if (t > LookoutDuel.END + 40 || f == null && t < LookoutDuel.CUT) {
+        if (t > LookoutDuel.endAt(cut) + 40 || f == null && t < cut) {
             stop(mc);
             return;
         }
@@ -135,13 +169,13 @@ public final class DuelCamera {
         }
         if (savedType == null) savedType = mc.options.getCameraType();
         mc.options.setCameraType(CameraType.FIRST_PERSON);
-        if (f != null && t < LookoutDuel.CUT) {
+        if (f != null && t < cut) {
             Entity lookout = mc.level.getEntity(lookoutId);
             lockFacing(f, lookout, event.renderTickTime);
             place(mc, f, lookout, t, event.renderTickTime);
         }
         if (mc.getCameraEntity() != cam) mc.setCameraEntity(cam);
-        if (!thud && t >= LookoutDuel.CUT) {
+        if (!thud && t >= cut) {
             // o corte: some tudo, uma pancada seca no preto
             thud = true;
             mc.getSoundManager().stop();
@@ -158,7 +192,20 @@ public final class DuelCamera {
         Vec3 pos, aim;
         float wantFov = 70F, wantRoll = 0F;
         double shake = 0D;
-        if (t < LookoutDuel.SHOT2) {
+        int cue = cueAt(t);
+        if (cue >= 0) {
+            // (v0.7.104) a luta: o plano que o servidor marcou pra este momento
+            if (cue != shotIdx) {
+                shotIdx = cue;
+                follow = null;
+            }
+            Shot s = fightShot(cueShots[cue], t - cueTicks[cue], fp, f.getBbHeight(), lp, lh);
+            pos = s.pos;
+            aim = s.aim;
+            wantFov = s.fov;
+            wantRoll = s.roll;
+            shake = s.shake;
+        } else if (t < LookoutDuel.SHOT2) {
             // 1. aberto, do lado de quem assiste, andando de lado devagar: o caçador chegando
             double s = t / LookoutDuel.SHOT2;
             pos = center.subtract(fwd.scale(9.5D)).add(u.scale(-2.0D + 3.0D * s)).add(0, 2.2D - 0.3D * s, 0);
@@ -199,6 +246,9 @@ public final class DuelCamera {
                     : 56F + 10F * k;
             if (t >= LookoutDuel.IMPACT) shake = 0.14D * (1D - Mth.clamp((t - LookoutDuel.IMPACT) / 10D, 0D, 1D));
         }
+        // cada pancada da luta: treme e dá um soco de zoom
+        shake = Math.max(shake, impactShake(t));
+        wantFov -= impactKick(t);
         if (shake > 0D) {
             double k = t * 2.3D;
             pos = pos.add(Math.sin(k * 7.1D) * shake, Math.sin(k * 9.3D + 1D) * shake, Math.cos(k * 8.7D) * shake);
@@ -219,6 +269,108 @@ public final class DuelCamera {
         cam.setXRot(pitch);
         cam.yRotO = yawDeg;
         cam.xRotO = pitch;
+    }
+
+    /** O plano da luta valendo em t (o último marcado até agora), ou -1 antes do primeiro (ainda o começo). */
+    private static int cueAt(float t) {
+        int found = -1;
+        for (int i = 0; i < cueTicks.length && cueTicks[i] <= t; i++) found = i;
+        return found;
+    }
+
+    private record Shot(Vec3 pos, Vec3 aim, float fov, float roll, double shake) {
+    }
+
+    /**
+     * (v0.7.104) Um plano da luta, como no vídeo de referência. A câmera fica sempre do lado de quem assiste (-fwd),
+     * sem cruzar o eixo: o sapo na esquerda da tela, o Lookout3D na direita, em todos os planos.
+     *
+     * @param since ticks desde o corte pra este plano (o movimento lento dentro dele)
+     */
+    private static Shot fightShot(byte shot, float since, Vec3 fp, double fh, Vec3 lp, double lh) {
+        Vec3 mid = fp.lerp(lp, 0.5D);
+        double sep = Math.sqrt((lp.x - fp.x) * (lp.x - fp.x) + (lp.z - fp.z) * (lp.z - fp.z));
+        Vec3 win = froggyWins ? fp : lp, lose = froggyWins ? lp : fp;
+        double winH = froggyWins ? fh : lh;
+        // do vencedor pro perdedor (o perdedor cai pra longe dele)
+        Vec3 away = froggyWins ? u : u.scale(-1D);
+        float ease = Mth.clamp(since / 10F, 0F, 1F);
+        switch (shot) {
+            case SHOT_OTS_FROGGY -> {
+                // por cima do ombro do sapo, baixo: o Lookout3D lá na frente; chega um pouco mais perto
+                Vec3 pos = fp.subtract(u.scale(1.7D - Math.min(0.6D, since * 0.03D))).subtract(fwd.scale(0.85D))
+                        .add(0, fh * 0.72D, 0);
+                return new Shot(pos, lp.add(0, lh * 0.62D, 0), 58F, 0F, 0D);
+            }
+            case SHOT_OTS_LOOKOUT -> {
+                // por cima do ombro do Lookout3D: o sapo vindo de frente pra câmera (a referência, 8-10 s)
+                Vec3 pos = lp.add(u.scale(1.9D - Math.min(0.6D, since * 0.03D))).subtract(fwd.scale(1.0D))
+                        .add(0, lh * 0.70D, 0);
+                return new Shot(pos, fp.add(0, fh * 0.7D, 0), 56F, 0F, 0D);
+            }
+            case SHOT_LOW -> {
+                // o ko: rente ao chão, de lado, o corpo caindo; a câmera tomba um pouco
+                Vec3 pos = lose.subtract(fwd.scale(2.4D)).subtract(away.scale(0.6D)).add(0, 0.22D, 0);
+                Vec3 aim = lose.add(away.scale(froggyWins ? 1.0D : 0.3D)).add(0, 0.45D, 0);
+                double shake = since < 6F ? 0.08D * (1D - since / 6D) : 0D;
+                return new Shot(pos, aim, 74F, 9F * ease, shake);
+            }
+            case SHOT_PIN -> {
+                // de baixo, além da cabeça de quem está no chão, olhando pro vencedor em cima (a referência, 39-42 s);
+                // o corpo deitado fica embaixo, na frente (antes a câmera caía dentro dele)
+                double loseH = froggyWins ? lh : fh;
+                Vec3 pos = lose.add(away.scale(loseH + 0.7D)).subtract(fwd.scale(1.2D)).add(0, 0.3D + since * 0.004D, 0);
+                return new Shot(pos, win.add(0, winH * 0.9D, 0), 76F, -4F * ease, 0D);
+            }
+            case SHOT_HERO -> {
+                // o vencedor sozinho: baixo, na frente e de lado, girando devagar em volta dele; o zoom fecha
+                Vec3 face = away; // ele olha pra onde o perdedor está
+                double ang = Math.toRadians(55D + since * 0.5D);
+                Vec3 dir = face.scale(Math.cos(ang)).add(fwd.scale(-Math.sin(ang)));
+                Vec3 pos = win.add(dir.scale(3.3D)).add(0, 0.55D, 0);
+                return new Shot(pos, win.add(0, winH * 0.85D, 0), 60F - 6F * Mth.clamp(since / 60F, 0F, 1F), 0F, 0D);
+            }
+            default -> {
+                // SHOT_SIDE, em dois enquadramentos que se alternam a cada plano e a cada ~2 s dentro de um plano longo
+                // (a referência corta a cada ~2 s): de lado à altura do peito, ou baixo de três quartos do lado do sapo
+                int variant = (shotIdx + (int) (since / 45F)) & 1;
+                if (variant != sideVariant) {
+                    sideVariant = variant;
+                    follow = null; // corte seco, sem deslizar de um pro outro
+                }
+                double dist = Mth.clamp(sep * 0.55D + 2.2D, 3.8D, 10.0D);
+                Vec3 want, aimAt;
+                if (variant == 0) {
+                    want = mid.subtract(fwd.scale(dist)).add(u.scale((since % 45F) * 0.012D)).add(0, 0.9D, 0);
+                    aimAt = mid.add(0, 1.15D, 0);
+                } else {
+                    want = mid.subtract(fwd.scale(dist * 0.8D)).subtract(u.scale(sep * 0.45D + 1.0D)).add(0, 0.35D, 0);
+                    aimAt = mid.add(u.scale(0.4D)).add(0, 1.3D, 0);
+                }
+                follow = follow == null ? want : follow.lerp(want, 0.18D);
+                return new Shot(follow, aimAt, variant == 0 ? 66F : 62F, 0F, 0D);
+            }
+        }
+    }
+
+    /** Treme por ~0,45 s depois de cada pancada (a mais recente manda). */
+    private static double impactShake(float t) {
+        double s = 0D;
+        for (int i : impactTicks) {
+            float d = t - i;
+            if (d >= 0F && d < 9F) s = Math.max(s, 0.17D * (1D - d / 9D));
+        }
+        return s;
+    }
+
+    /** O soco de zoom de cada pancada: fecha ~7° na hora e volta em 0,25 s. */
+    private static float impactKick(float t) {
+        float k = 0F;
+        for (int i : impactTicks) {
+            float d = t - i;
+            if (d >= 0F && d < 5F) k = Math.max(k, 7F * (1F - d / 5F));
+        }
+        return k;
     }
 
     /**
@@ -252,7 +404,80 @@ public final class DuelCamera {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         Entity f = mc.level.getEntity(froggyId);
-        if (f != null && t(mc, 0F) < LookoutDuel.CUT) lockFacing(f, mc.level.getEntity(lookoutId), 1F);
+        if (f != null && t(mc, 0F) < cut) lockFacing(f, mc.level.getEntity(lookoutId), 1F);
+    }
+
+    // ---------------------------------------------------------------- (v0.7.104) o Lookout3D deitado no ko
+
+    /** O ângulo do tombo do Lookout3D agora (0 = em pé, 90 = deitado de costas, longe do sapo), ou -1 = não mexe. */
+    private static float laidAngle(float t) {
+        if (!active || !froggyWins || ko < 0 || t < ko) return -1F;
+        float k = Mth.clamp((t - ko) / 7F, 0F, 1F);
+        return 90F * k * k; // cai acelerando, como um corpo
+    }
+
+    /** Onde o Lookout3D estava antes de sair do desenho normal neste quadro (x, y, z, xOld, yOld, zOld). */
+    @Nullable
+    private static double[] laidSaved;
+    @Nullable
+    private static Entity laidEntity;
+    /** O renderer dele deu erro desenhado por nós: sem o tombo até o jogo fechar. */
+    private static boolean laidFailed;
+
+    /**
+     * O mod do Lookout3D desenha a criatura com um renderer próprio (nem o das criaturas do Minecraft nem o do GeckoLib),
+     * então não dá pra girar o desenho dele por evento. No ko: antes das criaturas serem desenhadas ele sai do lugar
+     * (bem pra baixo, fora da tela) e, depois delas, a gente desenha ele de novo com o renderer dele, deitado de costas:
+     * girado em volta do eixo "pra frente" (no chão, de lado pra câmera), a cabeça pra longe do sapo (+u). Vale pra
+     * qualquer renderer (o husk do teste também).
+     */
+    @SubscribeEvent
+    public static void onRenderStage(net.minecraftforge.client.event.RenderLevelStageEvent event) {
+        if (!active) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        var stage = event.getStage();
+        if (stage == net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) {
+            Entity e = mc.level.getEntity(lookoutId);
+            if (e == null || laidFailed || laidAngle(t(mc, event.getPartialTick())) < 0F) return;
+            laidSaved = new double[] {e.getX(), e.getY(), e.getZ(), e.xOld, e.yOld, e.zOld};
+            laidEntity = e;
+            e.setPosRaw(e.getX(), e.getY() - 4096D, e.getZ());
+            e.yOld -= 4096D;
+        } else if (stage == net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_ENTITIES && laidSaved != null) {
+            Entity e = laidEntity;
+            double[] v = laidSaved;
+            laidSaved = null;
+            laidEntity = null;
+            if (e == null) return;
+            e.setPosRaw(v[0], v[1], v[2]);
+            e.xOld = v[3];
+            e.yOld = v[4];
+            e.zOld = v[5];
+            float partial = event.getPartialTick();
+            float ang = laidAngle(t(mc, partial));
+            if (ang < 0F || e.isRemoved()) return;
+            Vec3 cam = event.getCamera().getPosition();
+            var ps = event.getPoseStack();
+            var buffers = mc.renderBuffers().bufferSource();
+            var dispatcher = mc.getEntityRenderDispatcher();
+            @SuppressWarnings("unchecked")
+            var renderer = (net.minecraft.client.renderer.entity.EntityRenderer<Entity>) dispatcher.getRenderer(e);
+            ps.pushPose();
+            ps.translate(Mth.lerp(partial, e.xOld, e.getX()) - cam.x, Mth.lerp(partial, e.yOld, e.getY()) - cam.y + 0.12D * ang / 90D,
+                    Mth.lerp(partial, e.zOld, e.getZ()) - cam.z);
+            ps.mulPose(new org.joml.Quaternionf().rotateAxis(ang * Mth.DEG_TO_RAD, (float) fwd.x, 0F, (float) fwd.z));
+            try {
+                renderer.render(e, Mth.lerp(partial, e.yRotO, e.getYRot()), partial, ps, buffers, dispatcher.getPackedLightCoords(e, partial));
+            } catch (RuntimeException ex) {
+                // o renderer de outro mod pode não gostar de ser chamado fora de hora: desliga o tombo (ele volta a ser
+                // desenhado em pé pelo jogo), mas não derruba o jogo
+                laidFailed = true;
+            } finally {
+                ps.popPose();
+                buffers.endBatch();
+            }
+        }
     }
 
     // ---------------------------------------------------------------- controle e tela
@@ -290,6 +515,14 @@ public final class DuelCamera {
         if (!active) return;
         event.setSwingHand(false);
         event.setCanceled(true);
+    }
+
+    /** (v0.7.104) Sem nome em cima dos dois na cena (com a câmera colada no Lookout3D deitado, o nome enchia a tela). */
+    @SubscribeEvent
+    public static void onNameTag(net.minecraftforge.client.event.RenderNameTagEvent event) {
+        if (active && (event.getEntity().getId() == lookoutId || event.getEntity().getId() == froggyId)) {
+            event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
+        }
     }
 
     @SubscribeEvent
@@ -334,11 +567,11 @@ public final class DuelCamera {
             gfx.fill(0, h - bar, w, h, 0xFF000000);
         }
         float black = 1F - Mth.clamp(t / 8F, 0F, 1F);
-        if (t >= LookoutDuel.CUT) black = 1F;
+        if (t >= cut) black = 1F;
         if (black > 0.004F) gfx.fill(0, 0, w, h, ((int) (Mth.clamp(black, 0F, 1F) * 255F) << 24));
-        if (t >= LookoutDuel.TITLE && t < LookoutDuel.TITLE_END) {
-            float a = Math.min(Mth.clamp((t - LookoutDuel.TITLE) / 8F, 0F, 1F),
-                    Mth.clamp((LookoutDuel.TITLE_END - t) / 8F, 0F, 1F));
+        int titleAt = LookoutDuel.titleAt(cut), titleEnd = LookoutDuel.titleEnd(cut);
+        if (t >= titleAt && t < titleEnd) {
+            float a = Math.min(Mth.clamp((t - titleAt) / 8F, 0F, 1F), Mth.clamp((titleEnd - t) / 8F, 0F, 1F));
             int alpha = Math.max(5, (int) (a * 255F)) << 24;
             var pose = gfx.pose();
             pose.pushPose();
@@ -347,11 +580,16 @@ public final class DuelCamera {
             Component title = Component.translatable("froggydude.duel.title");
             gfx.drawString(mc.font, title, -mc.font.width(title) / 2, -4, 0xE01010 | alpha, false);
             pose.popPose();
-            if (t >= LookoutDuel.TITLE + 14) {
-                Component more = Component.translatable("froggydude.duel.continue");
-                float a2 = Math.min(a, Mth.clamp((t - LookoutDuel.TITLE - 14) / 8F, 0F, 1F));
-                gfx.drawString(mc.font, more, (w - mc.font.width(more)) / 2, h / 2 + 18,
-                        0xBBBBBB | (Math.max(5, (int) (a2 * 255F)) << 24), false);
+            if (t >= titleAt + 14) {
+                // (v0.7.104) quem venceu, no lugar do "continua..."
+                Component more = Component.translatable(froggyWins ? "froggydude.duel.winner.froggy" : "froggydude.duel.winner.lookout");
+                float a2 = Math.min(a, Mth.clamp((t - titleAt - 14) / 8F, 0F, 1F));
+                pose.pushPose();
+                pose.translate(w / 2F, h / 2F + 20F, 0F);
+                pose.scale(1.5F, 1.5F, 1F);
+                gfx.drawString(mc.font, more, -mc.font.width(more) / 2, -4,
+                        0xFFFFFF | (Math.max(5, (int) (a2 * 255F)) << 24), false);
+                pose.popPose();
             }
         }
     }

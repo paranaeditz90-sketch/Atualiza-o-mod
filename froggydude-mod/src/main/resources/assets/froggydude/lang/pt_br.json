@@ -270,5 +270,9 @@
   "froggydude.duel.strike.froggy_bite": "a mordida do FroggyDude",
   "froggydude.duel.strike.lookout_punch": "o soco do Lookout3D",
   "froggydude.duel.strike.lookout_slam": "a pancada no chão do Lookout3D",
-  "froggydude.duel.strike.lookout_jump": "o pulo do Lookout3D"
+  "froggydude.duel.strike.lookout_jump": "o pulo do Lookout3D",
+  "froggydude.cmd.vs.won.froggy": "O FroggyDude venceu o Lookout3D (%s golpes acertaram).",
+  "froggydude.cmd.vs.won.lookout": "O Lookout3D venceu o FroggyDude (%s golpes acertaram).",
+  "froggydude.duel.winner.froggy": "o FroggyDude venceu",
+  "froggydude.duel.winner.lookout": "o Lookout3D venceu"
 }

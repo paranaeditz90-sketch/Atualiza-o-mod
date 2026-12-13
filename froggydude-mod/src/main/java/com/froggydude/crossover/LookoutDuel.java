@@ -7,6 +7,7 @@
  */
 package com.froggydude.crossover;
 
+import com.froggydude.entity.BloodFx;
 import com.froggydude.entity.FroggyState;
 import com.froggydude.entity.FroggydudeEntity;
 import com.froggydude.init.ModEntityTypes;
@@ -317,6 +318,10 @@ public final class LookoutDuel {
             finish(r);
             return;
         }
+        if (actResetAt >= 0L && r.level.getGameTime() >= actResetAt) {
+            actResetAt = -1L;
+            if (!r.lookoutGone) lookoutAct(r, "idle");
+        }
         if (t < cut) {
             place(r, t);
             if (t <= IMPACT) events(r, t);
@@ -521,6 +526,12 @@ public final class LookoutDuel {
      */
     private static void lookoutMove(Run r, String move) {
         if (r.lookoutGone) return;
+        // (v0.7.104, testado com o LookOut3D 2.0 de verdade) o /lookout3d attack só bate em JOGADOR e só na caçada do
+        // mod dele ("A player is required..."): a cena toca a animação do golpe direto (o "ato" sincronizado dele)
+        if (lookoutAct(r, move)) {
+            actResetAt = "laugh".equals(move) ? -1L : r.level.getGameTime() + ACT_TICKS;
+            return;
+        }
         MinecraftServer server = r.level.getServer();
         var dispatcher = server.getCommands().getDispatcher();
         if (dispatcher.getRoot().getChild("lookout3d") == null) {
@@ -536,6 +547,53 @@ public final class LookoutDuel {
         }
     }
 
+    /** Quanto o golpe dele fica tocando antes da cena devolver ele pro normal (o ato não acaba sozinho sem a IA dele). */
+    private static final int ACT_TICKS = 30;
+    /** Quando devolver o Lookout3D pro ato normal (tick do jogo), ou -1. */
+    private static long actResetAt = -1L;
+    private static boolean actWarned;
+
+    /**
+     * O golpe pela animação do mod dele: LookOutEntity.set(Act) (privado; o ato vai sincronizado pra quem assiste, com
+     * um número novo a cada vez, e o desenho dele toca o golpe). Só a animação: o dano e o resto quem faz é a cena. Se o
+     * mod dele mudar e isso não existir mais, volta pro comando (e a cena segue igual).
+     */
+    private static boolean lookoutAct(Run r, String move) {
+        String act = switch (move) {
+            case "punch" -> "SWING";
+            case "slam" -> "SLAM";
+            case "jump" -> "JUMP";
+            case "grab" -> "GRAB";
+            case "laugh" -> "LAUGH";
+            case "idle" -> "IDLE";
+            default -> null;
+        };
+        if (act == null) return false;
+        try {
+            Class<?> actCls = Class.forName("com.pkfl.lookout3d.entity.Act", false, r.lookout.getClass().getClassLoader());
+            Object value = actCls.getMethod("valueOf", String.class).invoke(null, act);
+            java.lang.reflect.Method set = null;
+            for (Class<?> c = r.lookout.getClass(); c != null && set == null; c = c.getSuperclass()) {
+                try {
+                    set = c.getDeclaredMethod("set", actCls);
+                } catch (NoSuchMethodException ignored) {
+                    // sobe pra classe de cima
+                }
+            }
+            if (set == null) throw new NoSuchMethodException("set(Act)");
+            set.setAccessible(true);
+            set.invoke(r.lookout, value);
+            LOGGER.info("[FroggyDude] duelo: golpe '{}' pela animação dele ({})", move, act);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            if (!actWarned) {
+                actWarned = true;
+                LOGGER.info("[FroggyDude] duelo: sem a animação dos golpes do mod dele ({}); tento o comando", e.toString());
+            }
+            return false;
+        }
+    }
+
     private static void at(ServerLevel lv, Entity e, SoundEvent s, float vol, float pitch) {
         lv.playSound(null, e.getX(), e.getY(), e.getZ(), s, SoundSource.HOSTILE, vol, pitch);
     }
@@ -544,6 +602,7 @@ public final class LookoutDuel {
 
     private static void finish(Run r) {
         if (run == r) run = null;
+        actResetAt = -1L;
         if (!r.lookoutGone && !r.lookout.isRemoved()) r.lookout.discard();
         r.lookoutGone = true;
         if (r.froggy.isAlive() && r.froggy.getFroggyState() == FroggyState.DUEL) {

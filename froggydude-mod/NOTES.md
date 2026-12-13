@@ -1,4 +1,4 @@
-# Froggydude - v0.7.103: FroggyDude vs Lookout3D, o começo novo (sobre a v0.7.102)
+# Froggydude - v0.7.104: FroggyDude vs Lookout3D, a luta inteira (sobre a v0.7.103)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,33 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.103):
+O que testar agora (v0.7.104):
+- **FroggyDude vs Lookout3D, a luta inteira** (LM 12/12; a câmera pelo vídeo de referência da luta do Ajthebold que o
+  LM mandou em 13/12). Sem a voz se o jar vier do GitHub sem o segredo FROGGY_VOZ_URL.
+  - Depois do primeiro golpe a luta continua até ter vencedor: troca de golpes (do sapo: mordida, pulo em cima e
+    chicote da língua; do Lookout3D: soco, pancada no chão, pulo e agarrão), com acerto e erro (quem erra dá um mortal
+    pra trás ou um passo atrás).
+  - Golpe final: se o sapo vence, pula nele, o Lookout3D cai de costas, o sapo soca 5 vezes e uiva. Se o Lookout3D
+    vence, agarra o sapo, esmaga no chão e ri.
+  - Quem vence é o mesmo de `/froggydude vs lookout3d chances` (mesmo mundo, mesmo vencedor). Quanto maior a folga,
+    menos golpes o perdedor aguenta (de 2 a 5).
+  - **A câmera**, como na referência: um corte a cada ~2 s. De lado com os dois no quadro, por cima do ombro de quem
+    ataca, rente ao chão quando alguém cai, de baixo pra cima com o vencedor em cima do perdedor e, no fim, o vencedor
+    sozinho, de baixo, girando devagar. O sapo fica sempre na esquerda da tela e o Lookout3D na direita. Cada pancada
+    treme a câmera e dá um soco de zoom.
+  - O Lookout3D cai de costas no golpe final (o mod dele não tem animação de cair: a gente gira o desenho dele).
+  - No fim: o preto, a pancada e o título com quem venceu, no lugar do "continua...". O chat diz quem venceu e
+    quantos golpes acertaram.
+  - **Testado com o LookOut3D 2.0 de verdade** (o jar que o LM mandou; só no Minecraft de teste, fora do repo): o mod
+    acha a criatura dele sozinho (`lookout3d:lookout3d`). O `/lookout3d attack` não serve pra cena (só bate em jogador
+    e só na caçada do mod dele), então a cena toca a animação do golpe direto (o agarrão, a pancada, o pulo, o braço e
+    a risada dele); o dano e os efeitos são da cena. Se uma versão nova do mod dele mudar isso, a cena segue sem a
+    animação do golpe.
+  - O tombo no golpe final funciona com o desenho próprio dele (ele não usa o do Minecraft nem o do GeckoLib): o jogo
+    desenha ele de novo, deitado de costas, só naquele momento.
+- Protocolo de rede 17 (o pacote do duelo leva a luta inteira).
+
+O que tinha pra testar na v0.7.103:
 - **FroggyDude vs Lookout3D, o começo novo** (LM 12/12, depois de testar a 0.7.102). Sem a voz se o jar vier do
   GitHub sem o segredo FROGGY_VOZ_URL (o uivo vira o do lobo).
   - Os dois nascem JÁ de frente um pro outro e não giram mais (antes nasciam virados pro lado errado e viravam):

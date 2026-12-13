@@ -23,7 +23,8 @@ public final class ModNetwork {
     // (v0.7.101) 15: dado novo sincronizado do FroggyDude (a disparada da raiva 2) e o estado novo FLIP_UP. Com versões
     // diferentes, o cliente leria os dados dele trocados; com o número novo, o Forge recusa a entrada e diz o motivo.
     // (v0.7.102) 16: o pacote do duelo com o Lookout3D (11), um dado sincronizado novo e o estado DUEL.
-    private static final String PROTOCOL = "16";
+    // (v0.7.104) 17: o pacote do duelo leva a luta inteira (corte, ko, vencedor, planos, pancadas).
+    private static final String PROTOCOL = "17";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModEntityTypes.MOD_ID, "main"),

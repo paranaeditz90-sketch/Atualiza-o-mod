@@ -270,5 +270,9 @@
   "froggydude.duel.strike.froggy_bite": "FroggyDude's bite",
   "froggydude.duel.strike.lookout_punch": "Lookout3D's punch",
   "froggydude.duel.strike.lookout_slam": "Lookout3D's ground slam",
-  "froggydude.duel.strike.lookout_jump": "Lookout3D's jump"
+  "froggydude.duel.strike.lookout_jump": "Lookout3D's jump",
+  "froggydude.cmd.vs.won.froggy": "FroggyDude beat Lookout3D (%s hits landed).",
+  "froggydude.cmd.vs.won.lookout": "Lookout3D beat FroggyDude (%s hits landed).",
+  "froggydude.duel.winner.froggy": "FroggyDude wins",
+  "froggydude.duel.winner.lookout": "Lookout3D wins"
 }
