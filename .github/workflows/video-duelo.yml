@@ -57,7 +57,7 @@ jobs:
       - name: Opções do Minecraft de teste (leve, sem as telas da primeira vez)
         run: |
           mkdir -p run
-          printf '%s\n' 'renderDistance:6' 'simulationDistance:6' 'graphicsMode:0' 'maxFps:60' 'enableVsync:false' \
+          printf '%s\n' 'renderDistance:6' 'simulationDistance:6' 'graphicsMode:0' 'maxFps:30' 'enableVsync:false' \
             'guiScale:2' 'fov:0.0' 'onboardAccessibility:false' 'tutorialStep:none' 'skipMultiplayerWarning:true' \
             'joinedFirstServer:true' 'soundCategory_master:1.0' 'soundCategory_music:0.0' 'pauseOnLostFocus:false' \
             'narrator:0' > run/options.txt
@@ -77,8 +77,8 @@ jobs:
             sleep 1
           done
           date +%s%3N > "$RUNNER_TEMP/gravacao-inicio.txt"
-          ffmpeg -nostdin -y -loglevel warning -f x11grab -video_size 1280x720 -framerate 30 -i :99 \
-            -f pulse -i cine.monitor -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k \
+          ffmpeg -nostdin -y -loglevel warning -thread_queue_size 1024 -f x11grab -draw_mouse 0 -video_size 1280x720 -framerate 30 -i :99 \
+            -thread_queue_size 1024 -f pulse -i cine.monitor -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k \
             "$RUNNER_TEMP/bruto.mkv" &
           REC=$!
           wait $GAME || true

@@ -75,6 +75,10 @@ public final class CineTest {
             mc.stop();
             return;
         }
+        if (total % 20 == 0 && stage >= 2) {
+            // quadros por segundo de verdade (o vídeo travado: medir onde pesa)
+            System.out.println("[CINETEST] fps=" + mc.getFps() + " etapa=" + stage + " " + mc.fpsString);
+        }
         if (total % 100 == 0) {
             System.out.println("[CINETEST] etapa " + stage + ", tela: " + (mc.screen == null ? "nenhuma" : mc.screen.getClass().getName()));
         }
