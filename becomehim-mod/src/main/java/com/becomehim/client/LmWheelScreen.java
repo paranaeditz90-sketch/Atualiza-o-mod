@@ -198,12 +198,12 @@ public class LmWheelScreen extends Screen {
         return a.name().toLowerCase(java.util.Locale.ROOT);
     }
 
-    /** O ícone do gomo (textures/gui/wheel/ID.png, 96x96 com fundo transparente), centrado. */
+    /** O ícone do gomo (96x96 com fundo transparente, com a skin de quem joga: LmWheelIcons), centrado. */
     private void icon(GuiGraphics gfx, String id, int x, int y, int size) {
         if (size < 8) return;
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        gfx.blit(BecomeHim.id("textures/gui/wheel/" + id + ".png"), x - size / 2, y - size / 2, size, size, 0F, 0F,
+        gfx.blit(LmWheelIcons.icon(id), x - size / 2, y - size / 2, size, size, 0F, 0F,
                 ICON_TEX, ICON_TEX, ICON_TEX, ICON_TEX);
         RenderSystem.disableBlend();
     }

@@ -57,7 +57,12 @@ final class LmAnimController extends AnimationController<LmAnimatable> {
             float ph = -1F;
             if (PILE_LIE.equals(name)) ph = LmActsClient.pileAnimTicks(p, Minecraft.getInstance().getFrameTime());
             // (v0.3.5) a marreta e os socos montado: o punho bate na hora da pancada (e do som de crítico)
-            else if (SKY_SMASH.equals(name)) ph = LmActsClient.smashAnimTicks(p, Minecraft.getInstance().getFrameTime());
+            else if (SKY_SMASH.equals(name)) {
+                float pt = Minecraft.getInstance().getFrameTime();
+                ph = LmActsClient.smashAnimTicks(p, pt);
+                // (0.7.1) sem marreta de verdade: o soco normal, uma pancada por clique
+                if (ph < 0F) ph = LmPunch.animTicks(p, pt);
+            }
             if (ph >= 0F) this.elapsed = ph;
         }
         return this.elapsed;

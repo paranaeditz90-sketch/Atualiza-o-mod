@@ -91,14 +91,47 @@ final class LmSkinAlpha {
         RETRY.clear();
     }
 
+    /** Lê a imagem da skin e passa pra quem converte (a imagem é fechada depois, se for nossa). */
+    interface Reader<T> {
+        @Nullable
+        T apply(NativeImage img, boolean legacyHack);
+    }
+
     @Nullable
     private static boolean[] read(ResourceLocation loc) {
+        return read(loc, LmSkinAlpha::alpha);
+    }
+
+    /**
+     * Os pixels da skin no layout 64x64 (ABGR, como o NativeImage guarda), pra montar o ícone da roda
+     * com a skin do jogador. Skin HD é reduzida; a antiga 64x32 não convertida dá null (quem usa cai no
+     * ícone fixo). Sem cache: quem chama guarda o resultado.
+     */
+    @Nullable
+    static int[] pixels(ResourceLocation loc) {
+        return read(loc, LmSkinAlpha::rgba);
+    }
+
+    @Nullable
+    private static int[] rgba(NativeImage img, boolean legacyHack) {
+        int w = img.getWidth(), h = img.getHeight();
+        if (w < N || h != w || w % N != 0) return null;
+        int s = w / N;
+        int[] out = new int[N * N];
+        for (int y = 0; y < N; y++) {
+            for (int x = 0; x < N; x++) out[y * N + x] = img.getPixelRGBA(x * s, y * s);
+        }
+        return out;
+    }
+
+    @Nullable
+    private static <T> T read(ResourceLocation loc, Reader<T> conv) {
         Minecraft mc = Minecraft.getInstance();
         AbstractTexture tex = mc.getTextureManager().getTexture(loc, null);
         try {
             if (tex instanceof DynamicTexture dt) {
                 NativeImage img = dt.getPixels();
-                return img == null ? null : alpha(img, false);
+                return img == null ? null : conv.apply(img, false);
             }
             if (tex instanceof HttpTexture http) {
                 File file = HTTP_FILE == null ? null : (File) HTTP_FILE.get(http);
@@ -106,11 +139,11 @@ final class LmSkinAlpha {
                 try (InputStream in = new FileInputStream(file)) {
                     if (HTTP_LOAD != null) {
                         try (NativeImage img = (NativeImage) HTTP_LOAD.invoke(http, in)) {
-                            return img == null ? null : alpha(img, false);
+                            return img == null ? null : conv.apply(img, false);
                         }
                     }
                     try (NativeImage img = NativeImage.read(in)) {
-                        return alpha(img, true);
+                        return conv.apply(img, true);
                     }
                 }
             }
@@ -118,7 +151,7 @@ final class LmSkinAlpha {
             Optional<Resource> res = mc.getResourceManager().getResource(loc);
             if (res.isEmpty()) return null;
             try (InputStream in = res.get().open(); NativeImage img = NativeImage.read(in)) {
-                return alpha(img, true);
+                return conv.apply(img, true);
             }
         } catch (Exception | LinkageError e) {
             return null;

@@ -763,6 +763,22 @@ public final class LmAttacks {
     }
 
     /** O soco normal (em pé) encostou: se virou a finalização, o soco não acontece. */
+    /**
+     * (0.7.1) Limite do soco normal transformado: no máximo 1 golpe a cada MELEE_GAP ticks (4 por segundo), clique o
+     * quanto clicar (auto click não mata na hora nem sorteia a finalização a cada clique). O que passar disso só anima.
+     */
+    public static final int MELEE_GAP = 5;
+    private static final Map<UUID, Long> MELEE_LAST = new HashMap<>();
+
+    public static boolean meleeTooFast(ServerPlayer p) {
+        if (!LmModes.get(p).froggy()) return false;
+        long now = p.level().getGameTime();
+        Long last = MELEE_LAST.get(p.getUUID());
+        if (last != null && now >= last && now - last < MELEE_GAP) return true;
+        MELEE_LAST.put(p.getUUID(), now);
+        return false;
+    }
+
     public static boolean melee(ServerPlayer p, LivingEntity t) {
         if (!LmModes.get(p).froggy() || !free(p) || !canHit(p, t, 6.0D)) return false;
         return tryFinish(p, t);
@@ -1196,6 +1212,7 @@ public final class LmAttacks {
     public static void forget(Player p) {
         FEEDS.remove(p.getUUID());
         HEAD_LAST.remove(p.getUUID());
+        MELEE_LAST.remove(p.getUUID());
         Act gone = ACTS.remove(p.getUUID());
         if (gone != null) release(p, gone);
         LAST.remove(p.getUUID());
@@ -1218,6 +1235,7 @@ public final class LmAttacks {
     public static void clear() {
         FEEDS.clear();
         HEAD_LAST.clear();
+        MELEE_LAST.clear();
         for (Act a : ACTS.values()) {
             if (a.tongue != null) a.tongue.release();
         }

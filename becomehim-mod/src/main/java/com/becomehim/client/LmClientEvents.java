@@ -326,6 +326,8 @@ public final class LmClientEvents {
         LmMoves.clear();
         LmCamera.reset();
         STRIDES.clear();
+        LmPunch.clear();
+        LmWheelIcons.forget();
         charged = false;
         charge = 0;
     }

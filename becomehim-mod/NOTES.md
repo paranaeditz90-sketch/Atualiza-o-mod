@@ -11,13 +11,36 @@ A diferença pro BecomeLM: no lugar da mordida que segura e sacode (o LM é um c
 O resto (galope, em pé, fase 2, pulo alto, pulo do céu, marreta, monte, finalização, nado, lava, parede, câmeras) é
 o mesmo do BecomeLM 0.3.9 (ver `../becomelm-mod/NOTES.md`).
 
+## v0.7.1 — correções do 1º teste e a roda com a skin (ainda não testada no jogo)
+
+Rede a mesma da 0.7.0 ("7").
+- **Agachar** em pé **andando**: **igual jogador** (o tronco inclina ~29° no quadril, a cabeça olha reto, os joelhos
+  dobram um pouco): `sneak_walk` = o `walk` com a mesma inclinação. Saiu o agachar "de jogador" por cima da animação,
+  que estava com o sinal trocado (o tronco ia pra trás). A pose de flexão do FroggyDude não foi usada: o LM não quer.
+- **Preparo do pulo alto** (Em pé, **parado** segurando o agachar): toca o começo do pulo (`sky_prep` = `sky_drop`
+  de 0 a 0,7 s) e **trava** naquela pose até apertar pular; soltar o agachar cancela. 0,7 s = os 14 ticks da carga,
+  então a poeirinha sai quando ele trava. Pulando, o `sky_air` continua dali (agora cortado no 0,7 s, não no 0,4 s),
+  sem voltar a pose. Pose escolhida pelo LM no print da prévia. No galope o agachar continua o de carregar o pulo
+  alto, com as mãos no chão.
+- **Bater em pé** (Em pé e Fase 2, batendo no ar ou num bicho sem o golpe da marreta): sai a **martelada** do emote
+  (`sky_smash`) e ela **continua direto** enquanto tu bate, sem travar entre um golpe e outro (`LmPunch`). Parou de
+  bater, ainda martela 0,6 s e termina o golpe do meio antes de voltar. No máximo 4 golpes por segundo na tela, por
+  mais que clique (o ritmo que o LM escolheu na prévia).
+- **Limite contra auto click**: transformado, o soco normal bate no máximo 4 vezes por segundo (1 a cada 5 ticks, no
+  servidor: `LmAttacks.meleeTooFast`); o clique a mais só anima. Assim o auto click não mata na hora nem sorteia a
+  finalização a cada clique. A marreta de verdade já tinha o ritmo dela (do servidor), o clique não acelera. Saiu o soco "de jogador", que batia pra trás. A marreta de verdade (bicho perto, derruba e
+  martela enquanto segura) continua como era, no tempo do servidor. No galope o ataque não mudou.
+- **Roda com a skin de quem joga**: os ícones são montados no jogo a partir de um mapa pronto
+  (`textures/gui/wheel_map/`, ver `tools/fotos_roda.py`) e da skin do jogador (`LmSkinAlpha.pixels`). Sem conseguir
+  ler a skin (baixando, skin antiga 64x32), usa o ícone fixo e tenta de novo em 5 s.
+
 ## v0.7.0 — as animações do emote e a roda nova (ainda não testada no jogo)
 
 Rede "7".
 - **Animações atualizadas** com as do FroggyDude 0.7.101 (as do emote do Essential): o galope de 4 (`run`), a fase 2
   (`contort`, `contort_hold`, `run_frenzy`), a **marreta** (`sky_smash` = o `smash` do emote remontado no tempo daqui:
   2 golpes em 0,5 s, impacto aos 0,10 e 0,35 s; o relógio do golpe não mudou) e o **pulo do céu** (`sky_air` = o
-  `sky_drop` novo cortado no 0,4 s em que ele sai do chão). O `sky_air`/`sky_drop` congelados (tools/frozen) não são
+  `sky_drop` novo cortado no 0,4 s em que ele sai do chão; na 0.7.1 passou pro 0,7 s, depois do preparo). O `sky_air`/`sky_drop` congelados (tools/frozen) não são
   mais usados. Refazer: `python3 tools/make_anims.py`.
 - **Gestos novos na roda**: uivar (`intro`, 4,2 s), glitch (`rage2`, 1,6 s), raiva do céu (`sky_tip` e o loop
   `sky_rise`; liga/desliga, para ao atacar; quem sobe é o desenho) e mortal (`backflip`: o mortal do emote começando em

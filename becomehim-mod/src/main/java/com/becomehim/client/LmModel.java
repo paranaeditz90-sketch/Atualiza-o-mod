@@ -95,7 +95,9 @@ public class LmModel extends GeoModel<LmAnimatable> {
             // sem isso o GeckoLib não volta a cabeça pra pose e o olhar ia somando a cada quadro
             head.resetStateChanges();
         }
-        if (mode == LmMode.STAND && !busy) playerMoves(p, state);
+        // (0.7.1) o agachar e o soco do jogador por cima da animação saíram: agachado agora é o preparo do pulo
+        // (jump_prep) e o soco é a marreta (LmPunch). Os dois estavam com o sinal trocado (o tronco ia pra trás e o
+        // braço batia pra trás): neste modelo rotX + leva o alto do osso pra trás.
         tongue(p, state);
         // sem o braço esquerdo (arrancado): o osso some
         CoreGeoBone leftArm = getAnimationProcessor().getBone("left_arm");
@@ -130,35 +132,5 @@ public class LmModel extends GeoModel<LmAnimatable> {
         // (no teste com "-" a cabeça baixava: neste modelo rotX + levanta a cara)
         head.setRotX(head.getRotX() + up * k * Mth.DEG_TO_RAD);
         head.resetStateChanges();
-    }
-
-    /** Em pé: o agachar e o soco/pôr bloco por cima da animação, como o jogador. */
-    private void playerMoves(AbstractClientPlayer p, AnimationState<LmAnimatable> state) {
-        boolean crouch = p.isCrouching();
-        float swing = p.getAttackAnim(state.getPartialTick());
-        if (!crouch && swing <= 0F) return;
-        CoreGeoBone root = getAnimationProcessor().getBone("root");
-        CoreGeoBone waist = getAnimationProcessor().getBone("waist");
-        CoreGeoBone head = getAnimationProcessor().getBone("head");
-        CoreGeoBone right = getAnimationProcessor().getBone("right_arm");
-        CoreGeoBone left = getAnimationProcessor().getBone("left_arm");
-        if (root == null || waist == null || head == null || right == null || left == null) return;
-        if (crouch) {
-            waist.setRotX(waist.getRotX() + 0.5F);
-            head.setRotX(head.getRotX() - 0.5F);
-            root.setPosY(root.getPosY() - 3.5F);
-            right.setRotX(right.getRotX() + 0.4F);
-            left.setRotX(left.getRotX() + 0.4F);
-        }
-        if (swing > 0F) {
-            float s = Mth.sin(swing * Mth.PI);
-            right.setRotX(right.getRotX() - s * 1.5F - Mth.sin(Mth.sqrt(swing) * Mth.PI) * 0.4F);
-            right.setRotY(right.getRotY() + Mth.sin(Mth.sqrt(swing) * Mth.TWO_PI) * 0.2F);
-        }
-        root.resetStateChanges();
-        waist.resetStateChanges();
-        head.resetStateChanges();
-        right.resetStateChanges();
-        left.resetStateChanges();
     }
 }

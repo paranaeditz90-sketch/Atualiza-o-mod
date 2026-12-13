@@ -1,9 +1,14 @@
-"""(Become HIM... 0.7.0) Os ícones da roda: um "print" do movimento de cada ação, tirado da animação de verdade.
+"""(Become HIM... 0.7.0/0.7.1) Os ícones da roda: um "print" do movimento de cada ação, tirado da animação de verdade.
 
 O corpo é o do mod (lm.geo.json, a skin no mapa de jogador, base + camada de fora), posado com a animação
 (lm.animation.json, depois do make_anims.py) no instante que mais mostra o que a ação faz, e desenhado de um ângulo
 escolhido pra cada uma. A conta dos ossos é a do rig.py do mod da IA (medida no jogo). A skin dos ícones é a do
-FroggyDude (froggydude_normal_0.png do mod da IA): no jogo o corpo usa a skin de quem joga, mas o ícone é o "ele".
+FroggyDude (froggydude_normal_0.png do mod da IA): é o ícone fixo, usado quando não dá pra ler a skin de quem joga.
+
+(0.7.1) Junto sai o "mapa" de cada ícone (textures/gui/wheel_map/ID.png): a mesma foto 3x maior, em três quadros
+[camada de dentro | camada de fora | extras], onde cada pixel diz de qual pixel da skin vem (vermelho = coluna,
+verde = linha, azul = luz, 200 = 100%). O jogo junta o mapa com a skin do jogador (client/LmWheelIcons.java) e a
+roda mostra o movimento com a skin dele.
 
 Uso (da pasta do repositório):
     python3 becomehim-mod/tools/fotos_roda.py            # grava os PNG em textures/gui/wheel/
@@ -30,8 +35,10 @@ ANIM = os.path.join(RES, 'animations', 'lm.animation.json')
 SKIN = os.path.join(REPO, 'froggydude-mod', 'src', 'main', 'resources', 'assets', 'froggydude', 'textures', 'entity',
                     'froggydude_normal_0.png')
 OUT = os.path.join(RES, 'textures', 'gui', 'wheel')
+OUT_MAP = os.path.join(RES, 'textures', 'gui', 'wheel_map')
 SIZE = 96          # o PNG final
 SS = 4             # desenha 4x maior e reduz (borda lisa)
+MAP_SS = 3         # o mapa da skin (wheel_map/): 3x maior; o jogo tira a média de cada 3x3
 
 # id do ícone: (animação, segundo, ângulo da câmera em graus (0 = de frente, 90 = do lado direito dele),
 #               altura do olho da câmera (blocos), extra)
@@ -171,10 +178,13 @@ def shade_of(n):
     return 0.78 + 0.22 * max(0.0, n[1]) + 0.12 * abs(n[0]) - 0.18 * abs(n[2]) - 0.2 * max(0.0, -n[1])
 
 
-def render(pose, az, eye, skin, cubes, size=SIZE, tongue=0.0, fill=0.86, ceiling=False):
-    """Desenha o corpo posado; devolve RGBA (fundo transparente) já enquadrado e reduzido."""
+def render(pose, az, eye, skin, cubes, size=SIZE, tongue=0.0, fill=0.86, ceiling=False, mapa=False):
+    """Desenha o corpo posado; devolve RGBA (fundo transparente) já enquadrado e reduzido.
+
+    Com mapa=True, em vez da foto devolve o "mapa" que o jogo usa pra pôr a skin de quem joga no ícone (ver
+    map_panels): MAP_SS vezes maior, sem reduzir e sem contorno (o jogo reduz e contorna)."""
     fr = frames(pose)
-    big = size * SS
+    big = size * (MAP_SS if mapa else SS)
     tex = np.array(skin)
     # pontos do corpo no mundo (blocos) pra enquadrar
     polys = []
@@ -202,7 +212,9 @@ def render(pose, az, eye, skin, cubes, size=SIZE, tongue=0.0, fill=0.86, ceiling
             for j in range(ih):
                 for i in range(iw):
                     px = tex[int(tv) + j, int(tu) + i]
-                    if px[3] < 16:
+                    if mapa:
+                        px = (int(tu) + i, int(tv) + j, 0, 255)   # no mapa: qual pixel da skin vai ali
+                    elif px[3] < 16:
                         continue
                     a0, a1 = i / iw, (i + 1) / iw
                     b0, b1 = j / ih, (j + 1) / ih
@@ -244,11 +256,18 @@ def render(pose, az, eye, skin, cubes, size=SIZE, tongue=0.0, fill=0.86, ceiling
         pp = [cam.project(p) for p in q]
         z = sum(x[1] for x in pp) / 4 - (0.002 if outer else 0.0)
         s = shade_of(n)
+        if mapa:
+            # vermelho = u, verde = v, azul = a luz (x200), e se é a camada de fora
+            items.append((z, [tuple(x[0] * scale + off) for x in pp], (int(col[0]), int(col[1]),
+                                                                       int(min(255, round(s * 200)))), outer))
+            continue
         items.append((z, [tuple(x[0] * scale + off) for x in pp], tuple(int(min(255, ch * s)) for ch in col)))
     if tongue > 0:
         a = cam.project(mouth)
         b = cam.project(end)
         items.append((min(a[1], b[1]) - 0.5, ('line', tuple(a[0] * scale + off), tuple(b[0] * scale + off)), TONGUE))
+    if mapa:
+        return map_panels(img, items, big)
     for _, pts, col in sorted(items, key=lambda it: -it[0]):
         if pts[0] == 'line':
             d.line([pts[1], pts[2]], fill=col + (255,), width=max(2, int(big * 0.035)))
@@ -258,6 +277,41 @@ def render(pose, az, eye, skin, cubes, size=SIZE, tongue=0.0, fill=0.86, ceiling
             d.polygon(pts, fill=col + (255,), outline=col + (255,))
     small = img.resize((size, size), Image.LANCZOS)
     return outline(small)
+
+
+def map_panels(extras, items, big):
+    """Três quadros lado a lado, do tamanho big: [corpo de dentro | camada de fora | extras].
+
+    Corpo de dentro: em cada ponto, o pixel da skin (R = u, G = v, 0 a 63) e a luz (B / 200) da face de dentro mais
+    perto. Camada de fora: o mesmo, só onde a camada de fora (chapéu, jaqueta, mangas, calça) é o que está na frente
+    de tudo; se a skin de quem joga não tem pixel ali, o jogo usa o de dentro. Extras: o que não é skin (a língua, o
+    teto), em cor de verdade, só onde está na frente do corpo."""
+    inner = Image.new('RGBA', (big, big), (0, 0, 0, 0))
+    outer = Image.new('RGBA', (big, big), (0, 0, 0, 0))
+    di, do, de = ImageDraw.Draw(inner), ImageDraw.Draw(outer), ImageDraw.Draw(extras)
+    clear = (0, 0, 0, 0)
+    for it in sorted(items, key=lambda it: -it[0]):
+        pts, col = it[1], it[2]
+        if pts[0] == 'line':
+            w = max(2, int(big * 0.035))
+            r = big * 0.03
+            for dd, c in ((de, col + (255,)), (do, clear), (di, clear)):
+                dd.line([pts[1], pts[2]], fill=c, width=w)
+                dd.ellipse([pts[2][0] - r, pts[2][1] - r, pts[2][0] + r, pts[2][1] + r], fill=c)
+            continue
+        is_outer = it[3]
+        c = col + (255,)
+        de.polygon(pts, fill=clear, outline=clear)
+        if is_outer:
+            do.polygon(pts, fill=c, outline=c)
+        else:
+            di.polygon(pts, fill=c, outline=c)
+            do.polygon(pts, fill=clear, outline=clear)
+    out = Image.new('RGBA', (big * 3, big), (0, 0, 0, 0))
+    out.paste(inner, (0, 0))
+    out.paste(outer, (big, 0))
+    out.paste(extras, (big * 2, 0))
+    return out
 
 
 def outline(img):
@@ -309,6 +363,10 @@ def main(argv):
         im = render(sample(anims[name], t), az, eye, skin, cubes, tongue=extra.get('tongue', 0),
                     ceiling=extra.get('ceiling', False))
         im.save(os.path.join(OUT, key + '.png'))
+        mp = render(sample(anims[name], t), az, eye, skin, cubes, tongue=extra.get('tongue', 0),
+                    ceiling=extra.get('ceiling', False), mapa=True)
+        os.makedirs(OUT_MAP, exist_ok=True)
+        mp.save(os.path.join(OUT_MAP, key + '.png'), optimize=True)
         imgs.append(im)
         labels.append(key)
     print('ok:', OUT, len(imgs), 'ícones')

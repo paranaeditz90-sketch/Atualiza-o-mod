@@ -29,11 +29,16 @@ FROZEN = {
     'finisher_r': os.path.join(ROOT, 'tools', 'frozen', 'finisher_r.json'),
 }
 
+# (0.7.1) o preparo do pulo alto (LM, print do sky_drop aos 0,70 s): segurando o agachar parado no Em pé, toca o
+# começo do pulo e trava nessa pose até apertar pular. 0,7 s = os 14 ticks da carga (LmClientEvents.CHARGE).
+SKY_PREP = 0.7
+
 # nova animação: (original, segundo em que começa)
 CUTS = {
     'leap_air': ('jump_pin', 0.2),     # o bote, já esticado no ar
     'high_air': ('high_jump', 0.25),   # o pulo alto
-    'sky_air': ('sky_drop', 0.4),      # o pulo super alto (cai em cima): já no ar, os braços jogados pra trás
+    # (0.7.1) o pulo super alto continua de onde o preparo (sky_prep) travou, sem voltar a pose
+    'sky_air': ('sky_drop', SKY_PREP),  # o pulo super alto (cai em cima): já no ar, os braços jogados pra trás
 }
 
 
@@ -499,6 +504,41 @@ def backflip(src):
     return out
 
 
+# (0.7.1) o preparo do pulo: segurando o agachar ele fica parado agachado, as mãos no chão e as pernas pra trás, pronto
+# pra saltar (o começo do pulo alto do mod da IA, congelado). O salto só sai quando pula (o sky_air / o pulo de sempre).
+# (0.7.1) Agachado igual jogador (o pedido do LM: "agachar é agachar", não a flexão do FroggyDude). O jogo inclina o
+# tronco 0,5 rad (~29°) pra frente e os braços acompanham quase junto (0,4 rad); aqui o tronco dobra no quadril
+# (waist), a cabeça compensa pra olhar reto e o corpo desce um pouco. Parado ele faz o preparo do pulo (sky_prep); andando: o "walk" com a mesma
+# inclinação somada ("sneak_walk").
+SNEAK = {
+    'root': {'position': [0.0, -1.5, 0.0]},
+    'waist': {'rotation': [29.0, 0.0, 0.0]},
+    'head': {'rotation': [-29.0, 0.0, 0.0]},
+    'right_arm': {'rotation': [-6.0, 0.0, 3.0]},
+    'left_arm': {'rotation': [-6.0, 0.0, -3.0]},
+    'right_leg': {'rotation': [-8.0, 0.0, 0.0]},
+    'left_leg': {'rotation': [-8.0, 0.0, 0.0]},
+    'right_shin': {'rotation': [14.0, 0.0, 0.0]},
+    'left_shin': {'rotation': [14.0, 0.0, 0.0]},
+}
+
+
+def sneak_walk(walk):
+    """O andar com a inclinação do agachado somada (pernas e balanço do passo continuam os do walk)."""
+    out = json.loads(json.dumps(walk))
+    length = out['animation_length']
+    for bone, chans in SNEAK.items():
+        for ch, v in chans.items():
+            if bone.endswith('_leg') and ch == 'rotation':
+                v = [0.0, 0.0, 0.0]  # a perna é a do passo
+            frames = out['bones'].setdefault(bone, {}).get(ch)
+            if not isinstance(frames, dict):
+                frames = {'0.0': [0.0, 0.0, 0.0], str(length): [0.0, 0.0, 0.0]}
+            out['bones'][bone][ch] = {k: [round(x + y, 3) for x, y in zip(fv, v)] for k, fv in frames.items()}
+    out['loop'] = True
+    return out
+
+
 def main():
     with open(SRC) as f:
         data = json.load(f)
@@ -508,6 +548,8 @@ def main():
     anims.update(json.loads(json.dumps(EXTRA)))
     anims['sky_smash'] = emote_smash(anims['smash'])
     anims['backflip'] = backflip(anims['ragdoll_flip'])
+    anims['sky_prep'] = segment(anims['sky_drop'], 0.0, SKY_PREP, False)
+    anims['sneak_walk'] = sneak_walk(anims['walk'])
     for name, path in FROZEN.items():
         with open(path) as f:
             anims[name] = json.load(f)

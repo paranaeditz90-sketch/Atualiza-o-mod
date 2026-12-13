@@ -20,6 +20,10 @@ final class LmAnims {
     static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
     static final RawAnimation RUN = RawAnimation.begin().thenLoop("run");
     static final RawAnimation CROUCH_IDLE = RawAnimation.begin().thenLoop("crouch_idle");
+    /** (0.7.1) Em pé e agachado: igual jogador (tronco inclinado), parado e andando. */
+    // (0.7.1) segurando o agachar parado no Em pé: o começo do pulo alto, travado até pular
+    static final RawAnimation SKY_PREP = RawAnimation.begin().thenPlayAndHold("sky_prep");
+    static final RawAnimation SNEAK_WALK = RawAnimation.begin().thenLoop("sneak_walk");
     /** (v0.3.9) Nadando: o dardo do vídeo (a mesma animação do mod da IA). */
     static final RawAnimation SWIM = RawAnimation.begin().thenLoop("swim");
     static final RawAnimation CLIMB = RawAnimation.begin().thenLoop("climb");
@@ -165,6 +169,11 @@ final class LmAnims {
         LmMove move = LmMoves.airborne(p);
         boolean moving = groundSpeed(p) > MOVING;
         if (p.onClimbable() && !p.onGround()) return CLIMB;
+        // (0.7.1) em pé (e na fase 2), o soco normal é a marreta, no ritmo dos cliques (LmPunch)
+        if ((mode == LmMode.STAND || mode == LmMode.FRENZY) && move != LmMove.SKY && move != LmMove.POUNCE
+                && LmPunch.active(p, net.minecraft.client.Minecraft.getInstance().getFrameTime())) {
+            return SMASH;
+        }
         if (move == LmMove.SKY) return SKY;
         if (move == LmMove.POUNCE) return LEAP;
         if (mode == LmMode.GALLOP) {
@@ -175,6 +184,9 @@ final class LmAnims {
             return CROUCH_IDLE;
         }
         if (mode == LmMode.FRENZY) return moving ? FRENZY_RUN : FRENZY_IDLE;
+        // (0.7.1) agachado andando: igual jogador; parado: o preparo do pulo alto, travado até pular (soltar cancela).
+        // No galope o agachar continua sendo o de carregar o pulo alto, com as mãos no chão.
+        if (p.isShiftKeyDown() && p.onGround()) return moving ? SNEAK_WALK : SKY_PREP;
         return moving ? WALK : IDLE;
     }
 

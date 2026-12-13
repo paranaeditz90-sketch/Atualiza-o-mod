@@ -213,6 +213,9 @@ public final class LmAttackClient {
             if (tryPile(mc, p)) {
                 event.setCanceled(true);
                 event.setSwingHand(false);
+            } else if (LmModes.get(p) == LmMode.STAND || LmModes.get(p) == LmMode.FRENZY) {
+                // (0.7.1) o soco normal vira a marreta, uma pancada por clique (o golpe do vanilla continua)
+                LmPunch.click(p);
             }
             return;
         }

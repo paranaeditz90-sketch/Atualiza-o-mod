@@ -124,9 +124,9 @@ public final class LmServerEvents {
     /** O soco normal (em pé) também pode virar a finalização, raríssimo. */
     @SubscribeEvent
     public static void onMelee(AttackEntityEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p && event.getTarget() instanceof LivingEntity t
-                && LmAttacks.melee(p, t)) {
-            event.setCanceled(true);
+        if (event.getEntity() instanceof ServerPlayer p && event.getTarget() instanceof LivingEntity t) {
+            // (0.7.1) auto click: passou do limite de golpes por segundo, o clique não bate
+            if (LmAttacks.meleeTooFast(p) || LmAttacks.melee(p, t)) event.setCanceled(true);
         }
     }
 
