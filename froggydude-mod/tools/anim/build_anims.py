@@ -1696,6 +1696,12 @@ ANIMS["ragdoll_flip"] = _sem_volta(animation(1.85, _RFL, "hold_on_last_frame", g
 _FFL = [(0.0, flexao_pose(0.0))] + [(round(t - BF_AGACHA + BF_SALTA, 4), p) for t, p in _BF if t >= BF_AGACHA - 1e-9]
 ANIMS["feast_flip"] = _sem_volta(animation(1.85, _FFL, "hold_on_last_frame", ground=False))
 
+# (v0.7.106, LM 13/12: "o froggydude mod vai ter as mesmas animações que o jogador tem quando lookout3d pega ele")
+# Agarrado pelo Lookout3D: o corpo reto e parado, em pé como o boneco do jogador. O giro do corpo inteiro (erguido,
+# girado, deitado) e os braços, pernas e cabeça de cada golpe vêm do código (client.cutscene.HeldPose), no tempo do
+# golpe dele.
+ANIMS["held"] = animation(1.0, [(0.0, pose(knee=0.0))], True, ground=False)
+
 
 def main():
     data = json.load(open(MAIN))

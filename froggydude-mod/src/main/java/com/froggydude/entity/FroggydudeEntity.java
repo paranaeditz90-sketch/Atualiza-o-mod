@@ -222,6 +222,15 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     /** (v0.7.48) O bote com ragdoll: o id de quem voa (-1 = ninguém). */
     private static final EntityDataAccessor<Integer> DATA_TACKLE =
             SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.INT);
+    /**
+     * (v0.7.106) Agarrado pelo Lookout3D (crossover.LookoutHeld): número da vez (pra recomeçar o mesmo golpe) << 8 | o
+     * golpe (HeldPose.*; 0 = solto), e o id de quem segura. O cliente marca a hora em que isso muda e desenha o corpo
+     * nas mãos dele (client.cutscene.HeldPose).
+     */
+    private static final EntityDataAccessor<Integer> DATA_HELD =
+            SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_HELD_BY =
+            SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.INT);
     /** (v0.7.40) A fase da raiva (entity.Rage: estalo, avança, parado, estalo parado), pra animação do cliente. */
     private static final EntityDataAccessor<Byte> DATA_RAGE =
             SynchedEntityData.defineId(FroggydudeEntity.class, EntityDataSerializers.BYTE);
@@ -461,6 +470,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         this.entityData.define(DATA_INTRO, -1);
         this.entityData.define(DATA_DUEL_POSE, (byte) 0);
         this.entityData.define(DATA_TACKLE, -1);
+        this.entityData.define(DATA_HELD, 0);
+        this.entityData.define(DATA_HELD_BY, -1);
     }
 
     @Override
@@ -1947,6 +1958,38 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             DUEL_GETUP = 14, DUEL_PIN = 15;
     /** (v0.7.105) O salto pro céu do golpe final do duelo (o pulo alto). */
     public static final byte DUEL_HIGH = 16;
+    /** (v0.7.106) Agarrado pelo Lookout3D: o corpo reto (o giro e os membros vêm do código, HeldPose). */
+    public static final byte DUEL_HELD = 17;
+    /** (v0.7.106) A captura com a língua no Lookout3D (a mesma do jogador: crossover.LookoutHeld). */
+    public static final byte DUEL_CAPTURE = 18;
+    /** (v0.7.106) Arrancando e comendo o braço do Lookout3D (os mesmos do jogador). */
+    public static final byte DUEL_ARM_RIP = 19, DUEL_ARM_EAT = 20;
+
+    /** Tick do mundo em que o golpe de quem segura começou (servidor: quando mandou; cliente: quando chegou). */
+    private long heldStamp;
+
+    /** O golpe do Lookout3D em que ele está preso agora (0 = nenhum). */
+    public int heldMove() {
+        return this.entityData.get(DATA_HELD) & 0xFF;
+    }
+
+    /** O id de quem segura (-1 = ninguém). */
+    public int heldBy() {
+        return this.entityData.get(DATA_HELD_BY);
+    }
+
+    /** Há quanto tempo (ticks, com a fração do quadro) o golpe começou. */
+    public float heldTime(float partial) {
+        return this.level().getGameTime() - this.heldStamp + partial;
+    }
+
+    /** (servidor) Começa um golpe nele (move &gt; 0) ou solta (0). Mesmo golpe de novo recomeça do zero. */
+    public void setHeld(int move, int by) {
+        int serial = ((this.entityData.get(DATA_HELD) >>> 8) + 1) & 0xFFFF;
+        this.entityData.set(DATA_HELD_BY, move == 0 ? -1 : by);
+        this.entityData.set(DATA_HELD, move == 0 ? 0 : (serial << 8) | (move & 0xFF));
+        this.heldStamp = this.level().getGameTime();
+    }
 
     public byte getDuelPose() {
         return this.entityData.get(DATA_DUEL_POSE);
@@ -1974,6 +2017,10 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case DUEL_GETUP -> ANIM_RAGDOLL_GETUP;
             case DUEL_PIN -> ANIM_PIN_HOLD;
             case DUEL_HIGH -> ANIM_HIGH_JUMP;
+            case DUEL_HELD -> ANIM_HELD;
+            case DUEL_CAPTURE -> ANIM_CAPTURE;
+            case DUEL_ARM_RIP -> ANIM_ARM_RIP;
+            case DUEL_ARM_EAT -> ANIM_ARM_EAT;
             default -> ANIM_CROUCH_IDLE;
         };
     }
@@ -2650,6 +2697,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if (DATA_RAGDOLL.equals(key) || DATA_STATE.equals(key)) this.refreshDimensions();
+        if (DATA_HELD.equals(key)) this.heldStamp = this.level().getGameTime();
     }
 
     /** (cliente) Bala nele caído: o corpo mole dá o tranco (client.pieces.RagdollScene). */
@@ -4605,7 +4653,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             // nada pensa. Sem a cena (recarregou o mundo no meio), volta ao normal.
             tickVoiceClock();
             this.getNavigation().stop();
-            if (!com.froggydude.crossover.LookoutDuel.controls(this)) setFroggyState(FroggyState.IDLE);
+            if (!com.froggydude.crossover.LookoutDuel.controls(this) && !com.froggydude.crossover.LookoutHeld.controls(this)) {
+                setFroggyState(FroggyState.IDLE);
+            }
             return;
         }
         if (skyRun != null) {
@@ -4990,6 +5040,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         FroggyState s = getFroggyState();
         // esmagamento: um soco a cada 6 ticks (o ciclo "smash" tem 0,5 s = 10 ticks)
         if (s == FroggyState.SMASH && getDebugAnim().isEmpty()) return 10.0D / FroggyCombatGoal.SMASH_EVERY;
+        // (v0.7.106) a marreta no Lookout3D: 3 fases, lenta, média e rápida (crossover.LookoutHeld)
+        if (s == FroggyState.DUEL && getDuelPose() == DUEL_SMASH && heldMove() == com.froggydude.crossover.LookoutHeld.MARRETA
+                && getDebugAnim().isEmpty()) {
+            return com.froggydude.crossover.LookoutHeld.smashSpeed(heldTime(0F) - com.froggydude.crossover.LookoutHeld.SMASH_START);
+        }
         // banquete: a flexão (PUSHUP_TICKS por mordida) no ritmo do nhum nhum (5 ticks na velocidade 1)
         if (s == FroggyState.FEAST && getDebugAnim().isEmpty()) return getFeastRate() * PUSHUP_TICKS * FEAST_BITES_PER_TICK;
         // comendo em flexão (jogador ou bicho caído): o ritmo da fome/raiva, na mesma fase do servidor
@@ -5415,6 +5470,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             RawAnimation.begin().then("jump_pin", Animation.LoopType.HOLD_ON_LAST_FRAME);
     private static final RawAnimation ANIM_HIGH_JUMP =
             RawAnimation.begin().then("high_jump", Animation.LoopType.HOLD_ON_LAST_FRAME);
+    private static final RawAnimation ANIM_HELD = RawAnimation.begin().thenLoop("held");
     private static final RawAnimation ANIM_PIN_HOLD = RawAnimation.begin().thenLoop("pin_hold");
     // fase 2: dobra (contort) e fica curvado com a cabeça girando (contort_hold) até o servidor mandar gritar.
     // São duas animações separadas (e não uma fila "then...thenLoop"): na fila o GeckoLib
@@ -5610,6 +5666,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
                 return state.setAndContinue(TONGUE_CAPTURE);
             case TONGUE_THROW:
                 return state.setAndContinue(TONGUE_THROW_EXT);
+            case DUEL:
+                // (v0.7.106) a língua de verdade também nas cenas com o Lookout3D (a chicotada e a captura)
+                if (getDuelPose() == DUEL_WHIP) return state.setAndContinue(TONGUE_WHIP);
+                if (getDuelPose() == DUEL_CAPTURE) return state.setAndContinue(TONGUE_CAPTURE);
+                return state.setAndContinue(TONGUE_HIDDEN);
             default:
                 return state.setAndContinue(TONGUE_HIDDEN);
         }

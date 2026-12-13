@@ -75,6 +75,9 @@ public class FroggydudeModel extends GeoModel<FroggydudeEntity> {
     @Override
     public void setCustomAnimations(FroggydudeEntity animatable, long instanceId,
                                     AnimationState<FroggydudeEntity> animationState) {
+        // (v0.7.106) agarrado pelo Lookout3D: braços, pernas e cabeça se debatendo como os do jogador (HeldPose)
+        if (com.froggydude.client.cutscene.HeldPose.applyLimbs(animatable, getAnimationProcessor(),
+                animationState.getPartialTick())) return;
         // a cabeça acompanha o olhar dele, mas SÓ quando está em pé. De quatro
         // (ou curvado, montado, comendo) o tronco está deitado e a cabeça já
         // aponta pro lugar certo na animação: somar o olhar ali fazia a cabeça
@@ -86,7 +89,10 @@ public class FroggydudeModel extends GeoModel<FroggydudeEntity> {
             boolean upright = ((state == FroggyState.IDLE || state == FroggyState.CHASE)
                     && !animatable.isRunning() && !animatable.isClimbing() && !animatable.isFrenzyTired())
                     || state == FroggyState.BUILD || state == FroggyState.TAUNT;
-            boolean aiming = state.isTongue() || state == FroggyState.BITE;
+            // (v0.7.106) na cena com o Lookout3D, a captura e a mordida também miram nele
+            boolean duelAim = state == FroggyState.DUEL && (animatable.getDuelPose() == FroggydudeEntity.DUEL_CAPTURE
+                    || animatable.getDuelPose() == FroggydudeEntity.DUEL_BITE);
+            boolean aiming = state.isTongue() || state == FroggyState.BITE || duelAim;
             if (upright) {
                 // o corpo inteiro vira atrás do olhar (FroggyBodyControl): o pescoço só ajusta o resto
                 head.setRotY(head.getRotY() + Mth.clamp(data.netHeadYaw(), -25F, 25F) * Mth.DEG_TO_RAD);
@@ -98,7 +104,7 @@ public class FroggydudeModel extends GeoModel<FroggydudeEntity> {
             if (upright || aiming) {
                 // (v0.7.33) segurando alguém lá em cima (captura/arremesso): a cabeça sobe até -50°, o resto do ângulo
                 // é a língua (réplica v8)
-                float up = state.isCapture() ? -50F : -30F;
+                float up = state.isCapture() || (duelAim && animatable.getDuelPose() == FroggydudeEntity.DUEL_CAPTURE) ? -50F : -30F;
                 head.setRotX(head.getRotX() + Mth.clamp(data.headPitch(), up, 35F) * Mth.DEG_TO_RAD);
             }
             // O setRot marca o osso como "mexido" e essa marca sobrevive até o próximo

@@ -53744,7 +53744,7 @@
             ]
           }
         },
-        "right_shin": {
+        "left_shin": {
           "rotation": {
             "0.0": [
               0,
@@ -53958,7 +53958,7 @@
             ]
           }
         },
-        "left_shin": {
+        "right_shin": {
           "rotation": {
             "0.0": [
               0,
@@ -55968,7 +55968,7 @@
             ]
           }
         },
-        "right_shin": {
+        "left_shin": {
           "rotation": {
             "0.0": [
               0,
@@ -56192,7 +56192,7 @@
             ]
           }
         },
-        "left_shin": {
+        "right_shin": {
           "rotation": {
             "0.0": [
               0,
@@ -57292,7 +57292,7 @@
             ]
           }
         },
-        "right_shin": {
+        "left_shin": {
           "rotation": {
             "0.0": [
               0,
@@ -57401,7 +57401,7 @@
             ]
           }
         },
-        "left_shin": {
+        "right_shin": {
           "rotation": {
             "0.0": [
               0,
@@ -102058,6 +102058,100 @@
               0.0,
               0.0,
               0.0
+            ]
+          }
+        }
+      }
+    },
+    "held": {
+      "loop": true,
+      "animation_length": 1.0,
+      "bones": {
+        "root": {
+          "position": {
+            "0.0": [
+              0.0,
+              0.0,
+              0
+            ]
+          },
+          "rotation": {
+            "0.0": [
+              0.0,
+              0,
+              0
+            ]
+          }
+        },
+        "waist": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "head": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "right_arm": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        },
+        "left_arm": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              -0.0,
+              -0.0
+            ]
+          }
+        },
+        "right_leg": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0,
+              0.0
+            ]
+          }
+        },
+        "left_leg": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0,
+              -0.0
+            ]
+          }
+        },
+        "right_shin": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0,
+              0
+            ]
+          }
+        },
+        "left_shin": {
+          "rotation": {
+            "0.0": [
+              0.0,
+              0,
+              0
             ]
           }
         }

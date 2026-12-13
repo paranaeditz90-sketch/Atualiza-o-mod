@@ -55,7 +55,9 @@ public final class CineTest {
 
     private static final boolean ON = Boolean.getBoolean("froggydude.cineTest");
     private static final String WORLD = "cinetest";
-    private static final int TIMEOUT = 20 * 240;
+    /** (v0.7.105) Outra cena em vez do duelo (-PcineScene=lookoutMoves: os golpes do LookOut3D num jogador). */
+    private static final String SCENE = System.getProperty("froggydude.cineScene", "");
+    private static final int TIMEOUT = SCENE.isEmpty() ? 20 * 240 : 20 * 600;
 
     private static int stage;
     private static int ticks;
@@ -128,8 +130,21 @@ public final class CineTest {
                 mc.player.setYRot(0F);
                 mc.player.setXRot(0F);
                 mark("comando");
+                if (!SCENE.isEmpty()) {
+                    if ("froggyHeld".equals(SCENE)) HeldScene.start(mc);
+                    else MovesScene.start(mc);
+                    stage = 5;
+                    ticks = 0;
+                    return;
+                }
                 cmd(mc, "froggydude vs lookout3d");
                 next();
+            }
+            case 5 -> { // a outra cena (MovesScene)
+                if (!("froggyHeld".equals(SCENE) ? HeldScene.tick(mc) : MovesScene.tick(mc))) return;
+                mark("fim");
+                stage = 4;
+                ticks = 0;
             }
             case 3 -> { // a cena rodando
                 if (ticks < 60 || LookoutDuel.running()) return;
@@ -154,6 +169,10 @@ public final class CineTest {
 
     private static void cmd(Minecraft mc, String c) {
         if (mc.player != null) mc.player.connection.sendCommand(c);
+    }
+
+    static void markPublic(String what) {
+        mark(what);
     }
 
     private static void mark(String what) {

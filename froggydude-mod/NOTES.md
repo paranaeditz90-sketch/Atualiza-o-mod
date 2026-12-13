@@ -1,4 +1,4 @@
-# Froggydude - v0.7.105: FroggyDude vs Lookout3D, a luta nova com base na do Ajthebold (sobre a v0.7.104)
+# Froggydude - v0.7.106: o teste de animação FroggyDude x Lookout3D (sobre a v0.7.105)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,22 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.105):
+O que testar agora (v0.7.106):
+- **O teste de animação antes da caçada** (LM 13/12: "Froggydude acertando o lookout e você versa. Pra ver se fica igual
+  do jogador"). Ainda NÃO aparece no jogo sozinho: é a base da caçada (os vídeos de prévia foram aprovados pelo LM).
+  - **Os golpes do Lookout3D no sapo**, com o sapo igual ao jogador no mod dele (a posição do corpo foi medida no jogo,
+    golpe por golpe): pisão, salto com socos na cara, abraço, socos com o soco final, erguer e esmagar, girar e
+    esmagar. O sapo reage: a cabeça vira a cada soco na cara e dá um tranco a cada pisão.
+  - **Os golpes do sapo no Lookout3D**, com o Lookout3D igual ao jogador no nosso mod:
+    - a marreta: o bote derruba de barriga pra cima e o sapo, nos pés dele, soca o peito em 3 fases (lenta, média e
+      rápida; a extremamente rápida saiu, "ficou demais");
+    - a língua: laça o peito, ergue, puxa pra boca, derruba, morde o ombro, arranca o braço esquerdo e come (o braço some
+      do corpo dele e vai pra boca do sapo, o ombro jorra sangue);
+    - a mordida: ele joga a cabeça pra trás e é empurrado a cada dentada.
+  - Na luta da v0.7.105 a língua da chicotada agora aparece (antes ficava escondida).
+- Protocolo de rede 19 (o sapo sincroniza quem segura ele e o golpe).
+
+O que tinha pra testar na v0.7.105:
 - **A luta nova, com base na do Ajthebold** (LM 13/12: "Refaz como base, não como cópia"; "Pense como uma
   cinegrafista de filme de ação"). Antes era uma troca de golpes sorteada; agora é um roteiro, sempre na mesma ordem:
   - **O voo:** quem leva o primeiro golpe voa longe, num arco alto, e fica caído (close torto, rente ao chão). O outro

@@ -434,6 +434,7 @@ public final class CaptureRender {
 
     /** A língua dele está segurando alguém agora? */
     static boolean capturing(FroggydudeEntity froggy) {
-        return froggy.getCaptureId() >= 0 && froggy.getFroggyState().isCapture();
+        return froggy.getCaptureId() >= 0 && (froggy.getFroggyState().isCapture()
+                || froggy.getFroggyState() == FroggyState.DUEL && froggy.getDuelPose() == FroggydudeEntity.DUEL_CAPTURE);
     }
 }

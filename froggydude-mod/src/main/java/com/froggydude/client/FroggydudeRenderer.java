@@ -107,6 +107,8 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
     @Override
     protected void applyRotations(FroggydudeEntity animatable, PoseStack poseStack, float ageInTicks, float rotationYaw,
                                   float partialTick) {
+        // (v0.7.106) agarrado pelo Lookout3D: o corpo inteiro vai pras mãos dele, como o jogador no mod dele
+        if (com.froggydude.client.cutscene.HeldPose.applyBody(animatable, poseStack, partialTick)) return;
         // (v0.7.40) levantando do ragdoll: começa no lugar e no rumo em que o corpo mole caiu e vai pros do mob
         float[] up = RagdollScene.getup(animatable, partialTick);
         if (up != null) {
@@ -401,6 +403,14 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
                 drawHeldArm(poseStack, animatable, bufferSource, packedLight);
                 poseStack.popPose();
                 // o braço usa outra textura: volta pro buffer do Froggy antes de continuar
+                buffer = bufferSource.getBuffer(renderType);
+            } else if ("head".equals(name) && com.froggydude.client.cutscene.LookoutArm.inMouth(animatable, partialTick) > 0F) {
+                // (v0.7.106) o braço do Lookout3D que ele arrancou, na boca (o modelo e a textura do mod dele)
+                poseStack.pushPose();
+                RenderUtils.prepMatrixForBone(poseStack, bone);
+                com.froggydude.client.cutscene.LookoutArm.drawInMouth(poseStack, animatable, bufferSource, packedLight,
+                        partialTick, MOUTH_Y / 16F, MOUTH_Z / 16F);
+                poseStack.popPose();
                 buffer = bufferSource.getBuffer(renderType);
             } else if ("head".equals(name) && !animatable.getMouthItem().isEmpty()) {
                 // (v0.7.29) a arma roubada atravessada na boca enquanto ele come (Grox 1:24,0)

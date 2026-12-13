@@ -25,7 +25,8 @@ public final class ModNetwork {
     // (v0.7.102) 16: o pacote do duelo com o Lookout3D (11), um dado sincronizado novo e o estado DUEL.
     // (v0.7.104) 17: o pacote do duelo leva a luta inteira (corte, ko, vencedor, planos, pancadas).
     // (v0.7.105) 18: o duelo manda o relógio (SYNC) e quando o Lookout3D fica deitado; pose nova DUEL_HIGH.
-    private static final String PROTOCOL = "18";
+    // (v0.7.106) 19: o sapo sincroniza quem segura ele e o golpe (DATA_HELD/DATA_HELD_BY) e as poses novas do duelo.
+    private static final String PROTOCOL = "19";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModEntityTypes.MOD_ID, "main"),

@@ -62,6 +62,18 @@ minecraft {
             if (project.hasProperty('duelWinner')) {
                 property 'froggydude.duelWinner', project.property('duelWinner')
             }
+            if (project.hasProperty('cineScene')) {
+                property 'froggydude.cineScene', project.property('cineScene')
+            }
+            if (project.hasProperty('cineMoves')) {
+                property 'froggydude.cineMoves', project.property('cineMoves')
+            }
+            if (project.hasProperty('cineClose')) {
+                property 'froggydude.cineClose', 'true'
+            }
+            if (project.hasProperty('cineNoCam')) {
+                property 'froggydude.cineNoCam', 'true'
+            }
             if (project.hasProperty('cineTest')) {
                 property 'froggydude.cineTest', 'true'
             }
