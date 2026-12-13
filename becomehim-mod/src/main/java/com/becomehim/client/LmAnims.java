@@ -170,8 +170,10 @@ final class LmAnims {
         boolean moving = groundSpeed(p) > MOVING;
         if (p.onClimbable() && !p.onGround()) return CLIMB;
         // (0.7.1) em pé (e na fase 2), o soco normal é a marreta, no ritmo dos cliques (LmPunch)
-        if ((mode == LmMode.STAND || mode == LmMode.FRENZY) && move != LmMove.SKY && move != LmMove.POUNCE
-                && LmPunch.active(p, net.minecraft.client.Minecraft.getInstance().getFrameTime())) {
+        // (0.7.2) batendo correndo, a marreta sai em qualquer jeito (no galope também)
+        if (move != LmMove.SKY && move != LmMove.POUNCE
+                && LmPunch.active(p, net.minecraft.client.Minecraft.getInstance().getFrameTime())
+                && (mode == LmMode.STAND || mode == LmMode.FRENZY || LmPunch.fromRun(p))) {
             return SMASH;
         }
         if (move == LmMove.SKY) return SKY;

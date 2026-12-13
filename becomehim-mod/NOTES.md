@@ -11,6 +11,18 @@ A diferença pro BecomeLM: no lugar da mordida que segura e sacode (o LM é um c
 O resto (galope, em pé, fase 2, pulo alto, pulo do céu, marreta, monte, finalização, nado, lava, parede, câmeras) é
 o mesmo do BecomeLM 0.3.9 (ver `../becomelm-mod/NOTES.md`).
 
+## v0.7.2 — língua liga/desliga e martelada correndo (ainda não testada no jogo)
+
+Rede a mesma da 0.7.0 ("7").
+- **Ataques de língua liga/desliga**: botão "Língua: ligada/desligada" no quadro da roda, embaixo da câmera; fica
+  salvo em `config/becomehim-client.toml` (`attacks.tongue`, `LmClientConfig`). Desligada, bater não lança a língua
+  sozinho: em pé, o bicho longe vira a martelada no ar; no galope, o bicho perto vira bote. Os golpes de língua da roda
+  (chicote e puxão) continuam, porque são escolhidos na mão.
+- **Correndo, o ataque é sempre a martelada** (qualquer jeito): sem língua nem bote. Em pé com um bicho no alcance,
+  derruba e martela como antes; senão, a martelada no ar (`LmPunch`) com o soco do vanilla, no limite de 4 por segundo.
+  "Correndo" = sprint agora ou até 10 ticks atrás (o soco do vanilla tira o sprint, então continua martelando).
+  Os outros jogadores veem a martelada pelo sprint de quem bate. Prévia: previa-0.7.2-correndo.mp4.
+
 ## v0.7.1 — correções do 1º teste e a roda com a skin (ainda não testada no jogo)
 
 Rede a mesma da 0.7.0 ("7").

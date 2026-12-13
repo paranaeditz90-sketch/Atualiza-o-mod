@@ -74,6 +74,7 @@ public final class BecomeHim {
         PARTICLES.register(bus);
         LmNetwork.register();
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, LmConfig.SPEC, "becomehim-common.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, LmClientConfig.SPEC, "becomehim-client.toml");
     }
 
     public static ResourceLocation id(String path) {

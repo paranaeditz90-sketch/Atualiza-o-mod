@@ -30,8 +30,14 @@ final class LmPunch {
     /** Intervalo entre cliques que conta como "batendo seguido" (mais que isso recomeça a média). */
     private static final float BURST = 20F;
 
+    /** (0.7.2) Parou de correr há menos que isso: ainda conta como correndo (bater tira o sprint do vanilla). */
+    private static final int RUN_GRACE = 10;
+
     private static final class State {
         boolean on;
+        /** (0.7.2) Começou batendo correndo: a marreta aparece em qualquer jeito (no galope também). */
+        boolean run;
+        int lastSprint = -1000;
         float phase;
         float last = -1F;
         float lastClick = -1000F;
@@ -50,10 +56,23 @@ final class LmPunch {
         State s = state(p);
         float now = p.tickCount + Minecraft.getInstance().getFrameTime();
         step(s, now);
-        hit(s, now);
+        hit(s, now, running(p));
     }
 
-    private static void hit(State s, float now) {
+    /** (0.7.2) Correndo agora (ou parou de correr faz pouco: o soco do vanilla tira o sprint). */
+    static boolean running(AbstractClientPlayer p) {
+        State s = state(p);
+        if (p.isSprinting()) s.lastSprint = p.tickCount;
+        return p.tickCount - s.lastSprint <= RUN_GRACE && p.tickCount >= s.lastSprint;
+    }
+
+    /** (0.7.2) Martelando por ter batido correndo. */
+    static boolean fromRun(AbstractClientPlayer p) {
+        State s = STATES.get(p.getUUID());
+        return s != null && s.on && s.run;
+    }
+
+    private static void hit(State s, float now, boolean run) {
         float g = now - s.lastClick;
         if (g < 0F || g > BURST) s.gap = PUNCH;
         else s.gap = s.gap * 0.5F + Mth.clamp(g, 1F, BURST) * 0.5F;
@@ -61,6 +80,9 @@ final class LmPunch {
         if (!s.on) {
             s.on = true;
             s.phase = 0F;
+            s.run = run;
+        } else if (run) {
+            s.run = true;
         }
     }
 
@@ -98,12 +120,13 @@ final class LmPunch {
         boolean started = p.swinging && (!s.wasSwinging || p.swingTime < s.lastSwing);
         s.wasSwinging = p.swinging;
         s.lastSwing = p.swingTime;
-        if (started) hit(s, now);
+        if (started) hit(s, now, running(p));
     }
 
     /** Martelando agora. */
     static boolean active(AbstractClientPlayer p, float partial) {
         State s = state(p);
+        running(p);
         float now = p.tickCount + partial;
         watch(p, s, now);
         step(s, now);

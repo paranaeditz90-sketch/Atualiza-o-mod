@@ -79,5 +79,10 @@
   "becomehim.action.steal.desc": "Next attack: steals the weapon from someone holding one.",
   "becomehim.action.whip.desc": "Next attack: the tongue lashes a mob up to 8 blocks away and flings it.",
   "becomehim.action.pull.desc": "Next attack: the tongue grabs a mob up to 8 blocks away and pulls it in.",
-  "becomehim.action.ceiling.desc": "Climbs up and hangs from the ceiling (up to 4 blocks). Attack from there to drop on them."
+  "becomehim.action.ceiling.desc": "Climbs up and hangs from the ceiling (up to 4 blocks). Attack from there to drop on them.",
+  "becomehim.tongue": "Tongue",
+  "becomehim.tongue.on": "on",
+  "becomehim.tongue.off": "off",
+  "becomehim.tongue.button": "Tongue attacks",
+  "becomehim.tongue.button.desc": "Turns the automatic tongue on hit on or off (from afar standing, up close galloping). Off, it becomes a hammer or a pounce."
 }

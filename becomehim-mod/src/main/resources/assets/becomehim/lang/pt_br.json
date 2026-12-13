@@ -79,5 +79,10 @@
   "becomehim.action.steal.desc": "No próximo ataque, rouba a arma da mão de quem estiver armado.",
   "becomehim.action.whip.desc": "No próximo ataque, a língua estala num bicho a até 8 blocos e joga ele longe.",
   "becomehim.action.pull.desc": "No próximo ataque, a língua gruda num bicho a até 8 blocos e puxa pra perto.",
-  "becomehim.action.ceiling.desc": "Sobe e fica pendurado no teto (até 4 blocos). Ataca de lá pra cair em cima."
+  "becomehim.action.ceiling.desc": "Sobe e fica pendurado no teto (até 4 blocos). Ataca de lá pra cair em cima.",
+  "becomehim.tongue": "Língua",
+  "becomehim.tongue.on": "ligada",
+  "becomehim.tongue.off": "desligada",
+  "becomehim.tongue.button": "Ataques de língua",
+  "becomehim.tongue.button.desc": "Liga ou desliga a língua automática ao bater (de longe em pé, de perto no galope). Desligada, vira martelada ou bote."
 }

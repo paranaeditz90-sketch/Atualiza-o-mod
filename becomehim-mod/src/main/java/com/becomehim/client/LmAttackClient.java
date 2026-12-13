@@ -4,6 +4,7 @@ import com.becomehim.LmWeapons;
 import com.becomehim.BecomeHim;
 import com.becomehim.LmAttack;
 import com.becomehim.LmAttacks;
+import com.becomehim.LmClientConfig;
 import com.becomehim.LmTongue;
 import com.becomehim.LmKnock;
 import com.becomehim.LmMode;
@@ -78,6 +79,8 @@ public final class LmAttackClient {
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.isPaused()) return;
         hammerTick(mc, p);
+        // (0.7.2) lembra quando correu (bater tira o sprint do vanilla, e correndo o ataque é a marreta)
+        LmPunch.running(p);
         if (LmMoves.airborne(p) != LmMove.SKY || p.onGround()) {
             if (LmMoves.airborne(p) != LmMove.SKY) skyTarget = -1;
             return;
@@ -181,6 +184,13 @@ public final class LmAttackClient {
             event.setSwingHand(false);
             return;
         }
+        // (0.7.2) correndo, o ataque é sempre a marreta (o pedido do LM): sem língua nem bote. Em pé com um bicho no
+        // alcance, derruba e martela (abaixo); senão, a martelada no ar, com o soco do vanilla (limite de 4 por segundo)
+        boolean running = LmPunch.running(p);
+        if (running && (LmModes.get(p) != LmMode.STAND || hammerTarget(mc, p) == null)) {
+            LmPunch.click(p);
+            return;
+        }
         if (LmModes.get(p) == LmMode.STAND) {
             // em pé: o bicho na mira = derruba de costas e martela com os dois braços enquanto segurar
             LivingEntity t = hammerTarget(mc, p);
@@ -195,8 +205,8 @@ public final class LmAttackClient {
                 LmNetwork.CHANNEL.sendToServer(new LmNetwork.Attack(LmAttack.HAMMER, t.getId()));
                 return;
             }
-            // (Become HIM...) mais longe que a marreta: a língua (até 8 blocos)
-            LivingEntity far = pickTarget(mc, p, LmTongue.RANGE);
+            // (Become HIM...) mais longe que a marreta: a língua (até 8 blocos), se não estiver desligada na roda
+            LivingEntity far = LmClientConfig.tongue() ? pickTarget(mc, p, LmTongue.RANGE) : null;
             if (far != null && LmKnock.canKnock(far) && LmActsClient.tongueHolder(far) == null && !far.isPassenger()) {
                 event.setCanceled(true);
                 event.setSwingHand(false);
@@ -225,7 +235,9 @@ public final class LmAttackClient {
         int now = LmClientEvents.ticks();
         if (now - lastAttack < COOLDOWN) return;
         lastAttack = now;
-        if (p.distanceTo(target) <= LmAttacks.GRAB_RANGE + target.getBbWidth() * 0.5D && LmKnock.canKnock(target)
+        // (0.7.2) língua desligada na roda: perto também é bote
+        if (LmClientConfig.tongue() && p.distanceTo(target) <= LmAttacks.GRAB_RANGE + target.getBbWidth() * 0.5D
+                && LmKnock.canKnock(target)
                 && LmActsClient.tongueHolder(target) == null && !target.isPassenger()) {
             grab(p, target);
         } else {

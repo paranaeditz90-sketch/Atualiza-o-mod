@@ -2,6 +2,7 @@ package com.becomehim.client;
 
 import com.becomehim.BecomeHim;
 import com.becomehim.LmAttack;
+import com.becomehim.LmClientConfig;
 import com.becomehim.LmMode;
 import com.becomehim.network.LmNetwork;
 import com.becomehim.LmModes;
@@ -50,7 +51,7 @@ public class LmWheelScreen extends Screen {
 
     /** Os botões do quadro do lado. */
     private enum Button {
-        TAB_MOVES, TAB_GESTURES, CAMERA
+        TAB_MOVES, TAB_GESTURES, CAMERA, TONGUE
     }
 
     private static final int BASE = 0xC0141A14;
@@ -70,8 +71,8 @@ public class LmWheelScreen extends Screen {
     private boolean down;
 
     private int cx, cy, outer, inner, mid, ring;
-    /** O quadro do lado: abas em cima, a descrição no meio, a câmera embaixo. */
-    private int px, pw, tabY, descY, descH, camY;
+    /** O quadro do lado: abas em cima, a descrição no meio, a câmera e (0.7.2) a língua liga/desliga embaixo. */
+    private int px, pw, tabY, descY, descH, camY, tongueY;
     private static final int BTN_H = 20;
     private static final int GAP = 6;
 
@@ -84,7 +85,7 @@ public class LmWheelScreen extends Screen {
     @Override
     protected void init() {
         descH = 56;
-        int panelH = BTN_H + GAP + descH + GAP + BTN_H;
+        int panelH = BTN_H + GAP + descH + GAP + BTN_H + GAP + BTN_H;
         if (width > height * 1.3F) {
             // deitado (o celular jogando): roda grande à esquerda, o quadro numa coluna à direita
             outer = Mth.clamp(Math.min(height / 2 - 12, width * 28 / 100), 48, 150);
@@ -106,6 +107,7 @@ public class LmWheelScreen extends Screen {
         ring = mid + 3;
         descY = tabY + BTN_H + GAP;
         camY = descY + descH + GAP;
+        tongueY = camY + BTN_H + GAP;
     }
 
     private static LmAttack[] actions() {
@@ -181,6 +183,11 @@ public class LmWheelScreen extends Screen {
         // a câmera: um botão só, troca a cada toque
         button(gfx, px, camY, pw, Component.translatable("becomehim.camera").append(": ").append(LmCamera.shot().label()),
                 hover == Button.CAMERA ? HOVER : BASE);
+        // (0.7.2) os ataques de língua: liga/desliga a cada toque (fica salvo)
+        boolean tongue = LmClientConfig.tongue();
+        button(gfx, px, tongueY, pw, Component.translatable("becomehim.tongue").append(": ")
+                        .append(Component.translatable(tongue ? "becomehim.tongue.on" : "becomehim.tongue.off")),
+                hover == Button.TONGUE ? HOVER : tongue ? BASE : CURRENT);
     }
 
     /** A chave do nome (e, com ".desc", do que faz) do que está debaixo do dedo/mouse; null = nada. */
@@ -191,6 +198,7 @@ public class LmWheelScreen extends Screen {
         if (o == Button.TAB_MOVES) return "becomehim.tab.moves";
         if (o == Button.TAB_GESTURES) return "becomehim.tab.gestures";
         if (o == Button.CAMERA) return "becomehim.camera.button";
+        if (o == Button.TONGUE) return "becomehim.tongue.button";
         return null;
     }
 
@@ -286,6 +294,7 @@ public class LmWheelScreen extends Screen {
         if (mx >= px && mx < px + pw) {
             if (my >= tabY && my < tabY + BTN_H) return mx < px + pw / 2D ? Button.TAB_MOVES : Button.TAB_GESTURES;
             if (my >= camY && my < camY + BTN_H) return Button.CAMERA;
+            if (my >= tongueY && my < tongueY + BTN_H) return Button.TONGUE;
         }
         double dx = mx - cx, dy = my - cy;
         double d = Math.sqrt(dx * dx + dy * dy);
@@ -309,6 +318,10 @@ public class LmWheelScreen extends Screen {
     private boolean choose(@javax.annotation.Nullable Object o) {
         if (o == Button.TAB_MOVES || o == Button.TAB_GESTURES) {
             gestures = o == Button.TAB_GESTURES;
+            return true;
+        }
+        if (o == Button.TONGUE) {
+            LmClientConfig.toggleTongue();
             return true;
         }
         if (o == Button.CAMERA) {
