@@ -58,6 +58,10 @@ minecraft {
             if (project.hasProperty('froggyDebug')) {
                 property 'froggydude.debug', 'true'
             }
+            // O vencedor do duelo com o Lookout3D, pra testar os dois finais (-PduelWinner=froggy|lookout)
+            if (project.hasProperty('duelWinner')) {
+                property 'froggydude.duelWinner', project.property('duelWinner')
+            }
             if (project.hasProperty('cineTest')) {
                 property 'froggydude.cineTest', 'true'
             }

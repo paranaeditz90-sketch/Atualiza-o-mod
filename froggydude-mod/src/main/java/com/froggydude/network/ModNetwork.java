@@ -24,7 +24,8 @@ public final class ModNetwork {
     // diferentes, o cliente leria os dados dele trocados; com o número novo, o Forge recusa a entrada e diz o motivo.
     // (v0.7.102) 16: o pacote do duelo com o Lookout3D (11), um dado sincronizado novo e o estado DUEL.
     // (v0.7.104) 17: o pacote do duelo leva a luta inteira (corte, ko, vencedor, planos, pancadas).
-    private static final String PROTOCOL = "17";
+    // (v0.7.105) 18: o duelo manda o relógio (SYNC) e quando o Lookout3D fica deitado; pose nova DUEL_HIGH.
+    private static final String PROTOCOL = "18";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModEntityTypes.MOD_ID, "main"),

@@ -1,4 +1,4 @@
-# Froggydude - v0.7.104: FroggyDude vs Lookout3D, a luta inteira (sobre a v0.7.103)
+# Froggydude - v0.7.105: FroggyDude vs Lookout3D, a luta nova com base na do Ajthebold (sobre a v0.7.104)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,26 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.104):
+O que testar agora (v0.7.105):
+- **A luta nova, com base na do Ajthebold** (LM 13/12: "Refaz como base, não como cópia"; "Pense como uma
+  cinegrafista de filme de ação"). Antes era uma troca de golpes sorteada; agora é um roteiro, sempre na mesma ordem:
+  - **O voo:** quem leva o primeiro golpe voa longe, num arco alto, e fica caído (close torto, rente ao chão). O outro
+    reage em close: o Lookout3D ri, o sapo ruge. Quem caiu levanta.
+  - **A língua:** de longe, o sapo lança a língua (ela vem na câmera, por cima do ombro do Lookout3D), puxa ele pro alto
+    e arremessa longe. Close do sapo encarando enquanto ele levanta.
+  - **A investida e o choque no ar:** o sapo dispara de quatro passando rente à câmera; os dois saltam e se chocam no
+    ar (visto de baixo). Quem vence agarra o outro lá em cima e esmaga no chão.
+  - **O final:** se o sapo vence, salta pro céu e cai esmagando o Lookout3D (a câmera no chão olhando pra cima), marreta
+    5 vezes e uiva. Se o Lookout3D vence, monta no sapo, soca (os golpes do mod dele), dá o golpe final e ri.
+  - O Lookout3D cai de costas toda vez que voa (e levanta), não só no fim.
+- **Sem "espada"** (LM: "O froggydude não possui espada"): o golpe que erra soltava o corte de espada do Minecraft;
+  agora é um deslocamento de ar. E o sapo entra na luta sem nada na mão (uma arma roubada fica guardada e volta no fim).
+- **Sons na hora certa** (LM: "os sons tão saindo fora de hora"): a câmera agora segue o relógio do servidor. No celular
+  o servidor fica mais lento que o normal; antes a câmera cortava antes da hora e os sons chegavam atrasados.
+- Testado com o LookOut3D 2.0 de verdade, os dois finais (pra teste: `-PduelWinner=froggy|lookout`).
+- Protocolo de rede 18.
+
+O que tinha pra testar na v0.7.104:
 - **FroggyDude vs Lookout3D, a luta inteira** (LM 12/12; a câmera pelo vídeo de referência da luta do Ajthebold que o
   LM mandou em 13/12). Sem a voz se o jar vier do GitHub sem o segredo FROGGY_VOZ_URL.
   - Depois do primeiro golpe a luta continua até ter vencedor: troca de golpes (do sapo: mordida, pulo em cima e

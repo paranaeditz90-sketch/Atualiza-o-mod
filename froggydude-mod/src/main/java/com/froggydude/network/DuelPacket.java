@@ -24,6 +24,8 @@ public class DuelPacket {
 
     public static final byte START = 0;
     public static final byte END = 1;
+    /** (v0.7.105) O relógio: em que tick da cena o servidor está ({@code start}); a câmera segue ele. */
+    public static final byte SYNC = 2;
     /** Mais que isso no pacote = pacote estragado (a luta tem uns 10 planos e umas 8 pancadas). */
     private static final int MAX_CUES = 64;
 
@@ -33,14 +35,16 @@ public class DuelPacket {
     final long start;
     final double cx, cy, cz;
     final float fx, fz;
-    final int cut, ko;
+    final int cut;
     final boolean froggyWins;
     final int[] cueTicks;
     final byte[] cueShots;
     final int[] impactTicks;
+    /** (v0.7.105) Quando o Lookout3D fica deitado: pares [começo, fim]. */
+    final int[] downs;
 
     public DuelPacket(byte kind, int froggyId, int lookoutId, long start, double cx, double cy, double cz, float fx, float fz,
-                      int cut, int ko, boolean froggyWins, int[] cueTicks, byte[] cueShots, int[] impactTicks) {
+                      int cut, boolean froggyWins, int[] cueTicks, byte[] cueShots, int[] impactTicks, int[] downs) {
         this.kind = kind;
         this.froggyId = froggyId;
         this.lookoutId = lookoutId;
@@ -51,15 +55,19 @@ public class DuelPacket {
         this.fx = fx;
         this.fz = fz;
         this.cut = cut;
-        this.ko = ko;
         this.froggyWins = froggyWins;
         this.cueTicks = cueTicks;
         this.cueShots = cueShots;
         this.impactTicks = impactTicks;
+        this.downs = downs;
     }
 
     public static DuelPacket end() {
-        return new DuelPacket(END, -1, -1, 0L, 0D, 0D, 0D, 0F, 0F, 0, -1, false, new int[0], new byte[0], new int[0]);
+        return new DuelPacket(END, -1, -1, 0L, 0D, 0D, 0D, 0F, 0F, 0, false, new int[0], new byte[0], new int[0], new int[0]);
+    }
+
+    public static DuelPacket sync(int tick) {
+        return new DuelPacket(SYNC, -1, -1, tick, 0D, 0D, 0D, 0F, 0F, 0, false, new int[0], new byte[0], new int[0], new int[0]);
     }
 
     public static void encode(DuelPacket m, FriendlyByteBuf buf) {
@@ -73,7 +81,6 @@ public class DuelPacket {
         buf.writeFloat(m.fx);
         buf.writeFloat(m.fz);
         buf.writeVarInt(m.cut);
-        buf.writeVarInt(m.ko + 1); // -1 (ninguém caiu) vira 0
         buf.writeBoolean(m.froggyWins);
         int cues = Math.min(MAX_CUES, Math.min(m.cueTicks.length, m.cueShots.length));
         buf.writeVarInt(cues);
@@ -84,6 +91,9 @@ public class DuelPacket {
         int hits = Math.min(MAX_CUES, m.impactTicks.length);
         buf.writeVarInt(hits);
         for (int i = 0; i < hits; i++) buf.writeVarInt(m.impactTicks[i]);
+        int downs = Math.min(MAX_CUES, m.downs.length);
+        buf.writeVarInt(downs);
+        for (int i = 0; i < downs; i++) buf.writeVarInt(m.downs[i]);
     }
 
     public static DuelPacket decode(FriendlyByteBuf buf) {
@@ -94,7 +104,6 @@ public class DuelPacket {
         double cx = buf.readDouble(), cy = buf.readDouble(), cz = buf.readDouble();
         float fx = buf.readFloat(), fz = buf.readFloat();
         int cut = buf.readVarInt();
-        int ko = buf.readVarInt() - 1;
         boolean froggyWins = buf.readBoolean();
         int cues = buf.readVarInt();
         if (cues < 0 || cues > MAX_CUES) throw new IllegalArgumentException("duelo: planos demais: " + cues);
@@ -108,13 +117,17 @@ public class DuelPacket {
         if (hits < 0 || hits > MAX_CUES) throw new IllegalArgumentException("duelo: pancadas demais: " + hits);
         int[] impacts = new int[hits];
         for (int i = 0; i < hits; i++) impacts[i] = buf.readVarInt();
-        return new DuelPacket(kind, froggy, lookout, start, cx, cy, cz, fx, fz, cut, ko, froggyWins, cueTicks, cueShots, impacts);
+        int nd = buf.readVarInt();
+        if (nd < 0 || nd > MAX_CUES) throw new IllegalArgumentException("duelo: deitados demais: " + nd);
+        int[] downs = new int[nd];
+        for (int i = 0; i < nd; i++) downs[i] = buf.readVarInt();
+        return new DuelPacket(kind, froggy, lookout, start, cx, cy, cz, fx, fz, cut, froggyWins, cueTicks, cueShots, impacts, downs);
     }
 
     public static void handle(DuelPacket m, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() -> net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> () -> com.froggydude.client.cutscene.DuelCamera.onPacket(m.kind, m.froggyId, m.lookoutId, m.start,
-                        m.cx, m.cy, m.cz, m.fx, m.fz, m.cut, m.ko, m.froggyWins, m.cueTicks, m.cueShots, m.impactTicks)));
+                        m.cx, m.cy, m.cz, m.fx, m.fz, m.cut, m.froggyWins, m.cueTicks, m.cueShots, m.impactTicks, m.downs)));
         ctx.get().setPacketHandled(true);
     }
 }

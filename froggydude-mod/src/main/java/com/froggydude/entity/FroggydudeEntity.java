@@ -1945,6 +1945,8 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
      */
     public static final byte DUEL_READY = 9, DUEL_FLIP = 10, DUEL_LIE = 11, DUEL_SMASH = 12, DUEL_WHIP = 13,
             DUEL_GETUP = 14, DUEL_PIN = 15;
+    /** (v0.7.105) O salto pro céu do golpe final do duelo (o pulo alto). */
+    public static final byte DUEL_HIGH = 16;
 
     public byte getDuelPose() {
         return this.entityData.get(DATA_DUEL_POSE);
@@ -1971,6 +1973,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             case DUEL_WHIP -> ANIM_WHIP;
             case DUEL_GETUP -> ANIM_RAGDOLL_GETUP;
             case DUEL_PIN -> ANIM_PIN_HOLD;
+            case DUEL_HIGH -> ANIM_HIGH_JUMP;
             default -> ANIM_CROUCH_IDLE;
         };
     }

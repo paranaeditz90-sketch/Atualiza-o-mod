@@ -155,6 +155,9 @@ public final class LookoutDuel {
         boolean lookoutGone;
         /** O resto da luta, montado no começo (depois do primeiro golpe). */
         Fight fight;
+        /** (v0.7.105) O que ele tinha nas mãos (uma arma roubada): fica guardado durante a luta e volta no fim. */
+        net.minecraft.world.item.ItemStack savedMain = net.minecraft.world.item.ItemStack.EMPTY,
+                savedOff = net.minecraft.world.item.ItemStack.EMPTY;
 
         Run(ServerPlayer viewer, ServerLevel level, FroggydudeEntity froggy, Mob lookout, long start, Vec3 center, Vec3 fwd,
             Strike strike) {
@@ -275,17 +278,22 @@ public final class LookoutDuel {
         DuelOdds odds = DuelOdds.of(level, froggy, lookout);
         Strike strike = pickStrike(level, odds);
         Run r = new Run(viewer, level, froggy, lookout, level.getGameTime(), center, fwd, strike);
+        // (v0.7.105, LM 13/12: "O froggydude não possui espada") sem nada nas mãos durante a luta
+        r.savedMain = froggy.getMainHandItem().copy();
+        r.savedOff = froggy.getOffhandItem().copy();
+        froggy.setItemInHand(InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+        froggy.setItemInHand(InteractionHand.OFF_HAND, net.minecraft.world.item.ItemStack.EMPTY);
         r.froggyY = fy;
         r.lookoutY = ly;
         r.fight = Fight.build(r, odds, level.getRandom());
         run = r;
         LOGGER.info("[FroggyDude] duelo com {} ({}): primeiro golpe {}; vence {} (folga {}); luta: {}; corte aos {} ticks",
-                Lookout3DCompat.idOf(lookout), Lookout3DCompat.modId(), strike, odds.froggyWins() ? "o FroggyDude" : "o Lookout3D",
+                Lookout3DCompat.idOf(lookout), Lookout3DCompat.modId(), strike, r.fight.froggyWins ? "o FroggyDude" : "o Lookout3D",
                 String.format(java.util.Locale.ROOT, "%.2f", odds.margin()), r.fight.log, r.fight.cut);
         place(r, 0);
         ModNetwork.sendDuel(viewer, new DuelPacket(DuelPacket.START, froggy.getId(), lookout.getId(), r.start,
-                center.x, center.y, center.z, (float) fwd.x, (float) fwd.z, r.fight.cut, r.fight.ko, r.fight.froggyWins,
-                r.fight.cueTicks(), r.fight.cueShots(), r.fight.impactTicks()));
+                center.x, center.y, center.z, (float) fwd.x, (float) fwd.z, r.fight.cut, r.fight.froggyWins,
+                r.fight.cueTicks(), r.fight.cueShots(), r.fight.impactTicks(), r.fight.downTicks()));
         return null;
     }
 
@@ -318,6 +326,9 @@ public final class LookoutDuel {
             finish(r);
             return;
         }
+        // (v0.7.105) o relógio da cena: a câmera segue o servidor (no celular o servidor fica lento e os sons saíam
+        // fora de hora)
+        if (t % 5 == 0 && t <= end) ModNetwork.sendDuel(r.viewer, DuelPacket.sync(t));
         if (actResetAt >= 0L && r.level.getGameTime() >= actResetAt) {
             actResetAt = -1L;
             if (!r.lookoutGone) lookoutAct(r, "idle");
@@ -529,7 +540,12 @@ public final class LookoutDuel {
         // (v0.7.104, testado com o LookOut3D 2.0 de verdade) o /lookout3d attack só bate em JOGADOR e só na caçada do
         // mod dele ("A player is required..."): a cena toca a animação do golpe direto (o "ato" sincronizado dele)
         if (lookoutAct(r, move)) {
-            actResetAt = "laugh".equals(move) ? -1L : r.level.getGameTime() + ACT_TICKS;
+            int keep = switch (move) {
+                case "laugh", "pin", "idle" -> -1; // o próximo ato troca (ou a cena acaba)
+                case "barrage" -> 46;
+                default -> ACT_TICKS;
+            };
+            actResetAt = keep < 0 ? -1L : r.level.getGameTime() + keep;
             return;
         }
         MinecraftServer server = r.level.getServer();
@@ -565,6 +581,9 @@ public final class LookoutDuel {
             case "jump" -> "JUMP";
             case "grab" -> "GRAB";
             case "laugh" -> "LAUGH";
+            case "pin" -> "PIN";
+            case "barrage" -> "BARRAGE";
+            case "stomp" -> "STOMP";
             case "idle" -> "IDLE";
             default -> null;
         };
@@ -605,6 +624,10 @@ public final class LookoutDuel {
         actResetAt = -1L;
         if (!r.lookoutGone && !r.lookout.isRemoved()) r.lookout.discard();
         r.lookoutGone = true;
+        if (r.froggy.isAlive()) {
+            if (!r.savedMain.isEmpty() && r.froggy.getMainHandItem().isEmpty()) r.froggy.setItemInHand(InteractionHand.MAIN_HAND, r.savedMain);
+            if (!r.savedOff.isEmpty() && r.froggy.getOffhandItem().isEmpty()) r.froggy.setItemInHand(InteractionHand.OFF_HAND, r.savedOff);
+        }
         if (r.froggy.isAlive() && r.froggy.getFroggyState() == FroggyState.DUEL) {
             r.froggy.setTongueLength(0F);
             r.froggy.setDuelPose(FroggydudeEntity.DUEL_CROUCH);
@@ -682,6 +705,13 @@ public final class LookoutDuel {
     /** Os planos da câmera da luta (DuelCamera): de lado; atrás do sapo; atrás do Lookout3D; baixo; no chão; o vencedor. */
     public static final byte SHOT_SIDE = 0, SHOT_OTS_FROGGY = 1, SHOT_OTS_LOOKOUT = 2, SHOT_LOW = 3, SHOT_PIN = 4,
             SHOT_HERO = 5;
+    /**
+     * (v0.7.105) Os planos do roteiro novo: aberto acompanhando um voo; close da cara do sapo / do Lookout3D; rente ao
+     * chão na cara de quem caiu (o sapo / o Lookout3D); baixo no caminho da investida; de baixo, o choque no ar; do chão
+     * olhando o céu (o sapo caindo lá de cima).
+     */
+    public static final byte SHOT_WIDE = 6, SHOT_CLOSE_FROGGY = 7, SHOT_CLOSE_LOOKOUT = 8, SHOT_DOWN_FROGGY = 9,
+            SHOT_DOWN_LOOKOUT = 10, SHOT_CHARGE = 11, SHOT_AIR = 12, SHOT_SKY_UP = 13;
 
     /** Os golpes da troca: os do sapo e os do Lookout3D (os dele com o comando do mod dele). */
     private enum Move {
@@ -709,6 +739,8 @@ public final class LookoutDuel {
         private final java.util.Map<Integer, java.util.List<java.util.function.Consumer<Run>>> ev = new java.util.HashMap<>();
         private final java.util.List<int[]> cues = new java.util.ArrayList<>();
         private final java.util.List<Integer> impacts = new java.util.ArrayList<>();
+        /** (v0.7.105) Quando o Lookout3D fica deitado: [começo, fim] (o cliente gira o desenho dele). */
+        private final java.util.List<int[]> downs = new java.util.ArrayList<>();
         /** Quando o perdedor cai de vez (o Lookout3D deitado, ou o sapo no chão); o corte pro preto; golpes que acertaram. */
         int ko = -1, cut;
         int blows;
@@ -765,6 +797,19 @@ public final class LookoutDuel {
 
         int[] impactTicks() {
             return impacts.stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        int[] downTicks() {
+            int[] out = new int[downs.size() * 2];
+            for (int i = 0; i < downs.size(); i++) {
+                out[2 * i] = downs.get(i)[0];
+                out[2 * i + 1] = downs.get(i)[1];
+            }
+            return out;
+        }
+
+        void down(int from, int to) {
+            downs.add(new int[] {from, to});
         }
 
         // ---- montar
@@ -1134,55 +1179,333 @@ public final class LookoutDuel {
 
         static Fight build(Run r, DuelOdds odds, net.minecraft.util.RandomSource rnd) {
             Strike s = r.strike;
-            int firstEnd = IMPACT + (s.froggyHits ? 12 : 34);
-            Fight fi = new Fight(firstEnd, odds.froggyWins(), rnd);
+            // (v0.7.105) o roteiro toma conta logo depois do primeiro golpe (o voo de quem apanhou já é dele)
+            int firstEnd = IMPACT + 2;
+            // teste (-PduelWinner=froggy|lookout): força o vencedor, pra ver os dois finais
+            String force = System.getProperty("froggydude.duelWinner", "");
+            boolean froggyWins = force.equals("froggy") || !force.equals("lookout") && odds.froggyWins();
+            Fight fi = new Fight(firstEnd, froggyWins, rnd);
             fi.cf = froggyU(r, firstEnd - 1);
             fi.cfl = froggyLift(r, firstEnd - 1);
             fi.cl = lookoutU(r, firstEnd - 1);
             fi.cll = lookoutLift(r, firstEnd - 1);
             fi.cp = froggyPose(r, firstEnd - 1);
-            fi.cue(firstEnd, SHOT_SIDE);
-            fi.separate();
-
-            // quantos golpes o perdedor aguenta (com o final) e quantos o vencedor pode levar: folga grande = atropelo
-            double m = odds.margin();
             boolean fw = fi.froggyWins;
-            int loserTakes = Mth.clamp((int) Math.round(2D + 3D * (1D - m)), 2, 5);
-            int winnerTakes = (int) Math.round((1D - m) * 2.5D);
-            boolean firstByWinner = s.froggyHits == fw;
-            int needLoser = loserTakes - 1 - (firstByWinner ? 1 : 0);
-            int allowWinner = winnerTakes - (firstByWinner ? 0 : 1);
             fi.blows = 1;
             fi.log.append(s.name());
-            Move last = null;
-            int beats = 0;
-            while (beats < 6 && (needLoser > 0 || beats < 2)) {
-                boolean winnerAttacks = rnd.nextFloat() < (allowWinner <= 0 ? 0.7F : 0.55F);
-                boolean hit;
-                if (winnerAttacks) {
-                    hit = needLoser > 0 && rnd.nextFloat() < 0.72F;
-                    if (hit) needLoser--;
-                } else {
-                    hit = allowWinner > 0 && rnd.nextFloat() < 0.7F;
-                    if (hit) allowWinner--;
-                }
-                boolean froggyAttacks = winnerAttacks == fw;
-                Move mv = pick(rnd, froggyAttacks, last, false);
-                last = mv;
-                fi.standoff();
-                fi.play(mv, hit, false);
-                if (hit) fi.blows++;
-                fi.log.append(", ").append(mv.name()).append(hit ? "" : "(errou)");
-                beats++;
-            }
-            // o golpe final
-            fi.standoff();
-            if (fw) fi.pounce(true, true);
-            else fi.lookoutHit(Move.GRAB, true, true);
+            // (LM 13/12: "Refaz como base, não como cópia") a ordem da luta do Ajthebold: quem apanha voa longe e fica
+            // caído; a língua arremessa; a investida e o choque no ar; o final de quem vence
+            fi.beatFlight(s.froggyHits);
+            fi.beatTongue();
             fi.blows++;
-            fi.log.append(", FINAL ").append(fw ? "POUNCE" : "GRAB");
+            fi.beatAirClash(fw);
+            fi.blows++;
+            if (fw) fi.froggyFinale();
+            else fi.lookoutFinale();
+            fi.blows++;
+            fi.log.append(", VOO, LINGUA, CHOQUE NO AR, FINAL ").append(fw ? "CEU" : "SOCOS");
             fi.cut = fi.now();
             return fi;
+        }
+
+        // ---- (v0.7.105) o roteiro novo
+
+        /** Cai no chão: o baque, a poeira e a terra (o sapo ou o Lookout3D). */
+        private static void landThud(Run r, boolean froggy) {
+            Entity e = froggy ? r.froggy : r.lookout;
+            if (!froggy && r.lookoutGone) return;
+            r.level.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.GENERIC_BIG_FALL, SoundSource.HOSTILE, 1.8F, 0.7F);
+            r.level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, e.getX(), e.getY() + 0.1D, e.getZ(), 3, 0.5D, 0.05D, 0.5D, 0.01D);
+            r.level.sendParticles(ParticleTypes.POOF, e.getX(), e.getY() + 0.2D, e.getZ(), 10, 0.6D, 0.1D, 0.6D, 0.04D);
+        }
+
+        /**
+         * A. O primeiro golpe lança quem apanhou longe, num arco alto (a referência, 16-19 s); ele fica caído (o close
+         * torto rente ao chão), o outro reage (ri / ruge em close) e ele levanta.
+         */
+        void beatFlight(boolean froggyHitFirst) {
+            int t0 = now();
+            cue(t0 - 1, SHOT_WIDE);
+            double f0 = cf, fl0 = cfl, l0 = cl, ll0 = cll;
+            if (!froggyHitFirst) {
+                on(t0, r -> r.froggy.vocalize(ModSounds.PAIN.get(), 1.8F));
+                for (int i = 1; i <= 24; i++) {
+                    double k = i / 24D;
+                    put(f0 - 9.0D * easeOut(k), Math.max(0D, 4.2D * Math.sin(Math.PI * k) + fl0 * (1D - k)), l0, 0D,
+                            FroggydudeEntity.DUEL_FLUNG);
+                }
+                int land = now();
+                impact(land);
+                on(land, r -> landThud(r, true));
+                cue(land, SHOT_DOWN_FROGGY);
+                hold(12, FroggydudeEntity.DUEL_LIE);
+                // o plano de reação: ele ri do sapo caído
+                on(land + 6, r -> lookoutMove(r, "laugh"));
+                cue(land + 12, SHOT_CLOSE_LOOKOUT);
+                hold(24, FroggydudeEntity.DUEL_LIE);
+                cue(now(), SHOT_DOWN_FROGGY);
+                hold(4, FroggydudeEntity.DUEL_LIE);
+                hold(20, FroggydudeEntity.DUEL_GETUP);
+                // de pé, encara a câmera e ruge em close (a referência, 22-23 s)
+                int r0 = now();
+                cue(r0, SHOT_CLOSE_FROGGY);
+                on(r0 + 3, r -> r.froggy.vocalize(ModSounds.SCREAM.get(), 2.0F));
+                hold(30, FroggydudeEntity.DUEL_ROAR);
+                return;
+            }
+            // o golpe do sapo joga o Lookout3D longe; ele cai de costas
+            on(t0, r -> sfx(r, r.lookout, SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2.0F, 0.6F));
+            down(t0 + 2, t0 + 22 + 30);
+            for (int i = 1; i <= 22; i++) {
+                double k = i / 22D;
+                double ff = Math.min(f0 + 0.6D * k, l0 - 1.2D);
+                put(ff, fl0 * (1D - smooth(k)), l0 + 7.5D * easeOut(k), Math.max(0D, 3.4D * Math.sin(Math.PI * k) + ll0 * (1D - k)),
+                        i < 12 ? FroggydudeEntity.DUEL_POUNCE : FroggydudeEntity.DUEL_READY);
+            }
+            int land = now();
+            impact(land);
+            on(land, r -> landThud(r, false));
+            cue(land, SHOT_DOWN_LOOKOUT);
+            hold(14, FroggydudeEntity.DUEL_READY);
+            // o sapo encara e ruge em close enquanto ele está no chão
+            int r0 = now();
+            cue(r0, SHOT_CLOSE_FROGGY);
+            on(r0 + 3, r -> r.froggy.vocalize(ModSounds.SCREAM.get(), 2.0F));
+            hold(28, FroggydudeEntity.DUEL_ROAR);
+            // ele levanta (o fim do "deitado") e ri, de raiva
+            cue(now(), SHOT_CLOSE_LOOKOUT);
+            on(now() + 4, r -> lookoutMove(r, "laugh"));
+            hold(22, FroggydudeEntity.DUEL_READY);
+        }
+
+        /**
+         * B. A língua (a referência, 25-26 s): de longe, o sapo ergue os braços e a língua vem na câmera (por cima do
+         * ombro do Lookout3D), agarra ele, puxa pro alto e arremessa longe; ele cai de costas. O sapo encara em close.
+         */
+        void beatTongue() {
+            approach(7.5D, 14, 0);
+            cue(now() - 14, SHOT_SIDE);
+            int t0 = now();
+            cue(t0, SHOT_OTS_LOOKOUT);
+            double f0 = cf, l0 = cl;
+            on(t0, r -> r.froggy.vocalize(ModSounds.HUNT.get(), 1.6F));
+            hold(6, FroggydudeEntity.DUEL_WHIP);
+            int hit = now();
+            impact(hit);
+            on(hit, r -> {
+                sfx(r, r.froggy, ModSounds.TONGUE.get(), 2.0F, 1.0F);
+                hitLookout(r, 0.3F);
+            });
+            // agarrado na língua: puxado pro alto, na direção do sapo
+            for (int i = 1; i <= 12; i++) {
+                double k = smooth(i / 12D);
+                double l = l0 - 1.6D * k;
+                float len = (float) Math.max(1.2D, l - f0 - 0.5D);
+                on(hit + i - 1, r -> r.froggy.setTongueLength(len));
+                put(f0, 0D, l, 2.8D * k, FroggydudeEntity.DUEL_WHIP);
+            }
+            // e arremessado longe, de costas
+            int thr = now();
+            cue(thr, SHOT_WIDE);
+            on(thr, r -> {
+                r.froggy.setTongueLength(0F);
+                whoosh(r, r.lookout);
+            });
+            double lA = cl, llA = cll;
+            for (int i = 1; i <= 24; i++) {
+                double k = i / 24D;
+                put(f0, 0D, lA + 9.0D * easeOut(k), Math.max(0D, llA * (1D - k) + 3.6D * Math.sin(Math.PI * k)),
+                        i < 4 ? FroggydudeEntity.DUEL_WHIP : FroggydudeEntity.DUEL_READY);
+            }
+            int land = now();
+            down(thr + 2, land + 44);
+            impact(land);
+            on(land, r -> landThud(r, false));
+            // o sapo encarando em close (a referência, 27-29 s), em pé, e ele levantando, rente ao chão
+            cue(land + 4, SHOT_CLOSE_FROGGY);
+            hold(24, FroggydudeEntity.DUEL_STAND);
+            cue(now(), SHOT_DOWN_LOOKOUT);
+            hold(26, FroggydudeEntity.DUEL_READY);
+        }
+
+        /**
+         * C. A investida e o choque no ar (a referência, 31-38 s): o sapo dispara de quatro passando rente à câmera; os
+         * dois saltam e se chocam no ar. Quem vence agarra o outro lá em cima e esmaga no chão.
+         */
+        void beatAirClash(boolean fw) {
+            int t0 = now();
+            cue(t0, SHOT_CHARGE);
+            double f0 = cf, l0 = cl;
+            double stop = l0 - 3.6D;
+            int run = (int) Mth.clamp(Math.round((stop - f0) / GALLOP), 10, 40);
+            for (int i = 1; i <= run; i++) {
+                put(Mth.lerp(i / (double) run, f0, stop), 0D, l0, 0D, FroggydudeEntity.DUEL_RUN);
+                if (i % 6 == 1) on(t0 + i, r -> r.froggy.playSound(ModSounds.GALLOP.get(), 1.4F, 1.0F));
+            }
+            on(t0 + run - 8, r -> r.froggy.vocalize(ModSounds.FRENZY_RUN.get(), 1.8F));
+            int j0 = now();
+            cue(j0 - 3, SHOT_AIR);
+            on(j0, r -> {
+                r.froggy.playSound(ModSounds.LEAP.get(), 2.0F, 1.0F);
+                lookoutMove(r, "jump");
+            });
+            double fA = cf, lA = cl, mid = (fA + lA) / 2D;
+            for (int i = 1; i <= 10; i++) {
+                double k = i / 10D;
+                double up = Math.sin(Math.PI * 0.5D * k);
+                put(Mth.lerp(k, fA, mid - 0.5D), 3.2D * up, Mth.lerp(k, lA, mid + 0.5D), 2.8D * up, FroggydudeEntity.DUEL_POUNCE);
+            }
+            int clash = now();
+            impact(clash);
+            on(clash, r -> {
+                sfx(r, r.froggy, SoundEvents.ANVIL_LAND, 1.2F, 0.55F);
+                r.level.sendParticles(ParticleTypes.CRIT, r.froggy.getX(), r.froggy.getY() + 1.6D, r.froggy.getZ(), 20,
+                        0.6D, 0.6D, 0.6D, 0.5D);
+            });
+            hold(4, fw ? FroggydudeEntity.DUEL_SMASH : FroggydudeEntity.DUEL_FLUNG);
+            double fC = cf, flC = cfl, lC = cl, llC = cll;
+            if (fw) {
+                // o sapo agarra ele no ar e esmaga no chão (LM: "o froggydude esmaga no ar o lookout3d")
+                for (int i = 1; i <= 6; i++) {
+                    double k = i / 6D;
+                    put(fC + 0.2D * k, Math.max(0.6D, flC * (1D - k * k)), lC + 0.3D * k, llC * (1D - k * k), FroggydudeEntity.DUEL_SMASH);
+                }
+                int slam = now();
+                impact(slam);
+                cue(slam, SHOT_LOW);
+                down(clash + 2, Integer.MAX_VALUE / 4); // fica no chão até o fim
+                on(slam, r -> {
+                    groundHit(r, r.lookout.position());
+                    sfx(r, r.lookout, ModSounds.SMASH.get(), 2.2F, 0.7F);
+                    hitLookout(r, 0.8F);
+                    landThud(r, false);
+                });
+                for (int i = 1; i <= 8; i++) put(cf, 0.6D * (1D - i / 8D), cl, 0D, FroggydudeEntity.DUEL_SMASH);
+                hold(6, FroggydudeEntity.DUEL_READY);
+                return;
+            }
+            // o Lookout3D agarra o sapo no ar e esmaga ele no chão
+            on(clash, r -> lookoutMove(r, "grab"));
+            for (int i = 1; i <= 6; i++) {
+                double k = i / 6D;
+                put(fC - 0.3D * k, flC * (1D - k * k), lC, llC * (1D - k * k), FroggydudeEntity.DUEL_FLUNG);
+            }
+            int slam = now();
+            on(slam - 2, r -> lookoutMove(r, "slam"));
+            impact(slam);
+            cue(slam, SHOT_LOW);
+            on(slam, r -> {
+                groundHit(r, r.froggy.position());
+                sfx(r, r.froggy, SoundEvents.IRON_GOLEM_ATTACK, 2.0F, 0.6F);
+                hitFroggy(r, 0.8F);
+                landThud(r, true);
+            });
+            hold(14, FroggydudeEntity.DUEL_LIE);
+        }
+
+        /**
+         * D (o sapo vence). Ele está no chão; o sapo salta pro céu e cai esmagando (a câmera do chão olhando pra cima),
+         * marreta 5 vezes em cima dele e uiva.
+         */
+        void froggyFinale() {
+            int t0 = now();
+            double fA = cf, lA = cl;
+            cue(t0, SHOT_SIDE);
+            on(t0, r -> {
+                r.froggy.playSound(ModSounds.LEAP.get(), 2.0F, 0.8F);
+                sfx(r, r.froggy, ModSounds.SKY_DROP_YELL.get(), 2.2F, 1.0F);
+            });
+            for (int i = 1; i <= 12; i++) {
+                double k = i / 12D;
+                put(Mth.lerp(k, fA, lA - 0.5D), 15.0D * easeOut(k), lA, 0D, FroggydudeEntity.DUEL_HIGH);
+            }
+            hold(6, FroggydudeEntity.DUEL_HIGH);
+            int fall = now();
+            cue(fall - 4, SHOT_SKY_UP);
+            for (int i = 1; i <= 10; i++) {
+                double k = i / 10D;
+                put(lA - 0.5D, 15.0D * (1D - k * k), lA, 0D, FroggydudeEntity.DUEL_POUNCE);
+            }
+            int crash = now();
+            ko = crash;
+            impact(crash);
+            cue(crash, SHOT_LOW);
+            on(crash, r -> {
+                groundHit(r, r.lookout.position());
+                r.level.sendParticles(ParticleTypes.EXPLOSION, r.lookout.getX(), r.lookout.getY() + 0.3D,
+                        r.lookout.getZ(), 3, 0.8D, 0.2D, 0.8D, 0D);
+                sfx(r, r.lookout, ModSounds.SKY_LAND.get(), 2.4F, 1.0F);
+                hitLookout(r, 1.0F);
+            });
+            hold(6, FroggydudeEntity.DUEL_PIN);
+            int p0 = now();
+            cue(p0, SHOT_PIN);
+            hold(50, FroggydudeEntity.DUEL_SMASH);
+            for (int k = 0; k < 5; k++) {
+                int hitAt = p0 + 5 + k * 10;
+                impact(hitAt);
+                on(hitAt, r -> {
+                    sfx(r, r.lookout, ModSounds.SMASH.get(), 1.8F, 0.9F + 0.05F * r.level.getRandom().nextFloat());
+                    hitLookout(r, 0.3F);
+                });
+            }
+            on(p0 + 8, r -> r.froggy.vocalize(ModSounds.SMASH_CHANT.get(), 1.8F));
+            double fB = cf, lB = cl;
+            for (int i = 1; i <= 10; i++) {
+                double k = i / 10D;
+                put(Mth.lerp(smooth(k), fB, lB - 2.4D), 0.8D * Math.sin(Math.PI * k), lB, 0D, FroggydudeEntity.DUEL_READY);
+            }
+            int h0 = now();
+            cue(h0, SHOT_HERO);
+            on(h0, r -> r.level.playSound(null, r.froggy.getX(), r.froggy.getY(), r.froggy.getZ(), ModSounds.INTRO_HOWL.get(),
+                    SoundSource.HOSTILE, 2.2F, 1.0F));
+            hold(56, FroggydudeEntity.DUEL_ROAR);
+        }
+
+        /**
+         * D (o Lookout3D vence). O sapo no chão; ele monta em cima e soca (os closes borrados da referência, 40-45 s), o
+         * golpe final no chão e ri.
+         */
+        void lookoutFinale() {
+            int t0 = now();
+            double fA = cf, lA = cl;
+            on(t0, r -> lookoutMove(r, "pin"));
+            for (int i = 1; i <= 8; i++) {
+                double k = smooth(i / 8D);
+                put(fA, 0D, Mth.lerp(k, lA, fA + 0.6D), 0.5D * Math.sin(Math.PI * i / 8D), FroggydudeEntity.DUEL_LIE);
+            }
+            int p0 = now();
+            cue(p0, SHOT_PIN);
+            on(p0 + 2, r -> lookoutMove(r, "barrage"));
+            for (int k = 0; k < 6; k++) {
+                int hitAt = p0 + 5 + k * 6;
+                impact(hitAt);
+                on(hitAt, r -> {
+                    sfx(r, r.froggy, SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.8F, 0.6F + 0.1F * r.level.getRandom().nextFloat());
+                    hitFroggy(r, 0.3F);
+                });
+            }
+            cue(p0 + 20, SHOT_DOWN_FROGGY);
+            hold(44, FroggydudeEntity.DUEL_LIE);
+            int s0 = now();
+            cue(s0, SHOT_LOW);
+            on(s0, r -> lookoutMove(r, "slam"));
+            int hit = s0 + 8;
+            ko = hit;
+            impact(hit);
+            on(hit, r -> {
+                groundHit(r, r.froggy.position());
+                sfx(r, r.froggy, SoundEvents.IRON_GOLEM_ATTACK, 2.2F, 0.5F);
+                hitFroggy(r, 1.0F);
+            });
+            hold(20, FroggydudeEntity.DUEL_LIE);
+            int h0 = now();
+            cue(h0, SHOT_HERO);
+            on(h0, r -> {
+                lookoutMove(r, "laugh");
+                sfx(r, r.lookout, SoundEvents.WARDEN_ROAR, 1.2F, 1.4F);
+            });
+            hold(54, FroggydudeEntity.DUEL_LIE);
         }
 
         private static Move pick(net.minecraft.util.RandomSource rnd, boolean froggy, @Nullable Move last, boolean fin) {
@@ -1242,8 +1565,10 @@ public final class LookoutDuel {
     /** Um golpe que passou raspando. */
     private static void whoosh(Run r, Entity near) {
         Vec3 c = near.position().add(0, 1.0D, 0);
-        r.level.sendParticles(ParticleTypes.SWEEP_ATTACK, c.x, c.y, c.z, 1, 0D, 0D, 0D, 0D);
-        r.level.playSound(null, c.x, c.y, c.z, SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.6F, 0.7F);
+        // (v0.7.105, LM 13/12: "O froggydude não possui espada") era o corte de espada do Minecraft: agora um deslocamento
+        // de ar (poeira e o bater de asa grave)
+        r.level.sendParticles(ParticleTypes.POOF, c.x, c.y, c.z, 6, 0.3D, 0.3D, 0.3D, 0.05D);
+        r.level.playSound(null, c.x, c.y, c.z, SoundEvents.ENDER_DRAGON_FLAP, SoundSource.HOSTILE, 1.0F, 1.5F);
     }
 
     /** A pancada no chão: estouro, terra subindo. */
