@@ -1,5 +1,6 @@
 package com.becomehim.client;
 
+import com.becomehim.BecomeHim;
 import com.becomehim.LmAttack;
 import com.becomehim.LmMode;
 import com.becomehim.network.LmNetwork;
@@ -16,15 +17,19 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
 /**
- * A roda (estilo a de emotes do Essential): no meio fica o "Humano" (desliga), em volta
- * os jeitos do FroggyDude (galope à esquerda, em pé à direita, a fase 2 embaixo), e do
- * lado a fileira das câmeras. Toca/clica pra escolher;
- * no PC dá também pra segurar a tecla, apontar e soltar. Pensada pro celular: gomos
- * grandes, poucas coisas na tela, e o jogo não pausa.
+ * A roda (estilo a de emotes do Essential): no meio fica o "Humano" (desliga), em volta os jeitos do FroggyDude (galope à
+ * esquerda, em pé à direita, a fase 2 embaixo) e, por fora, as ações, divididas em duas abas: os golpes (armados pro
+ * próximo ataque) e os gestos (saem na hora). (0.7.0) Cada gomo é um "print" do movimento (os ícones do
+ * tools/fotos_roda.py, tirados das animações) e o nome com o que faz aparecem no quadro do lado ao passar o mouse ou
+ * segurar o dedo em cima; a câmera virou um botão só, que troca a cada toque.
+ * <p>
+ * Pensada pro celular: escolhe ao SOLTAR (o dedo em cima já mostra o que é; arrastar pra fora da roda desiste). No PC dá
+ * também pra segurar a tecla, apontar e soltar. O jogo não pausa.
  */
 public class LmWheelScreen extends Screen {
 
@@ -35,29 +40,40 @@ public class LmWheelScreen extends Screen {
     private static final LmMode[] MODES = {LmMode.GALLOP, LmMode.STAND, LmMode.FRENZY};
     private static final float[] FROM = {135F, 270F, 45F};
     private static final float[] TO = {270F, 405F, 135F};
-    private static final LmCamera.Shot[] SHOTS = LmCamera.Shot.values();
-    /**
-     * (roda de ações) O anel de fora: os golpes que não saem pelo contexto. Os gestos saem na hora; os que precisam de
-     * alvo (quando entrarem) ficam armados pro próximo ataque.
-     */
-    private static final LmAttack[] ACTIONS = {LmAttack.NECK_CRACK, LmAttack.ARM_RIP, LmAttack.HEAD_GRAB, LmAttack.STEAL,
-            LmAttack.CEILING,
-            LmAttack.RAGE, LmAttack.TIRED, LmAttack.WHIP, LmAttack.PULL};
-    /** O anel de fora começa um pouco depois do dos jeitos. */
-    private int ring;
+    /** As duas abas do anel de fora. */
+    private static final LmAttack[] MOVES = {LmAttack.ARM_RIP, LmAttack.HEAD_GRAB, LmAttack.STEAL, LmAttack.WHIP,
+            LmAttack.PULL, LmAttack.CEILING};
+    private static final LmAttack[] GESTURES = {LmAttack.NECK_CRACK, LmAttack.RAGE, LmAttack.TIRED, LmAttack.HOWL,
+            LmAttack.GLITCH, LmAttack.SKY_RAGE, LmAttack.BACKFLIP};
+    /** A aba aberta (fica a mesma da última vez). */
+    private static boolean gestures;
+
+    /** Os botões do quadro do lado. */
+    private enum Button {
+        TAB_MOVES, TAB_GESTURES, CAMERA
+    }
 
     private static final int BASE = 0xC0141A14;
+    private static final int ACTION_BASE = 0xC0201418;
     private static final int HOVER = 0xE0397A45;
     private static final int CURRENT = 0xD0244A2B;
     private static final int TEXT = 0xFFE8F5E0;
+    private static final int TITLE = 0xFFF2D27A;
+    private static final int MUTED = 0xB0E8F5E0;
+    private static final int ICON_TEX = 96;
 
     /** Abriu pela tecla: soltar a tecla em cima de um gomo escolhe. */
     private final int heldKey;
     private final int openedAt;
+    /** O que estava debaixo do dedo quando apertou (soltar escolhe). */
+    private Object pressed;
+    private boolean down;
 
-    private int cx, cy, outer, inner, mid;
-    private int chipW, chipH, chipY, chipX0, chipGap;
-    private boolean vertical;
+    private int cx, cy, outer, inner, mid, ring;
+    /** O quadro do lado: abas em cima, a descrição no meio, a câmera embaixo. */
+    private int px, pw, tabY, descY, descH, camY;
+    private static final int BTN_H = 20;
+    private static final int GAP = 6;
 
     public LmWheelScreen(int heldKey) {
         super(Component.translatable("becomehim.wheel"));
@@ -67,43 +83,33 @@ public class LmWheelScreen extends Screen {
 
     @Override
     protected void init() {
-        chipH = 22;
-        chipGap = 4;
+        descH = 56;
+        int panelH = BTN_H + GAP + descH + GAP + BTN_H;
         if (width > height * 1.3F) {
-            // deitado (o celular jogando): roda grande à esquerda, câmeras numa coluna à direita
+            // deitado (o celular jogando): roda grande à esquerda, o quadro numa coluna à direita
             outer = Mth.clamp(Math.min(height / 2 - 12, width * 28 / 100), 48, 150);
-            inner = outer * 30 / 100;
-            mid = outer * 64 / 100;
-            cx = Math.max(outer + 10, width * 38 / 100);
+            cx = Math.max(outer + 10, width * 36 / 100);
             cy = height / 2;
-            chipW = Mth.clamp(width - (cx + outer + 24) - 10, 60, 110);
-            ring = mid + 3;
-            chipX0 = cx + outer + 24;
-            chipY = (height - SHOTS.length * (chipH + chipGap) + chipGap) / 2;
-            vertical = true;
+            px = cx + outer + 16;
+            pw = Mth.clamp(width - px - 10, 90, 200);
+            tabY = (height - panelH) / 2;
         } else {
-            int rows = chipH + 16;
-            outer = Mth.clamp(Math.min(width, height - rows * 2) * 40 / 100, 48, 150);
-            inner = outer * 30 / 100;
-            mid = outer * 64 / 100;
+            outer = Mth.clamp(Math.min(width / 2 - 8, (height - panelH - 24) / 2), 48, 150);
             cx = width / 2;
-            cy = Math.max(outer + 8, (height - rows) / 2);
-            chipW = Mth.clamp((width - 16 - chipGap * (SHOTS.length - 1)) / SHOTS.length, 44, 96);
-            ring = mid + 3;
-            int total = chipW * SHOTS.length + chipGap * (SHOTS.length - 1);
-            chipX0 = (width - total) / 2;
-            chipY = Math.min(height - chipH - 6, cy + outer + 12);
-            vertical = false;
+            cy = outer + 8;
+            pw = Math.min(width - 16, 240);
+            px = (width - pw) / 2;
+            tabY = Math.min(height - panelH - 4, cy + outer + 10);
         }
+        inner = outer * 30 / 100;
+        mid = outer * 64 / 100;
+        ring = mid + 3;
+        descY = tabY + BTN_H + GAP;
+        camY = descY + descH + GAP;
     }
 
-    /** Onde fica o botão da câmera i. */
-    private int chipX(int i) {
-        return vertical ? chipX0 : chipX0 + i * (chipW + chipGap);
-    }
-
-    private int chipY(int i) {
-        return vertical ? chipY + i * (chipH + chipGap) : chipY;
+    private static LmAttack[] actions() {
+        return gestures ? GESTURES : MOVES;
     }
 
     @Override
@@ -116,6 +122,7 @@ public class LmWheelScreen extends Screen {
         Minecraft mc = Minecraft.getInstance();
         LmMode mode = mc.player == null ? LmMode.HUMAN : LmModes.get(mc.player);
         Object hover = hovered(mouseX, mouseY);
+        LmAttack[] acts = actions();
 
         // gomos
         RenderSystem.enableBlend();
@@ -130,9 +137,9 @@ public class LmWheelScreen extends Screen {
             ring(bb, m, FROM[i] + 2F, TO[i] - 2F, inner + 3, mid, col);
         }
         LmAttack doing = actNow();
-        for (int i = 0; i < ACTIONS.length; i++) {
-            int col = hover == ACTIONS[i] ? HOVER : doing == ACTIONS[i] ? CURRENT : ACTION_BASE;
-            ring(bb, m, actFrom(i) + 1.5F, actTo(i) - 1.5F, ring, outer, col);
+        for (int i = 0; i < acts.length; i++) {
+            int col = hover == acts[i] ? HOVER : doing == acts[i] ? CURRENT : ACTION_BASE;
+            ring(bb, m, actFrom(i, acts.length) + 1.5F, actTo(i, acts.length) - 1.5F, ring, outer, col);
         }
         int midCol = hover == LmMode.HUMAN ? HOVER : mode == LmMode.HUMAN ? CURRENT : BASE;
         ring(bb, m, 0F, 360F, 0, inner - 1, midCol);
@@ -140,56 +147,100 @@ public class LmWheelScreen extends Screen {
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
 
-        // nomes dos gomos
-        for (int i = 0; i < ACTIONS.length; i++) {
-            float a = (actFrom(i) + actTo(i)) / 2F * Mth.DEG_TO_RAD;
-            int r = (ring + outer) / 2;
-            label(gfx, Component.translatable("becomehim.action." + ACTIONS[i].name().toLowerCase(java.util.Locale.ROOT)),
-                    cx + Math.round(Mth.cos(a) * r), cy + Math.round(Mth.sin(a) * r));
-        }
+        // os "prints" de cada gomo
         for (int i = 0; i < MODES.length; i++) {
             float a = (FROM[i] + TO[i]) / 2F * Mth.DEG_TO_RAD;
             int r = (inner + mid) / 2;
-            label(gfx, Component.translatable("becomehim.mode." + MODES[i].id), cx + Math.round(Mth.cos(a) * r),
-                    cy + Math.round(Mth.sin(a) * r));
+            icon(gfx, MODES[i].id, cx + Math.round(Mth.cos(a) * r), cy + Math.round(Mth.sin(a) * r), mid - inner - 6);
+        }
+        int r = (ring + outer) / 2;
+        int arc = Math.round(r * Mth.TWO_PI / acts.length * 0.85F);
+        for (int i = 0; i < acts.length; i++) {
+            float a = (actFrom(i, acts.length) + actTo(i, acts.length)) / 2F * Mth.DEG_TO_RAD;
+            icon(gfx, id(acts[i]), cx + Math.round(Mth.cos(a) * r), cy + Math.round(Mth.sin(a) * r),
+                    Math.min(outer - ring - 4, arc));
         }
         label(gfx, Component.translatable("becomehim.mode.human"), cx, cy);
 
-        // câmeras
-        LmCamera.Shot cur = LmCamera.shot();
-        for (int i = 0; i < SHOTS.length; i++) {
-            int x = chipX(i), y = chipY(i);
-            int col = hover == SHOTS[i] ? HOVER : cur == SHOTS[i] ? CURRENT : BASE;
-            gfx.fill(x, y, x + chipW, y + chipH, col);
-            Component t = SHOTS[i].label();
-            int tw = font.width(t);
-            if (tw > chipW - 4) {
-                // o nome não cabe (celular em pé): letra menor
-                gfx.pose().pushPose();
-                float s = (chipW - 4) / (float) tw;
-                gfx.pose().translate(x + chipW / 2F, y + chipH / 2F, 0);
-                gfx.pose().scale(s, s, 1F);
-                gfx.drawString(font, t, -tw / 2, -4, TEXT, false);
-                gfx.pose().popPose();
-            } else {
-                gfx.drawString(font, t, x + (chipW - tw) / 2, y + 7, TEXT, false);
-            }
+        // o quadro do lado: as abas
+        int half = (pw - 4) / 2;
+        button(gfx, px, tabY, half, Component.translatable("becomehim.tab.moves"),
+                hover == Button.TAB_MOVES ? HOVER : !gestures ? CURRENT : BASE);
+        button(gfx, px + pw - half, tabY, half, Component.translatable("becomehim.tab.gestures"),
+                hover == Button.TAB_GESTURES ? HOVER : gestures ? CURRENT : BASE);
+        // o que faz o que está debaixo do dedo/mouse
+        gfx.fill(px, descY, px + pw, descY + descH, BASE);
+        String key = key(hover);
+        if (key == null) {
+            text(gfx, Component.translatable("becomehim.wheel.hint"), MUTED, px + 5, descY + 5, pw - 10, descH - 10);
+        } else {
+            Component name = Component.literal(Component.translatable(key).getString().replace('\n', ' '));
+            gfx.drawString(font, name, px + 5, descY + 5, TITLE, false);
+            text(gfx, Component.translatable(key + ".desc"), TEXT, px + 5, descY + 17, pw - 10, descH - 22);
         }
-        Component cam = Component.translatable("becomehim.camera");
-        int camX = vertical ? chipX0 + (chipW - font.width(cam)) / 2 : (width - font.width(cam)) / 2;
-        gfx.drawString(font, cam, camX, chipY - 11, 0xB0E8F5E0, false);
+        // a câmera: um botão só, troca a cada toque
+        button(gfx, px, camY, pw, Component.translatable("becomehim.camera").append(": ").append(LmCamera.shot().label()),
+                hover == Button.CAMERA ? HOVER : BASE);
     }
 
-    private static final int ACTION_BASE = 0xC0201418;
+    /** A chave do nome (e, com ".desc", do que faz) do que está debaixo do dedo/mouse; null = nada. */
+    @javax.annotation.Nullable
+    private static String key(@javax.annotation.Nullable Object o) {
+        if (o instanceof LmAttack a) return "becomehim.action." + id(a);
+        if (o instanceof LmMode md) return "becomehim.mode." + md.id;
+        if (o == Button.TAB_MOVES) return "becomehim.tab.moves";
+        if (o == Button.TAB_GESTURES) return "becomehim.tab.gestures";
+        if (o == Button.CAMERA) return "becomehim.camera.button";
+        return null;
+    }
+
+    private static String id(LmAttack a) {
+        return a.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** O ícone do gomo (textures/gui/wheel/ID.png, 96x96 com fundo transparente), centrado. */
+    private void icon(GuiGraphics gfx, String id, int x, int y, int size) {
+        if (size < 8) return;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        gfx.blit(BecomeHim.id("textures/gui/wheel/" + id + ".png"), x - size / 2, y - size / 2, size, size, 0F, 0F,
+                ICON_TEX, ICON_TEX, ICON_TEX, ICON_TEX);
+        RenderSystem.disableBlend();
+    }
+
+    private void button(GuiGraphics gfx, int x, int y, int w, Component t, int col) {
+        gfx.fill(x, y, x + w, y + BTN_H, col);
+        int tw = font.width(t);
+        if (tw > w - 4) {
+            // o nome não cabe (celular em pé): letra menor
+            gfx.pose().pushPose();
+            float s = (w - 4) / (float) tw;
+            gfx.pose().translate(x + w / 2F, y + BTN_H / 2F, 0);
+            gfx.pose().scale(s, s, 1F);
+            gfx.drawString(font, t, -tw / 2, -4, TEXT, false);
+            gfx.pose().popPose();
+        } else {
+            gfx.drawString(font, t, x + (w - tw) / 2, y + (BTN_H - 8) / 2, TEXT, false);
+        }
+    }
+
+    /** Texto quebrado em linhas dentro da caixa (o que não couber fica de fora). */
+    private void text(GuiGraphics gfx, Component c, int col, int x, int y, int w, int h) {
+        int lines = 0;
+        for (FormattedCharSequence line : font.split(c, w)) {
+            if ((lines + 1) * 10 > h) break;
+            gfx.drawString(font, line, x, y + lines * 10, col, false);
+            lines++;
+        }
+    }
+
     /** O primeiro gomo de ação começa em cima (270°) e eles vão em volta no sentido do relógio. */
-    private static final float ACT_START = 270F - 180F / ACTIONS.length;
-
-    private static float actFrom(int i) {
-        return ACT_START + 360F / ACTIONS.length * i;
+    private static float actFrom(int i, int n) {
+        return 270F - 180F / n + 360F / n * i;
     }
 
-    private static float actTo(int i) {
-        return ACT_START + 360F / ACTIONS.length * (i + 1);
+    private static float actTo(int i, int n) {
+        return actFrom(i + 1, n);
     }
 
     /** O gesto/golpe da roda que o jogador está fazendo agora (pra pintar o gomo). */
@@ -229,11 +280,12 @@ public class LmWheelScreen extends Screen {
         }
     }
 
-    /** O que está debaixo do dedo/mouse: um LmMode, uma câmera ou null. */
+    /** O que está debaixo do dedo/mouse: um LmMode, um LmAttack, um botão do quadro ou null. */
+    @javax.annotation.Nullable
     private Object hovered(double mx, double my) {
-        for (int i = 0; i < SHOTS.length; i++) {
-            int x = chipX(i), y = chipY(i);
-            if (mx >= x && mx < x + chipW && my >= y && my < y + chipH) return SHOTS[i];
+        if (mx >= px && mx < px + pw) {
+            if (my >= tabY && my < tabY + BTN_H) return mx < px + pw / 2D ? Button.TAB_MOVES : Button.TAB_GESTURES;
+            if (my >= camY && my < camY + BTN_H) return Button.CAMERA;
         }
         double dx = mx - cx, dy = my - cy;
         double d = Math.sqrt(dx * dx + dy * dy);
@@ -241,9 +293,10 @@ public class LmWheelScreen extends Screen {
         if (d > outer * 1.25D) return null;
         float ang = (float) (Mth.atan2(dy, dx) * Mth.RAD_TO_DEG);
         if (d >= ring) {
-            float rel = ((ang - ACT_START) % 360F + 360F) % 360F;
-            int i = (int) (rel / (360F / ACTIONS.length));
-            return ACTIONS[Mth.clamp(i, 0, ACTIONS.length - 1)];
+            LmAttack[] acts = actions();
+            float rel = ((ang - actFrom(0, acts.length)) % 360F + 360F) % 360F;
+            int i = (int) (rel / (360F / acts.length));
+            return acts[Mth.clamp(i, 0, acts.length - 1)];
         }
         for (int i = 0; i < MODES.length; i++) {
             float rel = ((ang - FROM[i]) % 360F + 360F) % 360F;
@@ -252,7 +305,16 @@ public class LmWheelScreen extends Screen {
         return null;
     }
 
-    private boolean choose(Object o) {
+    /** Escolheu: as abas e a câmera mudam aqui mesmo (a roda fica aberta); o resto fecha. */
+    private boolean choose(@javax.annotation.Nullable Object o) {
+        if (o == Button.TAB_MOVES || o == Button.TAB_GESTURES) {
+            gestures = o == Button.TAB_GESTURES;
+            return true;
+        }
+        if (o == Button.CAMERA) {
+            LmCamera.next();
+            return true;
+        }
         if (o instanceof LmAttack act) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null || !LmModes.get(mc.player).froggy()) return false;
@@ -269,14 +331,12 @@ public class LmWheelScreen extends Screen {
                 // armado: sai no próximo ataque (tocar de novo desarma)
                 LmActsClient.armed = LmActsClient.armed == act ? null : act;
                 mc.gui.setOverlayMessage(Component.translatable(LmActsClient.armed == null ? "becomehim.armed.off"
-                        : "becomehim.armed." + act.name().toLowerCase(java.util.Locale.ROOT)), false);
+                        : "becomehim.armed." + id(act)), false);
             } else {
                 LmNetwork.CHANNEL.sendToServer(new LmNetwork.Attack(act, -1));
             }
         } else if (o instanceof LmMode mode) {
             LmClientEvents.chooseMode(mode);
-        } else if (o instanceof LmCamera.Shot s) {
-            LmCamera.set(s);
         } else {
             return false;
         }
@@ -286,7 +346,29 @@ public class LmWheelScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (!choose(hovered(mx, my))) onClose();
+        pressed = hovered(mx, my);
+        down = true;
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(double mx, double my, int button) {
+        if (!down) return super.mouseReleased(mx, my, button);
+        down = false;
+        Object o = hovered(mx, my);
+        Object was = pressed;
+        pressed = null;
+        if (o instanceof Button) {
+            // os botões só valem soltando em cima do mesmo que apertou
+            if (o == was) choose(o);
+        } else if (o != null) {
+            // na roda: vale o gomo onde soltou (dá pra apertar, arrastar lendo o que cada um faz e soltar no certo)
+            if (!choose(o)) onClose();
+        } else if (was == null) {
+            // tocou fora de tudo: fecha
+            onClose();
+        }
+        // apertou num gomo e arrastou pra fora: desistiu (a roda fica aberta)
         return true;
     }
 
@@ -297,7 +379,9 @@ public class LmWheelScreen extends Screen {
                 && LmClientEvents.ticks() - openedAt > 6 && minecraft != null) {
             double mx = minecraft.mouseHandler.xpos() * width / minecraft.getWindow().getScreenWidth();
             double my = minecraft.mouseHandler.ypos() * height / minecraft.getWindow().getScreenHeight();
-            if (!choose(hovered(mx, my))) onClose();
+            Object o = hovered(mx, my);
+            if (o instanceof Button) choose(o);
+            else if (!choose(o)) onClose();
             return true;
         }
         return super.keyReleased(keyCode, scanCode, modifiers);

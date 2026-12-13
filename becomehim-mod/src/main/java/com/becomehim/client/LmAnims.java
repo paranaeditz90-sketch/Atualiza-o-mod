@@ -67,6 +67,11 @@ final class LmAnims {
     static final RawAnimation RAGE_CRACK = RawAnimation.begin().thenPlayAndHold("rage_crack");
     static final RawAnimation RAGE_IDLE = RawAnimation.begin().thenLoop("rage_idle");
     static final RawAnimation TIRED = RawAnimation.begin().thenLoop("tired");
+    /** (0.7.0) Os gestos novos da roda, com as animações do mod da IA. */
+    static final RawAnimation HOWL = RawAnimation.begin().thenPlayAndHold("intro");
+    static final RawAnimation GLITCH = RawAnimation.begin().thenPlayAndHold("rage2");
+    static final RawAnimation SKY_RAGE = RawAnimation.begin().thenPlay("sky_tip").thenLoop("sky_rise");
+    static final RawAnimation BACKFLIP = RawAnimation.begin().thenPlayAndHold("backflip");
     /** A explosão: voa de costas dando cambalhota, cai e levanta (o "flung" do mod da IA, 1,7 s). */
     static final RawAnimation FLUNG = RawAnimation.begin().thenPlayAndHold("flung");
     /** (roda) A cutscene da cabeça: olha, crava a boca e chacoalha (head_grab, 4,2 s). */
@@ -109,6 +114,10 @@ final class LmAnims {
             }
             if (act.kind == LmAttack.THROW) return TONGUE_THROW;
             if (act.kind == LmAttack.NECK_CRACK) return RAGE_CRACK;
+            if (act.kind == LmAttack.HOWL) return HOWL;
+            if (act.kind == LmAttack.GLITCH) return GLITCH;
+            if (act.kind == LmAttack.SKY_RAGE) return SKY_RAGE;
+            if (act.kind == LmAttack.BACKFLIP) return BACKFLIP;
             // cansado: parado ofegando; andando, o andar de sempre (ele segue cansado quando para)
             if (act.kind == LmAttack.TIRED) return groundSpeed(p) > MOVING ? WALK : TIRED;
             if (act.kind == LmAttack.ARM_RIP) return ARM_RIP;

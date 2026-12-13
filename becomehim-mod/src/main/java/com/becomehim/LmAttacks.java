@@ -198,6 +198,12 @@ public final class LmAttacks {
             }
             case HAMMER -> startHammer(p, targetId);
             case NECK_CRACK -> startEmote(p, LmAttack.NECK_CRACK);
+            case HOWL, GLITCH, BACKFLIP -> startEmote(p, kind);
+            case SKY_RAGE -> {
+                Act a = ACTS.get(p.getUUID());
+                if (a != null && a.kind == LmAttack.SKY_RAGE) end(p, a);
+                else startEmote(p, LmAttack.SKY_RAGE);
+            }
             case TIRED -> {
                 Act a = ACTS.get(p.getUUID());
                 if (a != null && a.kind == LmAttack.TIRED) end(p, a);
@@ -694,13 +700,30 @@ public final class LmAttacks {
     /** (roda) Os gestos: estalar o pescoço e a raiva "()". */
     public static final int NECK_CRACK_TICKS = 12;
     public static final int RAGE_MAX = 600;
+    /** (0.7.0) Os gestos novos, no tamanho das animações (lm.animation.json): uivar 4,2 s, glitch 1,6 s, mortal 1,7 s. */
+    public static final int HOWL_TICKS = 84;
+    public static final int GLITCH_TICKS = 32;
+    public static final int BACKFLIP_TICKS = 34;
+
+    /** Quanto dura um gesto de tempo certo (os outros vão até escolher de novo). */
+    public static int emoteTicks(LmAttack kind) {
+        return switch (kind) {
+            case NECK_CRACK -> NECK_CRACK_TICKS;
+            case HOWL -> HOWL_TICKS;
+            case GLITCH -> GLITCH_TICKS;
+            case BACKFLIP -> BACKFLIP_TICKS;
+            default -> 0;
+        };
+    }
 
     private static void startEmote(ServerPlayer p, LmAttack kind) {
         if (!LmModes.get(p).froggy() || !free(p)) return;
         ACTS.put(p.getUUID(), new Act(kind, null));
-        // o estalo: o osso do jogo (o mesmo da transformação); a raiva começa com o estalo também
-        p.level().playSound(null, p.getX(), p.getEyeY(), p.getZ(), BecomeHim.CRACK.get(), SoundSource.PLAYERS, 1.0F,
-                0.9F + p.getRandom().nextFloat() * 0.2F);
+        // o estalo: o osso do jogo (o mesmo da transformação); a raiva começa com o estalo também (os gestos novos, sem)
+        if (kind == LmAttack.NECK_CRACK || kind == LmAttack.RAGE) {
+            p.level().playSound(null, p.getX(), p.getEyeY(), p.getZ(), BecomeHim.CRACK.get(), SoundSource.PLAYERS, 1.0F,
+                    0.9F + p.getRandom().nextFloat() * 0.2F);
+        }
         LmNetwork.sendAct(p, kind, -1, 0);
     }
 
@@ -881,8 +904,13 @@ public final class LmAttacks {
             }
             case FINISH -> tickFinish(p, a);
             case HAMMER -> tickHammer(p, a);
-            case NECK_CRACK -> {
-                if (a.age >= NECK_CRACK_TICKS) end(p, a);
+            case NECK_CRACK, HOWL, GLITCH, BACKFLIP -> {
+                if (a.age >= emoteTicks(a.kind) || !LmModes.get(p).froggy() || LmTransform.active(p) || LmKnock.lying(p)) {
+                    end(p, a);
+                }
+            }
+            case SKY_RAGE -> {
+                if (a.age >= RAGE_MAX || !LmModes.get(p).froggy() || LmTransform.active(p) || LmKnock.lying(p)) end(p, a);
             }
             case ARM_RIP -> tickArmRip(p, a);
             case STEAL -> tickSteal(p, a);

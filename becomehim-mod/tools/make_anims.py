@@ -23,8 +23,8 @@ FROZEN = {
     'smash_bite': os.path.join(ROOT, 'tools', 'frozen', 'smash_bite.json'),
     # (Become HIM...) as do BecomeLM 0.3.9, testadas no jogo: o sky_drop do mod da IA ganhou a ameaça e a agachada
     # no começo (4,45 s) e o corte do sky_air (0,38 s) passou a pegar a ameaça em vez do voo
-    'sky_air': os.path.join(ROOT, 'tools', 'frozen', 'sky_air.json'),
-    'sky_drop': os.path.join(ROOT, 'tools', 'frozen', 'sky_drop.json'),
+    # (0.7.0) o sky_air e o sky_drop congelados saíram: o pulo do céu agora é a decolagem do emote do mod da IA
+    # (sky_drop 0.7.96), cortada no 0,4 s em que ele sai do chão (SKY_DECOLA)
     'finisher': os.path.join(ROOT, 'tools', 'frozen', 'finisher.json'),
     'finisher_r': os.path.join(ROOT, 'tools', 'frozen', 'finisher_r.json'),
 }
@@ -33,7 +33,7 @@ FROZEN = {
 CUTS = {
     'leap_air': ('jump_pin', 0.2),     # o bote, já esticado no ar
     'high_air': ('high_jump', 0.25),   # o pulo alto
-    'sky_air': ('sky_drop', 0.38),     # o pulo super alto (cai em cima)
+    'sky_air': ('sky_drop', 0.4),      # o pulo super alto (cai em cima): já no ar, os braços jogados pra trás
 }
 
 
@@ -51,21 +51,8 @@ EXTRA = {
     # abertos com o tronco tombando ~76 graus e a cabeça mergulhando até a da vítima; sobe logo depois do impacto,
     # segura um tico lá em cima e desce rápido (~0,07 s). Impacto aos 0,10 s de cada golpe de 0,25 s: é onde o
     # relógio do golpe (LmActsClient.smashAnimTicks) prende a animação, junto com a pancada do servidor.
-    'sky_smash': {
-        'loop': True,
-        'animation_length': 0.5,
-        'bones': {
-            'root': {'position': _k([(0.0, [0, -4, 0]), (0.035, [0, -4, 0]), (0.067, [0, -4, 0]), (0.1, [0, -4.6, 0]), (0.12, [0, -4.6, 0]), (0.167, [0, -4, 0]), (0.233, [0, -4, 0]), (0.25, [0, -4, 0]), (0.285, [0, -4, 0]), (0.317, [0, -4, 0]), (0.35, [0, -4.6, 0]), (0.37, [0, -4.6, 0]), (0.417, [0, -4, 0]), (0.483, [0, -4, 0]), (0.5, [0, -4, 0])]), 'rotation': _k([(0.0, [0, 0, 0])])},
-            'waist': {'rotation': _k([(0.0, [-8, 0, 0]), (0.035, [-6, 0, 0]), (0.067, [32, 0, 0]), (0.1, [76, 0, 0]), (0.12, [70, 0, 0]), (0.167, [45, 0, 0]), (0.233, [-2, 0, 0]), (0.25, [-8, 0, 0]), (0.285, [-6, 0, 0]), (0.317, [32, 0, 0]), (0.35, [76, 0, 0]), (0.37, [70, 0, 0]), (0.417, [45, 0, 0]), (0.483, [-2, 0, 0]), (0.5, [-8, 0, 0])])},
-            'head': {'rotation': _k([(0.0, [-10, 0, 0]), (0.035, [-9, 0, 0]), (0.067, [-2, 0, 0]), (0.1, [8, 0, 0]), (0.12, [8, 0, 0]), (0.167, [0, 0, 0]), (0.233, [-6, 0, 0]), (0.25, [-10, 0, 0]), (0.285, [-9, 0, 0]), (0.317, [-2, 0, 0]), (0.35, [8, 0, 0]), (0.37, [8, 0, 0]), (0.417, [0, 0, 0]), (0.483, [-6, 0, 0]), (0.5, [-10, 0, 0])])},
-            'right_arm': {'rotation': _k([(0.0, [-174, 0, 8]), (0.035, [-176, 0, 8]), (0.067, [-150, 0, 14]), (0.1, [-96, 0, 16]), (0.12, [-100, 0, 16]), (0.167, [-125, 0, 14]), (0.233, [-165, 0, 10]), (0.25, [-174, 0, 8]), (0.285, [-176, 0, 8]), (0.317, [-150, 0, 14]), (0.35, [-96, 0, 16]), (0.37, [-100, 0, 16]), (0.417, [-125, 0, 14]), (0.483, [-165, 0, 10]), (0.5, [-174, 0, 8])])},
-            'left_arm': {'rotation': _k([(0.0, [-174, 0, -8]), (0.035, [-176, 0, -8]), (0.067, [-150, 0, -14]), (0.1, [-96, 0, -16]), (0.12, [-100, 0, -16]), (0.167, [-125, 0, -14]), (0.233, [-165, 0, -10]), (0.25, [-174, 0, -8]), (0.285, [-176, 0, -8]), (0.317, [-150, 0, -14]), (0.35, [-96, 0, -16]), (0.37, [-100, 0, -16]), (0.417, [-125, 0, -14]), (0.483, [-165, 0, -10]), (0.5, [-174, 0, -8])])},
-            'right_leg': {'rotation': _k([(0.0, [-5, 0, 18])])},
-            'left_leg': {'rotation': _k([(0.0, [-5, 0, -18])])},
-            'right_shin': {'rotation': _k([(0.0, [95, 0, 0])])},
-            'left_shin': {'rotation': _k([(0.0, [95, 0, 0])])},
-        },
-    },
+    # (0.7.0) o sky_smash saiu daqui: é a marreta do emote (o "smash" do mod da IA 0.7.98), remontada no main()
+
 }
 
 
@@ -453,6 +440,65 @@ TONGUE_SEGMENTS = {
 WALK_LEGS = ('root', 'right_leg', 'left_leg', 'right_shin', 'left_shin')
 
 
+# (0.7.0) A marreta do emote (o "smash" do mod da IA: 0,5 s, um golpe com o impacto aos 0,25 s, tocado em dobro) no
+# tempo daqui: 2 golpes em 0,5 s com o impacto aos 0,10 e 0,35 s (o relógio do golpe, LmActsClient.smashAnimTicks,
+# continua igual). Ajoelhado com as coxas deitadas pra trás (como no emote): o root fica nos -10 dele, o quadril rente ao chão.
+SMASH_IMPACT_SRC = 0.25
+SMASH_IMPACT = 0.10
+SMASH_SINK = 0.0
+SMASH_STEPS = 30
+
+
+def emote_smash(src):
+    out = {'loop': True, 'animation_length': 0.5, 'bones': {}}
+    for bone, chans in src['bones'].items():
+        for ch, frames in chans.items():
+            if not isinstance(frames, dict):
+                continue
+            keys = {}
+            for i in range(SMASH_STEPS * 2 + 1):
+                t = round(i * 0.25 / SMASH_STEPS, 4)
+                local = (t % 0.25) if i < SMASH_STEPS * 2 else 0.0
+                s = ((local - SMASH_IMPACT) * 2 + SMASH_IMPACT_SRC) % 0.5
+                v = value_at(frames, s)
+                if bone == 'root' and ch == 'position':
+                    v = [v[0], round(v[1] + SMASH_SINK, 3), v[2]]
+                keys[str(t)] = v
+            out['bones'].setdefault(bone, {})[ch] = keys
+    return out
+
+
+# (0.7.0) O mortal da roda: o mortal pra trás do emote (o "ragdoll_flip" do mod da IA, que começa deitado de bruços
+# porque lá ele levanta do chão: de 0 a 0,254 s). Aqui começa no 0,254 s, já em pé no impulso, com 0,1 s pro corpo
+# sair do parado até lá. Os tempos são deslocados à mão (não pelo cut()) pra não perder o quadro de duração zero do
+# _sem_volta (o "-360" que vira "0" no mesmo instante, escrito com um zero a mais).
+FLIP_FROM = 0.2542
+FLIP_TAKEOFF = 0.1
+
+
+def backflip(src):
+    out = {'loop': 'hold_on_last_frame',
+           'animation_length': round(src['animation_length'] - FLIP_FROM + FLIP_TAKEOFF, 3), 'bones': {}}
+    for bone, chans in src['bones'].items():
+        for ch, frames in chans.items():
+            if not isinstance(frames, dict):
+                continue
+            new = {'0.0': [0, 0, 0] if bone == 'root' else value_at(frames, FLIP_FROM)}
+            last = None
+            for k in frames:                      # na ordem do arquivo (o GeckoLib lê assim)
+                t = float(k)
+                if t < FLIP_FROM - 1e-6:
+                    continue
+                nk = '%.4f' % (t - FLIP_FROM + FLIP_TAKEOFF)
+                same = nk == last
+                last = nk
+                if same:
+                    nk += '0'                     # o quadro de duração zero continua de duração zero
+                new[nk] = frames[k]
+            out['bones'].setdefault(bone, {})[ch] = new
+    return out
+
+
 def main():
     with open(SRC) as f:
         data = json.load(f)
@@ -460,6 +506,8 @@ def main():
     for name, (orig, start) in CUTS.items():
         anims[name] = cut(anims[orig], start)
     anims.update(json.loads(json.dumps(EXTRA)))
+    anims['sky_smash'] = emote_smash(anims['smash'])
+    anims['backflip'] = backflip(anims['ragdoll_flip'])
     for name, path in FROZEN.items():
         with open(path) as f:
             anims[name] = json.load(f)

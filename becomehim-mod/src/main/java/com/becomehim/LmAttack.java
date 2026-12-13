@@ -70,7 +70,18 @@ public enum LmAttack {
     /** (Become HIM..., roda, armado) O chicote da língua: estala no bicho, tira vida e empurra pra longe. */
     WHIP,
     /** (Become HIM..., roda, armado) O puxão da língua: gruda e puxa o bicho pra perto. */
-    PULL;
+    PULL,
+    /** (0.7.0, roda) Uivar: agacha e uiva pro céu (o "intro" do mod da IA). */
+    HOWL,
+    /** (0.7.0, roda) Glitch: trava e se contorce (a "rage2" do mod da IA). */
+    GLITCH,
+    /**
+     * (0.7.0, roda) A raiva do céu: arqueia pra trás e fica deitado no ar, respirando (o "sky_tip" e o "sky_rise" do mod
+     * da IA; quem sobe é o desenho, o jogador fica no chão). Até escolher de novo, atacar ou {@link LmAttacks#RAGE_MAX}.
+     */
+    SKY_RAGE,
+    /** (0.7.0, roda) Mortal pra trás no lugar (o mortal do emote, o "backflip" do make_anims.py). */
+    BACKFLIP;
 
     public static LmAttack byOrdinal(int i) {
         LmAttack[] all = values();

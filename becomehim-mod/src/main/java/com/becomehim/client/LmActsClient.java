@@ -354,6 +354,8 @@ public final class LmActsClient {
         Act a = ACTS.get(p.getUUID());
         return a != null && (riding(a) || a.kind == LmAttack.PILE || a.kind == LmAttack.THROW
                 || a.kind == LmAttack.NECK_CRACK || a.kind == LmAttack.ARM_RIP || a.kind == LmAttack.ARM_EAT
+                || a.kind == LmAttack.HOWL || a.kind == LmAttack.GLITCH || a.kind == LmAttack.SKY_RAGE
+                || a.kind == LmAttack.BACKFLIP
                 || a.kind == LmAttack.STEAL || a.kind == LmAttack.WEAPON_EAT || a.kind == LmAttack.FLUNG);
     }
 
@@ -459,7 +461,8 @@ public final class LmActsClient {
             case RISE -> RISE_TICKS;
             case FINISH -> LmFinish.TICKS + 30;
             case HAMMER -> LmAttacks.HAMMER_MAX + 20;
-            case NECK_CRACK -> LmAttacks.NECK_CRACK_TICKS + 10;
+            case NECK_CRACK, HOWL, GLITCH, BACKFLIP -> LmAttacks.emoteTicks(kind) + 10;
+            case SKY_RAGE -> LmAttacks.RAGE_MAX + 20;
             case TIRED -> LmAttacks.RAGE_MAX * 2 + 20;
             case ARM_RIP -> LmAttacks.RIP_TICKS + 20;
             case CEILING -> LmAttacks.CEILING_MAX + 40;
@@ -765,7 +768,8 @@ public final class LmActsClient {
         // no teto: atacar = se joga em cima do bicho da mira
         if (event.isAttack() && a != null && a.kind == LmAttack.CEILING && a.age > 4) LmCeilingClient.dive(p);
         // na raiva, atacar acaba com ela (de pé de novo)
-        if (event.isAttack() && a != null && (a.kind == LmAttack.RAGE || a.kind == LmAttack.TIRED) && a.age > 4) {
+        if (event.isAttack() && a != null && a.age > 4
+                && (a.kind == LmAttack.RAGE || a.kind == LmAttack.TIRED || a.kind == LmAttack.SKY_RAGE)) {
             LmNetwork.CHANNEL.sendToServer(new LmNetwork.Attack(a.kind, -1));
             // já larga aqui: um 2º clique antes da resposta do servidor começava outra raiva
             stopLocal(p);

@@ -11,6 +11,22 @@ A diferença pro BecomeLM: no lugar da mordida que segura e sacode (o LM é um c
 O resto (galope, em pé, fase 2, pulo alto, pulo do céu, marreta, monte, finalização, nado, lava, parede, câmeras) é
 o mesmo do BecomeLM 0.3.9 (ver `../becomelm-mod/NOTES.md`).
 
+## v0.7.0 — as animações do emote e a roda nova (ainda não testada no jogo)
+
+Rede "7".
+- **Animações atualizadas** com as do FroggyDude 0.7.101 (as do emote do Essential): o galope de 4 (`run`), a fase 2
+  (`contort`, `contort_hold`, `run_frenzy`), a **marreta** (`sky_smash` = o `smash` do emote remontado no tempo daqui:
+  2 golpes em 0,5 s, impacto aos 0,10 e 0,35 s; o relógio do golpe não mudou) e o **pulo do céu** (`sky_air` = o
+  `sky_drop` novo cortado no 0,4 s em que ele sai do chão). O `sky_air`/`sky_drop` congelados (tools/frozen) não são
+  mais usados. Refazer: `python3 tools/make_anims.py`.
+- **Gestos novos na roda**: uivar (`intro`, 4,2 s), glitch (`rage2`, 1,6 s), raiva do céu (`sky_tip` e o loop
+  `sky_rise`; liga/desliga, para ao atacar; quem sobe é o desenho) e mortal (`backflip`: o mortal do emote começando em
+  pé). Sem som (os sons do FroggyDude não vão no Git); o estalo continua só no pescoço e na raiva.
+- **A roda**: os gomos agora são "prints" do movimento (ícones 96x96 tirados das próprias animações, com a skin do
+  FroggyDude: `python3 tools/fotos_roda.py`). O anel de fora tem duas abas (Golpes, que ficam armados, e Gestos, que
+  saem na hora). O nome e o que cada um faz aparecem num quadro do lado (mouse em cima ou dedo segurando); escolhe ao
+  soltar (arrastar pra fora desiste). As 5 câmeras viraram um botão só, que troca a cada toque.
+
 ## v0.6.1 — o ícone
 
 Rede a mesma da 0.6.0 ("6").
