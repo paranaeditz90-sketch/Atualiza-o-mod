@@ -82,6 +82,17 @@ public final class LmActsClient {
     private static final double FINISH_SEAT = 0.45D;
     /** De lado (bicho de quatro): ajoelhado do lado da barriga, a essa distância do corpo. */
     private static final double BESIDE = 0.45D;
+    /**
+     * (0.7.4, o LM) Na marreta, com ela deitada de costas e os pés pro lado dele: o corpo inteiro dele fica perto dos
+     * pés dela (até um pouco antes), na distância em que a mão da pancada cai no peito, e não na cara. HAMMER_HAND é
+     * até onde o punho chega na frente dele no sky_smash (~1,3 bloco); CHEST é a altura do peito no corpo dela.
+     */
+    private static final double HAMMER_HAND = 1.3D;
+    private static final double CHEST = 0.62D;
+
+    private static double hammerSeat(LivingEntity victim) {
+        return victim.getBbHeight() * CHEST - HAMMER_HAND;
+    }
     /** O que o próprio jogador começou e o servidor não confirmou nesse tempo, não valeu. */
     private static final int CONFIRM = 20;
     /** O quanto quem está na boca balança pra cada lado na sacudida (graus). */
@@ -575,7 +586,7 @@ public final class LmActsClient {
         Vec3 at = victim.position();
         // de costas a cabeça dela vai pra "d" e ele senta no quadril; de lado as costas dela vão
         // pra "d" e ele fica do lado da barriga, virado pra ela
-        double seat = a.kind == LmAttack.FINISH ? FINISH_SEAT : SEAT;
+        double seat = a.kind == LmAttack.FINISH ? FINISH_SEAT : a.kind == LmAttack.HAMMER ? hammerSeat(victim) : SEAT;
         Vec3 spot = back ? at.add(d.scale(seat)) : at.subtract(d.scale(victim.getBbWidth() * 0.5D + BESIDE));
         return new double[] {spot.x, at.y, spot.z, Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG - 90D};
     }

@@ -125,6 +125,20 @@ public final class LmKnock {
     }
 
     /**
+     * (0.7.4) Servidor: derruba de barriga pra cima com os pés pro lado de quem bate (a marreta). Já deitado de
+     * costas, vira pra esse lado também.
+     */
+    public static void knockBackFeet(LivingEntity victim, Entity from, int down) {
+        State s = start(victim, from, down, true);
+        if (s == null || !s.back) return;
+        float want = backYaw(victim, from) + 180F;
+        if (Math.abs(Mth.wrapDegrees(s.yaw - want)) > 1F) {
+            s.yaw = want;
+            LmNetwork.sendKnock(victim, s);
+        }
+    }
+
+    /**
      * Servidor: agarrado pela boca. Deita (de costas, ou de lado o bicho de quatro) com o corpo no
      * rumo de quem segura; o "steer" de cada tick mantém no chão enquanto segurar.
      */

@@ -169,13 +169,7 @@ final class LmAnims {
         LmMove move = LmMoves.airborne(p);
         boolean moving = groundSpeed(p) > MOVING;
         if (p.onClimbable() && !p.onGround()) return CLIMB;
-        // (0.7.1) em pé (e na fase 2), o soco normal é a marreta, no ritmo dos cliques (LmPunch)
-        // (0.7.2) batendo correndo, a marreta sai em qualquer jeito (no galope também)
-        if (move != LmMove.SKY && move != LmMove.POUNCE
-                && LmPunch.active(p, net.minecraft.client.Minecraft.getInstance().getFrameTime())
-                && (mode == LmMode.STAND || mode == LmMode.FRENZY || LmPunch.fromRun(p))) {
-            return SMASH;
-        }
+        // (0.7.4) a martelada no ar (LmPunch, sem bicho) saiu: a marreta é só com um bicho na mira (o golpe HAMMER)
         if (move == LmMove.SKY) return SKY;
         if (move == LmMove.POUNCE) return LEAP;
         if (mode == LmMode.GALLOP) {

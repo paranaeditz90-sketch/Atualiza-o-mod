@@ -14,6 +14,7 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
@@ -144,6 +145,18 @@ public final class LmServerEvents {
         if (event.getSource().getEntity() instanceof LivingEntity attacker && LmKnock.lying(attacker)
                 && event.getSource().getDirectEntity() == attacker) {
             event.setCanceled(true);
+        }
+    }
+
+    /** (0.7.4) Transformado, o corpo aguenta 4x mais que o de um jogador comum: recebe só 1/4 do dano (depois da
+     * armadura). Não é efeito de poção. O /kill e o vazio continuam matando na hora. */
+    public static final float TOUGHNESS = 0.25F;
+
+    @SubscribeEvent
+    public static void onDamage(LivingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && LmModes.get(p).froggy()
+                && !event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            event.setAmount(event.getAmount() * TOUGHNESS);
         }
     }
 

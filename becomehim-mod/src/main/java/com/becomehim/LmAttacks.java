@@ -292,7 +292,8 @@ public final class LmAttacks {
     }
 
     private static void startHammer(ServerPlayer p, int targetId) {
-        if (LmModes.get(p) != LmMode.STAND || !free(p)) return;
+        // (0.7.4) em qualquer jeito (era só em pé)
+        if (!LmModes.get(p).froggy() || !free(p)) return;
         Entity e = p.level().getEntity(targetId);
         if (!(e instanceof LivingEntity t) || !canHit(p, t, HAMMER_REACH + SLACK) || !LmKnock.canKnock(t)
                 || holder(t) != null) return;
@@ -300,8 +301,8 @@ public final class LmAttacks {
         Act a = new Act(LmAttack.HAMMER, t);
         ACTS.put(p.getUUID(), a);
         lock(p, true);
-        // de costas, a cara pra cima olhando pra ele (bicho de quatro cai de lado)
-        if (LmKnock.upright(t)) LmKnock.knockBack(t, p, HAMMER_KEEP + HAMMER_MIN);
+        // de barriga pra cima, com os pés pro lado dele (0.7.4, o LM); bicho de quatro cai de lado
+        if (LmKnock.upright(t)) LmKnock.knockBackFeet(t, p, HAMMER_KEEP + HAMMER_MIN);
         else LmKnock.knock(t, p, HAMMER_KEEP + HAMMER_MIN);
         boolean hurt = hurtInPlace(p, t, punchDamage(p));
         if (DEBUG) System.out.printf("[LMATK] martelar %s acertou=%s%n", t.getName().getString(), hurt);
@@ -1074,7 +1075,7 @@ public final class LmAttacks {
             return;
         }
         boolean gone = t == null || !t.isAlive() || t.isRemoved() || t.level() != p.level() || p.distanceToSqr(t) > 25D;
-        if (gone || LmModes.get(p) != LmMode.STAND || LmTransform.active(p) || a.age > HAMMER_MAX
+        if (gone || !LmModes.get(p).froggy() || LmTransform.active(p) || a.age > HAMMER_MAX
                 || (a.stop && a.age >= HAMMER_MIN)) {
             if (DEBUG) System.out.printf("[LMATK] parou de martelar t=%d soltou=%s%n", a.age, a.stop);
             if (t != null) LmKnock.letGo(t, HAMMER_LET_GO);
@@ -1087,7 +1088,7 @@ public final class LmAttacks {
         if (!(t instanceof Player) && a.at != null) t.setPos(a.at.x, t.getY(), a.at.z);
         int k = a.age - SMASH_FIRST;
         if (k >= 0 && k % SMASH_EVERY == 0) {
-            if (LmKnock.upright(t)) LmKnock.knockBack(t, p, HAMMER_KEEP);
+            if (LmKnock.upright(t)) LmKnock.knockBackFeet(t, p, HAMMER_KEEP);
             else LmKnock.knock(t, p, HAMMER_KEEP);
             boolean hurt = hurtInPlace(p, t, punchDamage(p));
             if (DEBUG) System.out.printf("[LMATK] pancada marreta idade=%d jogo=%d dano=%b%n", a.age, p.level().getGameTime(), hurt);

@@ -7,7 +7,6 @@ import com.becomehim.LmAttacks;
 import com.becomehim.LmClientConfig;
 import com.becomehim.LmTongue;
 import com.becomehim.LmKnock;
-import com.becomehim.LmMode;
 import com.becomehim.LmModes;
 import com.becomehim.LmMove;
 import com.becomehim.client.pieces.BodyPieces;
@@ -54,7 +53,6 @@ public final class LmAttackClient {
     /** Cone do bote (cosseno do ângulo com o olhar, só na horizontal): ~37° pra cada lado. */
     private static final double CONE = 0.8D;
     /** Pulinho do bote (o FroggyDude sai baixo, quase rente). */
-    private static final double POUNCE_UP = 0.34D;
     private static final int COOLDOWN = 10;
     private static final boolean DEBUG = Boolean.getBoolean("becomehim.debug");
 
@@ -184,64 +182,36 @@ public final class LmAttackClient {
             event.setSwingHand(false);
             return;
         }
-        // (0.7.2) correndo, o ataque é sempre a marreta (o pedido do LM): sem língua nem bote. Em pé com um bicho no
-        // alcance, derruba e martela (abaixo); senão, a martelada no ar, com o soco do vanilla (limite de 4 por segundo)
-        boolean running = LmPunch.running(p);
-        if (running && (LmModes.get(p) != LmMode.STAND || hammerTarget(mc, p) == null)) {
-            LmPunch.click(p);
+        // (0.7.4) a marreta só com um bicho na mira (o LM: "só para mobs"), em qualquer jeito: derruba de barriga pra
+        // cima, com os pés pro lado dele, e martela enquanto segurar. Sem bicho, nada de marretada no ar.
+        LivingEntity t = hammerTarget(mc, p);
+        if (t != null) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            int now = LmClientEvents.ticks();
+            if (now - lastAttack < COOLDOWN) return;
+            lastAttack = now;
+            hammerStopped = false;
+            LmActsClient.startLocal(p, LmAttack.HAMMER, t.getId());
+            LmNetwork.CHANNEL.sendToServer(new LmNetwork.Attack(LmAttack.HAMMER, t.getId()));
             return;
         }
-        if (LmModes.get(p) == LmMode.STAND) {
-            // em pé: o bicho na mira = derruba de costas e martela com os dois braços enquanto segurar
-            LivingEntity t = hammerTarget(mc, p);
-            if (t != null) {
-                event.setCanceled(true);
-                event.setSwingHand(false);
-                int now = LmClientEvents.ticks();
-                if (now - lastAttack < COOLDOWN) return;
-                lastAttack = now;
-                hammerStopped = false;
-                LmActsClient.startLocal(p, LmAttack.HAMMER, t.getId());
-                LmNetwork.CHANNEL.sendToServer(new LmNetwork.Attack(LmAttack.HAMMER, t.getId()));
-                return;
-            }
-            // (Become HIM...) mais longe que a marreta: a língua (até 8 blocos), se não estiver desligada na roda
-            LivingEntity far = LmClientConfig.tongue() ? pickTarget(mc, p, LmTongue.RANGE) : null;
-            if (far != null && LmKnock.canKnock(far) && LmActsClient.tongueHolder(far) == null && !far.isPassenger()) {
-                event.setCanceled(true);
-                event.setSwingHand(false);
-                int now = LmClientEvents.ticks();
-                if (now - lastAttack < COOLDOWN) return;
-                lastAttack = now;
-                grab(p, far);
-                return;
-            }
-        }
-        LivingEntity target = LmModes.get(p).fast() ? pickTarget(mc, p, LmAttacks.POUNCE_RANGE) : null;
-        if (target == null) {
-            // ninguém na mira e um monte de pedaços na frente: deita em cima
-            if (tryPile(mc, p)) {
-                event.setCanceled(true);
-                event.setSwingHand(false);
-            } else if (LmModes.get(p) == LmMode.STAND || LmModes.get(p) == LmMode.FRENZY) {
-                // (0.7.1) o soco normal vira a marreta, uma pancada por clique (o golpe do vanilla continua)
-                LmPunch.click(p);
-            }
+        // (Become HIM...) mais longe que a marreta: a língua (até 8 blocos), se não estiver desligada na roda.
+        // (0.7.2) correndo, nada de língua. (0.7.4) sem o bote: o galope também usa a língua aqui.
+        LivingEntity far = LmClientConfig.tongue() && !LmPunch.running(p) ? pickTarget(mc, p, LmTongue.RANGE) : null;
+        if (far != null && LmKnock.canKnock(far) && LmActsClient.tongueHolder(far) == null && !far.isPassenger()) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            int now = LmClientEvents.ticks();
+            if (now - lastAttack < COOLDOWN) return;
+            lastAttack = now;
+            grab(p, far);
             return;
         }
-        // é bote, não soco: sem o golpe do vanilla (nem o braço balançando)
-        event.setCanceled(true);
-        event.setSwingHand(false);
-        int now = LmClientEvents.ticks();
-        if (now - lastAttack < COOLDOWN) return;
-        lastAttack = now;
-        // (0.7.2) língua desligada na roda: perto também é bote
-        if (LmClientConfig.tongue() && p.distanceTo(target) <= LmAttacks.GRAB_RANGE + target.getBbWidth() * 0.5D
-                && LmKnock.canKnock(target)
-                && LmActsClient.tongueHolder(target) == null && !target.isPassenger()) {
-            grab(p, target);
-        } else {
-            pounce(p, target);
+        // ninguém na mira e um monte de pedaços na frente: deita em cima
+        if (tryPile(mc, p)) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
         }
     }
 
@@ -322,7 +292,7 @@ public final class LmAttackClient {
         return true;
     }
 
-    /** Em pé: o bicho na mira, no alcance do soco, que dá pra derrubar. */
+    /** O bicho na mira, no alcance do soco, que dá pra derrubar (a marreta, em qualquer jeito). */
     @Nullable
     private static LivingEntity hammerTarget(Minecraft mc, LocalPlayer p) {
         if (!(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof LivingEntity t)) return null;
@@ -407,24 +377,6 @@ public final class LmAttackClient {
             }
         }
         return best;
-    }
-
-    /**
-     * Se joga no bicho: a velocidade é a que chega lá em ~8 ticks (o ar freia 9% por tick:
-     * a distância percorrida é ~5,9x a velocidade inicial).
-     */
-    private static void pounce(LocalPlayer p, LivingEntity target) {
-        Vec3 d = target.position().subtract(p.position());
-        Vec3 dirH = new Vec3(d.x, 0D, d.z);
-        double dist = dirH.length();
-        dirH = dist < 1.0E-3D ? Vec3.directionFromRotation(0F, p.getYRot()) : dirH.scale(1D / dist);
-        double v = Mth.clamp(dist / 5.9D + 0.12D, 0.4D, 1.3D);
-        p.setDeltaMovement(dirH.x * v, Math.max(p.getDeltaMovement().y, POUNCE_UP), dirH.z * v);
-        p.hasImpulse = true;
-        // o corpo vira pro bicho (a câmera continua onde a pessoa olha)
-        p.setYBodyRot((float) (Mth.atan2(dirH.z, dirH.x) * Mth.RAD_TO_DEG) - 90F);
-        LmMoves.local(p, LmMove.POUNCE);
-        LmNetwork.CHANNEL.sendToServer(new LmNetwork.Attack(LmAttack.POUNCE, target.getId()));
     }
 
     /** Chegou do servidor: o golpe encostou. */

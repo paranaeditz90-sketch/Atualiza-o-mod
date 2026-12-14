@@ -11,6 +11,24 @@ A diferença pro BecomeLM: no lugar da mordida que segura e sacode (o LM é um c
 O resto (galope, em pé, fase 2, pulo alto, pulo do céu, marreta, monte, finalização, nado, lava, parede, câmeras) é
 o mesmo do BecomeLM 0.3.9 (ver `../becomelm-mod/NOTES.md`).
 
+## v0.7.4 — marreta só em bicho, sem bote e 4x mais resistente (ainda não testada no jogo)
+
+Rede a mesma da 0.7.0 ("7").
+- **Marreta só com bicho na mira**: em qualquer jeito (em pé, de 4, fase 2), bater com um bicho/jogador no alcance
+  (~3,2 blocos) começa a martelada (golpe HAMMER do servidor, máx 4 por segundo). Sem bicho na mira, bater é o soco
+  normal do jogo, sem animação de marreta (a martelada no ar, `LmPunch` no `LmAnims`, saiu).
+- **Deitado de barriga pra cima, pés pro jogador**: `LmKnock.knockBackFeet` (cabeça pro lado oposto). Bicho de 4 patas
+  continua caindo de lado.
+- **A mão no peito**: na marreta o corpo inteiro do jogador fica perto dos pés do bicho deitado (até um pouco antes),
+  na distância em que o punho do sky_smash (~1,3 bloco na frente) cai no peito; antes ele sentava no quadril e o soco
+  caía na cara. `LmActsClient.hammerSeat` = altura do bicho x 0,62 - 1,3 (zumbi: ~0,1 bloco antes dos pés). O
+  esmagamento do pulo do céu (com a mordida no fim) continua no quadril.
+- **Sem o bote**: o galope (e a fase 2) não se joga mais no bicho. Com a língua ligada na roda, bicho mais longe (até
+  8 blocos) é pego pela língua em qualquer jeito, se não estiver no meio da marreta. O mergulho do teto (roda) continua.
+- **4x mais resistente**: transformado, recebe só 1/4 do dano depois da armadura (`LmServerEvents.onDamage`,
+  `LivingDamageEvent`), sem efeito de poção; os corações são os normais. O /kill e o vazio continuam matando.
+  Zumbi no normal (3 de dano): de ~7 para ~27 golpes; espada de diamante (7): de 3 para 12 golpes, sem armadura.
+
 ## v0.7.3 — correções do teste da 0.7.2 (ainda não testada no jogo)
 
 Rede a mesma da 0.7.0 ("7").
