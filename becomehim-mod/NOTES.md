@@ -11,6 +11,18 @@ A diferença pro BecomeLM: no lugar da mordida que segura e sacode (o LM é um c
 O resto (galope, em pé, fase 2, pulo alto, pulo do céu, marreta, monte, finalização, nado, lava, parede, câmeras) é
 o mesmo do BecomeLM 0.3.9 (ver `../becomelm-mod/NOTES.md`).
 
+## v0.7.3 — correções do teste da 0.7.2 (ainda não testada no jogo)
+
+Rede a mesma da 0.7.0 ("7").
+- **Pose travada depois de morrer**: ao renascer o jogador novo fica com o mesmo id (o mesmo controle de animação do
+  GeckoLib), mas o relógio dele (`tickCount`) volta pro zero. Em `LmModel.handleAnimations` o tempo da animação ficava
+  negativo e o corpo travava na pose crua até alcançar o tempo do corpo morto. Agora, se o tempo anda pra trás, o
+  relógio continua de onde parou (vale também pra trocar de mundo). Renascer também zera a marreta, o pulo carregado
+  e a passada (`LmClientEvents.onRespawn`).
+- **Agachar correndo de 4**: não trava mais no "baixinho" (crouch_idle) enquanto segura; segue o galope, mais devagar
+  (o agachar do jogo já freia o passo e a passada acompanha). Parado segurando agachar continua o baixinho.
+- O pulo alto só carrega **parado** (em pé ou de 4): andando agachado não toca mais o som/poeira de "pronto".
+
 ## v0.7.2 — língua liga/desliga e martelada correndo (ainda não testada no jogo)
 
 Rede a mesma da 0.7.0 ("7").

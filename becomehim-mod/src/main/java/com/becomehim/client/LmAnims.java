@@ -181,8 +181,9 @@ final class LmAnims {
         if (mode == LmMode.GALLOP) {
             if (move == LmMove.LEAP) return LEAP;
             if (move == LmMove.HOP) return HOP;
-            // segurando o agachar (carregando o pulo alto) ele fica baixinho, parado
-            if (moving && !p.isShiftKeyDown()) return RUN;
+            // (0.7.3) correndo e agachando ele não trava: segue o galope, só mais devagar (o agachar já freia o
+            // passo). Parado segurando o agachar (carregando o pulo alto) ele fica baixinho.
+            if (moving) return RUN;
             return CROUCH_IDLE;
         }
         if (mode == LmMode.FRENZY) return moving ? FRENZY_RUN : FRENZY_IDLE;
@@ -217,13 +218,18 @@ final class LmAnims {
         LmMode mode = LmModes.get(p);
         double v = groundSpeed(p);
         if (v <= MOVING || !p.onGround()) return 1D;
-        if (mode == LmMode.GALLOP) return p.isShiftKeyDown() ? 1D : runSpeed(v);
+        if (mode == LmMode.GALLOP) return runSpeed(v);
         if (mode == LmMode.FRENZY) return runSpeed(v);
         return Mth.clamp(v * 7.0D, 0.5D, 2.0D);
     }
 
     static double runSpeed(double v) {
         return Mth.clamp(0.3D + v * 0.95D, 0.45D, 1.3D);
+    }
+
+    /** (0.7.3) Andando no chão (o mesmo limite das animações). */
+    static boolean moving(AbstractClientPlayer p) {
+        return groundSpeed(p) > MOVING;
     }
 
     /** Quanto andou no chão no último tick (serve pra todos os jogadores, até os de longe). */

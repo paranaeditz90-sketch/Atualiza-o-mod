@@ -68,6 +68,13 @@ public class LmModel extends GeoModel<LmAnimatable> {
         double now = (e != null ? e.tickCount : 0) + state.getPartialTick();
         if (manager.getFirstTickTime() == -1D) manager.startedAt(now);
         double t = now - manager.getFirstTickTime();
+        // (0.7.3) renasceu: o jogador novo fica com o mesmo id (o mesmo controle de animação), mas o relógio dele
+        // (tickCount) volta pro zero. O tempo da animação andava pra trás e o corpo ficava travado na pose crua até
+        // alcançar o do corpo morto. Agora o relógio continua de onde parou.
+        if (t < manager.getLastUpdateTime() - 1D) {
+            manager.startedAt(now - manager.getLastUpdateTime());
+            t = now - manager.getFirstTickTime();
+        }
         if (!mc.isPaused()) manager.updatedAt(t);
         state.animationTick = t;
         AnimationProcessor<LmAnimatable> processor = getAnimationProcessor();

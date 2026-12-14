@@ -138,10 +138,13 @@ public final class LmClientEvents {
         }
     }
 
-    /** Segurar o agachar no chão carrega o pulo super alto (tremidinha + som quando fica pronto). */
+    /**
+     * Segurar o agachar no chão carrega o pulo super alto (tremidinha + som quando fica pronto).
+     * (0.7.3) Só parado: andando agachado (em pé ou correndo de 4) é só andar mais devagar.
+     */
     private static void chargeTick(LocalPlayer p) {
         boolean froggy = LmModes.get(p).froggy();
-        if (froggy && p.isShiftKeyDown() && p.onGround()) {
+        if (froggy && p.isShiftKeyDown() && p.onGround() && !LmAnims.moving(p)) {
             charge++;
             if (charge == CHARGE) {
                 charged = true;
@@ -318,6 +321,19 @@ public final class LmClientEvents {
                     pz + (rnd.nextDouble() - 0.5D) * 0.5D,
                     -fx * 0.15D + (rnd.nextDouble() - 0.5D) * 0.15D, 0.18D, -fz * 0.15D + (rnd.nextDouble() - 0.5D) * 0.15D);
         }
+    }
+
+    /**
+     * (0.7.3) Renasceu (ou trocou de mundo): o jogador novo começa do zero, sem golpe, pulo carregado ou
+     * passada do corpo de antes.
+     */
+    @SubscribeEvent
+    public static void onRespawn(ClientPlayerNetworkEvent.Clone event) {
+        LmMoves.clear();
+        STRIDES.clear();
+        LmPunch.clear();
+        charged = false;
+        charge = 0;
     }
 
     @SubscribeEvent
