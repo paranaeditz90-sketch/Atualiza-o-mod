@@ -130,6 +130,7 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
         this.shadowRadius = 0.5F;
         this.withScale(FroggydudeEntity.MODEL_SCALE);
         addRenderLayer(new MouthStainLayer(this));
+        addRenderLayer(new BodyStainLayer(this));
         // o corpo dele na cutscene anda no relógio da tabela, junto com o áudio e o pedaço na boca; e a flexão
         // (v0.7.18) no relógio da mordida, sem escorregar a cada volta do loop
         PacedAnimationController.externalClock = (animatable, animation, tick) -> {

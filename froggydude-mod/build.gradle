@@ -77,6 +77,10 @@ minecraft {
             if (project.hasProperty('cineTest')) {
                 property 'froggydude.cineTest', 'true'
             }
+            // (v0.7.107) o teste do Lookout3D jogando (cinetest RunScene)
+            ['runTicks', 'runMobs', 'runShield', 'runPose', 'runFar'].each { k ->
+                if (project.hasProperty(k)) property "froggydude.${k}", project.property(k)
+            }
             // Entrar com outro nome (ex.: -PplayerName=FroggyDudeMC pro easter egg, ver client.EasterEgg)
             // O bote com ragdoll sempre (em vez de 1 em 3), pra testar (-PtackleAlways)
             // A emboscada da floresta sem a espera nem o sorteio (-PambushTest)

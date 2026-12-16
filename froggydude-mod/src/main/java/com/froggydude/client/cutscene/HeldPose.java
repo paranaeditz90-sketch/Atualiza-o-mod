@@ -345,9 +345,9 @@ public final class HeldPose {
      * o pisão a cada 12 ticks; os socos na cara do salto, um punho a cada 5 ticks, e o soco final (140); a sequência
      * de socos em pé, um a cada 4 ticks.
      */
-    private static final float[] STOMP_HITS = {19F, 31F, 43F, 55F, 67F, 79F, 91F};
-    private static final float[] PIN_HITS = {41F, 46F, 51F, 56F, 61F, 66F, 71F, 81F, 86F, 91F, 96F, 101F, 106F, 111F, 116F, 140F};
-    private static final float[] BARRAGE_HITS = {8F, 12F, 16F, 20F, 24F, 28F, 32F, 36F, 38F};
+    static final float[] STOMP_HITS = {19F, 31F, 43F, 55F, 67F, 79F, 91F};
+    static final float[] PIN_HITS = {41F, 46F, 51F, 56F, 61F, 66F, 71F, 81F, 86F, 91F, 96F, 101F, 106F, 111F, 116F, 140F};
+    static final float[] BARRAGE_HITS = {8F, 12F, 16F, 20F, 24F, 28F, 32F, 36F, 38F};
 
     @Nullable
     private static float[] hits(int move) {
@@ -498,7 +498,7 @@ public final class HeldPose {
     }
 
     /** As pancadas no chão do giro por cima da cabeça (ticks do golpe). */
-    private static final float[] SWING_HITS = {23F, 37F, 52F, 64F};
+    static final float[] SWING_HITS = {23F, 37F, 52F, 64F};
 
     private static float[] swing(float t) {
         if (t < 7F) return mix(NEUTRAL, new float[] {-92F, 12F, -92F, -12F, 0F, 0F, -12F}, t / 7F);

@@ -93,6 +93,24 @@ final class SkinAlpha {
         return null;
     }
 
+    /** (v0.7.106) O mapa de uma textura fixa (a do FroggyDude, a do Lookout3D), ou null se não deu pra ler. */
+    @Nullable
+    static boolean[] of(ResourceLocation loc) {
+        boolean[] got = CACHE.get(loc);
+        if (got != null) return got == UNKNOWN ? null : got;
+        long now = Util.getMillis();
+        Long retry = RETRY.get(loc);
+        if (retry != null && now < retry) return null;
+        boolean[] read = read(loc);
+        if (read != null) {
+            CACHE.put(loc, read);
+            RETRY.remove(loc);
+            return read;
+        }
+        RETRY.put(loc, now + RETRY_MS);
+        return null;
+    }
+
     static void clear() {
         CACHE.clear();
         RETRY.clear();

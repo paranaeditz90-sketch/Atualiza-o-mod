@@ -1973,6 +1973,11 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
         return this.entityData.get(DATA_HELD) & 0xFF;
     }
 
+    /** Conta cada golpe começado (o mesmo golpe de novo tem outro número). */
+    public int heldSerial() {
+        return this.entityData.get(DATA_HELD) >>> 8;
+    }
+
     /** O id de quem segura (-1 = ninguém). */
     public int heldBy() {
         return this.entityData.get(DATA_HELD_BY);

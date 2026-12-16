@@ -71,6 +71,7 @@ public final class FroggyCommand {
                 .then(Commands.literal("invocar").requires(FroggyCommand::admin).executes(c -> summon(c.getSource())))
                 .then(Commands.literal("info").executes(c -> info(c.getSource())))
                 .then(versus())
+                .then(lookoutRun())
                 .then(Commands.literal("pensamento").requires(FroggyCommand::admin).executes(c -> thought(c.getSource())))
                 .then(Commands.literal("diretorvoz").requires(FroggyCommand::admin).executes(c -> voiceDirector(c.getSource())))
                 .then(ai())
@@ -301,6 +302,80 @@ public final class FroggyCommand {
                     return 1;
                 })
                 .then(Commands.literal("chances").executes(c -> duelOdds(c.getSource()))));
+    }
+
+    /**
+     * (v0.7.107) /froggydude lookout zerar|parar|pensamento: o Lookout3D jogando como jogador pra zerar o jogo
+     * (crossover.speedrun.LookoutRunner; só com o mod dele). "zerar" pega o mais perto (até 64 blocos) ou chama um.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> lookoutRun() {
+        return Commands.literal("lookout").requires(FroggyCommand::admin)
+                .then(Commands.literal("zerar").executes(c -> runStart(c.getSource())))
+                .then(Commands.literal("parar").executes(c -> runStop(c.getSource())))
+                .then(Commands.literal("pensamento").executes(c -> runThought(c.getSource())));
+    }
+
+    @javax.annotation.Nullable
+    private static net.minecraft.world.entity.Mob nearestLookout(ServerPlayer p) {
+        net.minecraft.world.entity.Mob best = null;
+        double bestD = 64D * 64D;
+        for (net.minecraft.world.entity.Mob m : p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+                p.getBoundingBox().inflate(64D), m -> m.isAlive()
+                        && com.froggydude.crossover.Lookout3DCompat.candidates().contains(m.getType()))) {
+            double d = m.distanceToSqr(p);
+            if (d < bestD) {
+                best = m;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    private static int runStart(CommandSourceStack src) throws CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        if (!com.froggydude.crossover.Lookout3DCompat.loaded()) {
+            src.sendFailure(t("vs.no_mod"));
+            return 0;
+        }
+        net.minecraft.world.entity.Mob lookout = nearestLookout(p);
+        if (lookout == null) {
+            lookout = com.froggydude.crossover.Lookout3DCompat.create(p.serverLevel());
+            if (lookout == null) {
+                src.sendFailure(t("vs.no_entity", String.valueOf(com.froggydude.crossover.Lookout3DCompat.modId())));
+                return 0;
+            }
+            net.minecraft.world.phys.Vec3 at = p.position().add(p.getLookAngle().multiply(1D, 0D, 1D).normalize().scale(3D));
+            lookout.moveTo(at.x, p.getY(), at.z, p.getYRot() + 180F, 0F);
+            lookout.setPersistenceRequired();
+            p.serverLevel().addFreshEntity(lookout);
+        }
+        if (!com.froggydude.crossover.speedrun.LookoutRunner.start(lookout)) {
+            src.sendFailure(t("run.already"));
+            return 0;
+        }
+        src.sendSuccess(() -> t("run.started"), false);
+        return 1;
+    }
+
+    private static int runStop(CommandSourceStack src) throws CommandSyntaxException {
+        net.minecraft.world.entity.Mob lookout = nearestLookout(src.getPlayerOrException());
+        if (lookout == null || !com.froggydude.crossover.speedrun.LookoutRunner.stop(lookout)) {
+            src.sendFailure(t("run.none"));
+            return 0;
+        }
+        src.sendSuccess(() -> t("run.stopped"), false);
+        return 1;
+    }
+
+    private static int runThought(CommandSourceStack src) throws CommandSyntaxException {
+        net.minecraft.world.entity.Mob lookout = nearestLookout(src.getPlayerOrException());
+        com.froggydude.crossover.speedrun.LookoutRunner r = lookout == null ? null : com.froggydude.crossover.speedrun.LookoutRunner.of(lookout);
+        if (r == null) {
+            src.sendFailure(t("run.none"));
+            return 0;
+        }
+        src.sendSuccess(() -> t("run.thought", r.thought(), r.inventory()), false);
+        return 1;
     }
 
     private static int duelOdds(CommandSourceStack src) throws CommandSyntaxException {

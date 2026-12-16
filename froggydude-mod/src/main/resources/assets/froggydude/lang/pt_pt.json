@@ -1,4 +1,9 @@
 {
   "froggydude.trapaca.linha1": "Odeio trapaças, que tal jogar limpo?",
-  "froggydude.trapaca.linha2": "Humano."
+  "froggydude.trapaca.linha2": "Humano.",
+  "froggydude.cmd.run.started": "O Lookout3D começou a jogar para acabar o jogo (como um jogador). Usa /froggydude lookout pensamento para ver o que ele está a pensar.",
+  "froggydude.cmd.run.stopped": "O Lookout3D parou de jogar (o que ele juntou ficou no chão).",
+  "froggydude.cmd.run.none": "Nenhum Lookout3D a jogar perto (até 64 blocos).",
+  "froggydude.cmd.run.already": "Esse Lookout3D já está a jogar.",
+  "froggydude.cmd.run.thought": "Lookout3D a pensar: %s | inventário: %s"
 }

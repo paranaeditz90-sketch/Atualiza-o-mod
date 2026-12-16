@@ -343,7 +343,8 @@ public final class LookoutHeld {
         return SMASH_SPEED[i];
     }
     /** A língua: acerta, ergue, segura lá em cima, puxa pra boca, morde e solta. */
-    private static final int TONGUE_HIT = 6, TONGUE_UP = 26, TONGUE_PULL = 46;
+    public static final int TONGUE_HIT = 6;
+    private static final int TONGUE_UP = 26, TONGUE_PULL = 46;
     /** Chega na boca: a língua solta e ele cai de costas ali (como o jogador derrubado pra arrancar o braço). */
     public static final int TONGUE_MOUTH = 58;
     /**
@@ -355,7 +356,7 @@ public final class LookoutHeld {
     public static final int EAT_START = RIP_START + 40, EAT_SWALLOW = EAT_START + 80;
     private static final int[] EAT_BITES = {6, 29, 52};
     /** As mordidas (o golpe "bite": a dentada no tick 6 de cada uma). */
-    private static final int[] BITES = {0, 16, 32};
+    public static final int[] BITES = {0, 16, 32};
 
     /** Onde ficam os dois nos golpes do sapo (r.spot = onde o sapo começa; r.fwd = do Lookout3D pro sapo). */
     private static void placePrey(Run r, int t) {

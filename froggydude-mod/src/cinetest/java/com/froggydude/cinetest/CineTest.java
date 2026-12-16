@@ -111,7 +111,8 @@ public final class CineTest {
                         new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.EASY, true, new GameRules(),
                                 WorldDataConfiguration.DEFAULT),
                         new WorldOptions(20261212L, false, false),
-                        ra -> ra.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value()
+                        ra -> ra.registryOrThrow(Registries.WORLD_PRESET)
+                                .getHolderOrThrow("lookoutRun".equals(SCENE) ? WorldPresets.NORMAL : WorldPresets.FLAT).value()
                                 .createWorldDimensions());
                 next();
             }
@@ -132,6 +133,7 @@ public final class CineTest {
                 mark("comando");
                 if (!SCENE.isEmpty()) {
                     if ("froggyHeld".equals(SCENE)) HeldScene.start(mc);
+                    else if ("lookoutRun".equals(SCENE)) RunScene.start(mc);
                     else MovesScene.start(mc);
                     stage = 5;
                     ticks = 0;
@@ -141,7 +143,9 @@ public final class CineTest {
                 next();
             }
             case 5 -> { // a outra cena (MovesScene)
-                if (!("froggyHeld".equals(SCENE) ? HeldScene.tick(mc) : MovesScene.tick(mc))) return;
+                boolean done = "froggyHeld".equals(SCENE) ? HeldScene.tick(mc)
+                        : "lookoutRun".equals(SCENE) ? RunScene.tick(mc) : MovesScene.tick(mc);
+                if (!done) return;
                 mark("fim");
                 stage = 4;
                 ticks = 0;

@@ -1,0 +1,245 @@
+/*
+ * FroggyDude mod - Copyright (c) 2026 LM. Todos os direitos reservados / All Rights Reserved.
+ * Portar, redistribuir ou publicar versões modificadas deste mod sem permissão por escrito do autor é proibido.
+ * Porting, redistributing or publishing modified versions of this mod without the author's written permission is
+ * prohibited. O personagem FroggyDude e a voz dele pertencem ao criador original e são usados com autorização.
+ * Ver COPYRIGHT.md.
+ */
+package com.froggydude.crossover.speedrun;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.state.BlockState;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+
+/**
+ * (v0.7.107) O caminho do Lookout3D quando ele joga, só com o que o jogador faz (LM 14/12: "Só o que um jogador
+ * faz"): andar, subir 1 bloco pulando, descer, cair até 3 blocos, nadar, cavar o que está na frente (o tempo de quebra
+ * entra no custo) e subir pondo bloco embaixo de si. Nada de atravessar parede nem pular mais alto que o jogador.
+ *
+ * Os pés de cada passo são um bloco; o corpo ocupa ele e o de cima. Pedaço de mundo não carregado conta como parede
+ * (nunca carrega mundo pra pensar).
+ */
+final class RunPath {
+
+    static final int WALK = 0, UP = 1, DOWN = 2, DROP = 3, PILLAR = 4;
+    static final double INF = 1.0E9D;
+    /** Ticks pra andar um bloco (o jogador anda ~4,3 blocos/s). */
+    private static final double STEP = 4.6D;
+
+    record Step(BlockPos feet, int kind, BlockPos from) {
+    }
+
+    interface Goal {
+        boolean done(BlockPos feet);
+
+        double h(BlockPos feet);
+    }
+
+    interface Costs {
+        /** Ticks pra quebrar esse bloco com a melhor ferramenta (INF = não dá ou não deve). */
+        double breakTicks(BlockPos pos, BlockState st);
+
+        /** Tem bloco pra pôr embaixo de si (terra, pedregulho...). */
+        boolean canPillar();
+    }
+
+    final List<Step> steps;
+    /** Chegou mesmo (false = só o mais perto que deu dentro do limite). */
+    final boolean complete;
+
+    private RunPath(List<Step> steps, boolean complete) {
+        this.steps = steps;
+        this.complete = complete;
+    }
+
+    private static final class Node {
+        final BlockPos pos;
+        Node parent;
+        int kind;
+        double g;
+        final double h;
+        boolean closed;
+
+        Node(BlockPos pos, double h) {
+            this.pos = pos;
+            this.h = h;
+        }
+    }
+
+    /** Uma entrada da fila: o nó com o custo de quando entrou (achou caminho melhor = entra de novo; a velha é pulada). */
+    private record Open(Node node, double f) {
+    }
+
+    @Nullable
+    static RunPath find(Level level, BlockPos start, Goal goal, Costs costs, int maxNodes) {
+        Map<Long, Node> nodes = new HashMap<>();
+        PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.f(), b.f()));
+        Node first = new Node(start.immutable(), goal.h(start));
+        nodes.put(start.asLong(), first);
+        open.add(new Open(first, first.h));
+        Node best = first;
+        int expanded = 0;
+        Search s = new Search(level, costs);
+        while (!open.isEmpty() && expanded < maxNodes) {
+            Open o = open.poll();
+            Node n = o.node();
+            if (n.closed || o.f() > n.g + n.h + 1.0E-9D) continue; // já visto ou entrada velha
+            n.closed = true;
+            expanded++;
+            if (goal.done(n.pos)) return build(n, true);
+            if (n.h < best.h || (n.h == best.h && n.g < best.g)) best = n;
+            s.expand(n.pos, (pos, kind, cost) -> {
+                double g = n.g + cost;
+                Node m = nodes.get(pos.asLong());
+                if (m == null) {
+                    m = new Node(pos, goal.h(pos));
+                    nodes.put(pos.asLong(), m);
+                } else if (m.closed || g >= m.g) {
+                    return;
+                }
+                m.g = g;
+                m.parent = n;
+                m.kind = kind;
+                open.add(new Open(m, g + m.h));
+            });
+        }
+        return best == first ? null : build(best, false);
+    }
+
+    private static RunPath build(Node end, boolean complete) {
+        List<Step> out = new ArrayList<>();
+        for (Node n = end; n.parent != null; n = n.parent) out.add(new Step(n.pos, n.kind, n.parent.pos));
+        Collections.reverse(out);
+        return new RunPath(out, complete);
+    }
+
+    private interface Sink {
+        void add(BlockPos pos, int kind, double cost);
+    }
+
+    /** As contas de um passo (com cache dos blocos lidos nesta busca). */
+    private static final class Search {
+        private final Level level;
+        private final Costs costs;
+        private final Map<Long, BlockState> cache = new HashMap<>();
+
+        Search(Level level, Costs costs) {
+            this.level = level;
+            this.costs = costs;
+        }
+
+        @Nullable
+        BlockState state(BlockPos p) {
+            long k = p.asLong();
+            BlockState st = cache.get(k);
+            if (st == null) {
+                if (!level.isLoaded(p) || level.isOutsideBuildHeight(p)) return null;
+                st = level.getBlockState(p);
+                cache.put(k, st);
+            }
+            return st;
+        }
+
+        boolean passable(BlockPos p) {
+            BlockState st = state(p);
+            return st != null && RunPath.passable(level, p, st);
+        }
+
+        boolean standable(BlockPos below) {
+            BlockState st = state(below);
+            return st != null && RunPath.standable(level, below, st);
+        }
+
+        boolean water(BlockPos p) {
+            BlockState st = state(p);
+            return st != null && st.getFluidState().is(FluidTags.WATER);
+        }
+
+        /** Ticks pra deixar esse espaço livre pro corpo (0 se já está; INF se não dá). */
+        double clear(BlockPos p) {
+            BlockState st = state(p);
+            if (st == null) return INF;
+            if (RunPath.passable(level, p, st)) return st.getFluidState().is(FluidTags.WATER) ? 2D : 0D;
+            if (!st.getFluidState().isEmpty()) return INF;
+            for (Direction d : Direction.values()) {
+                BlockState n = state(p.relative(d));
+                if (n == null || n.getFluidState().is(FluidTags.LAVA)) return INF; // abrir lava: nunca
+            }
+            double t = costs.breakTicks(p, st);
+            if (t >= INF) return INF;
+            BlockState up = state(p.above());
+            if (up != null && up.getBlock() instanceof FallingBlock) t += 30D; // areia/cascalho caindo na cara
+            return t;
+        }
+
+        void expand(BlockPos a, Sink out) {
+            boolean inWater = water(a);
+            for (Direction dir : Direction.Plane.HORIZONTAL) {
+                BlockPos b0 = a.relative(dir);
+                // reto
+                if (standable(b0.below()) || water(b0)) {
+                    double c = clear(b0) + clear(b0.above());
+                    if (c < INF) out.add(b0.immutable(), WALK, STEP + c + (water(b0) ? 4D : 0D));
+                }
+                // subir 1 (pula): o bloco da frente é o degrau
+                BlockState step = state(b0);
+                if (step != null && !RunPath.passable(level, b0, step) && RunPath.standable(level, b0, step)) {
+                    BlockPos b1 = b0.above();
+                    double c = clear(a.above(2)) + clear(b1) + clear(b1.above());
+                    if (c < INF) out.add(b1.immutable(), UP, STEP + 2D + c);
+                } else if (inWater && water(b0.above())) {
+                    out.add(b0.above().immutable(), UP, STEP + 6D);
+                }
+                // descer 1 (cavando o que estiver no caminho: a escada pra baixo)
+                BlockPos bd = b0.below();
+                if (standable(bd.below())) {
+                    double c = clear(b0.above()) + clear(b0) + clear(bd);
+                    if (c < INF) out.add(bd.immutable(), DOWN, STEP + 1D + c);
+                }
+                // cair 2 ou 3 (sem cavar: só se o buraco já está lá)
+                if (!standable(b0.below()) && passable(b0) && passable(b0.above())) {
+                    for (int k = 1; k <= 3; k++) {
+                        BlockPos t = b0.below(k);
+                        if (!passable(t)) break;
+                        if (k >= 2 && standable(t.below())) {
+                            out.add(t.immutable(), DROP, STEP + 2D + k);
+                            break;
+                        }
+                    }
+                }
+            }
+            // subir pondo bloco embaixo (agachado, como o jogador)
+            if (costs.canPillar() && !inWater && standable(a.below())) {
+                double c = clear(a.above(2));
+                if (c < INF) out.add(a.above().immutable(), PILLAR, 10D + c);
+            }
+        }
+    }
+
+    static boolean passable(Level level, BlockPos p, BlockState st) {
+        if (st.getFluidState().is(FluidTags.LAVA)) return false;
+        if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.COBWEB) || st.is(Blocks.SWEET_BERRY_BUSH)
+                || st.is(Blocks.POWDER_SNOW) || st.is(Blocks.WITHER_ROSE)) return false;
+        return st.getCollisionShape(level, p).isEmpty();
+    }
+
+    static boolean standable(Level level, BlockPos below, BlockState st) {
+        if (st.is(Blocks.MAGMA_BLOCK) || st.is(Blocks.CACTUS) || st.is(Blocks.CAMPFIRE) || st.is(Blocks.SOUL_CAMPFIRE)) {
+            return false;
+        }
+        if (!st.getFluidState().isEmpty() && st.getCollisionShape(level, below).isEmpty()) return false;
+        return !st.getCollisionShape(level, below).isEmpty();
+    }
+}

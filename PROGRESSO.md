@@ -1,6 +1,6 @@
 # Onde paramos (pra retomar numa conversa nova)
 
-Atualizado em 01/12/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
+Atualizado em 16/12/2026. Se a conversa acabar ou ficar comprida demais, abre uma sessão nova
 neste repositório, na branch `claude/froggydude-mod-research-pxrwch`, e escreve:
 **"lê o PROGRESSO.md e continua de onde parou"**.
 
@@ -9,7 +9,39 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (30/11): fila grande do LM (25-30/11)
+## Agora (16/12): o Lookout3D jogando como jogador (0.7.107)
+
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.107; o que
+cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
+(ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
+referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
+
+**0.7.107** (prévia em vídeo aprovada pelo LM 16/12, "Pode commitar"):
+- **IA do Lookout3D jogando** (só no nosso mod, sem mod extra; LM: "Só o que um jogador faz"), pacote
+  `crossover/speedrun` (NÃO chamar de `run`: o `.gitignore` ignora qualquer pasta `run` e a IA sumia do commit calada):
+  `LookoutRunner` (o cérebro: objetivos fase 1, andar, quebrar, pôr bloco, juntar, lutar), `RunSenses` (só o que ele
+  vê: raios no campo de visão), `RunPath` (A* só com movimentos de jogador: andar, pular 1, descer cavando, cair até 3,
+  subir pondo bloco, nadar), `RunCraft` (receitas do jogo, 2x2 e 3x3), `RunInventory` (36 espaços, salvo na criatura),
+  `RunCombat`. Ele mexe o corpo pelos controles da criatura (MoveControl/LookControl/JumpControl), só quando o ato dele
+  no mod dele é IDLE. Comando `/froggydude lookout zerar|parar|pensamento`.
+- **Poses no modelo dele** (`client/cutscene/LookoutPoseFx`): o desenho do Lookout3D não usa o balanço de braço nem o
+  agachar do Minecraft; durante o desenho das criaturas, o `Rig$Bone.rest` ganha o balanço/agachar/bloqueio e volta
+  depois. Ferramenta (mão direita) e escudo (esquerda) desenhados presos no braço pelo `RigAnimator.worldPoint` (o
+  desenho dele só mostra a espada do ato DISARM); o escudo levantado fica preso no corpo (o balanço da caminhada dele
+  entortava). Conferido: o mod dele nunca chama swing nem agacha nele mesmo.
+- Cena de teste (cinetest, fora do jar): `-PcineTest -PcineScene=lookoutRun -PlookoutJar=<jar do LookOut3D>`, e
+  `-PrunTicks=` (duração), `-PrunMobs=<tick>` (solta creeper e zumbi), `-PrunShield=true`, `-PrunFar=16` (nasce longe da
+  árvore: testa o correr pulando), `-PrunPose=true` (só as poses, câmera girando). Gravar com as folhas "fancy"
+  (graphicsMode 1): a câmera de teste procura o ângulo livre e olha por entre as folhas quando tudo em volta é copa.
+- Revisão: 9 achados do /code-review corrigidos (empurrar sem fim perto de bloco alto, ato por classe, mundo não
+  carregado, mesa longe, lava, fila do A*, chance de drop, `parar` apagando o inventário, mesa sem lugar) + mesa em
+  cima do toco (vai pra um chão livre).
+
+**Próximo (LM 16/12):** "vamos dar a ele vários sistemas. Tipo: Sistema para detectar mobs, sons, decisões autônomas e
+tarefas, planos, e etc". Em aberto: vida/dano de jogador enquanto ele joga (hoje 250 de vida e o dano do Lookout3D);
+depois a fase 2 (ferro, fornalha, balde...) e a caçada (o sapo caçando o Lookout3D que joga).
+
+## Antes (30/11): fila grande do LM (25-30/11)
 
 **0.7.101** a raiva 2 com a corrida de raiva, de quatro atrás de comida e o mortal depois de comer (vídeo e prévia
 aprovados pelo LM 01/12). Raiva 2: DATA_RAGE2_RUSH (sincronizado) liga a `run_frenzy` e a cadência/poeira da fase 2 no

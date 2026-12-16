@@ -7,11 +7,13 @@
  */
 package com.froggydude.client.cutscene;
 
+import com.froggydude.client.gore.BodyStains;
 import com.froggydude.crossover.LookoutHeld;
 import com.froggydude.entity.FroggydudeEntity;
 import com.froggydude.init.ModEntityTypes;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -35,13 +37,6 @@ import javax.annotation.Nullable;
 @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class PreyPose {
 
-    @Nullable
-    private static Entity moved;
-    /** Quem bate (achado no começo do quadro; não procura de novo no fim). */
-    @Nullable
-    private static FroggydudeEntity movedBy;
-    @Nullable
-    private static double[] saved;
     /** O renderer dele deu erro desenhado por nós: sem isso até o jogo fechar (ele volta a ser desenhado em pé). */
     private static boolean failed;
 
@@ -111,69 +106,143 @@ public final class PreyPose {
         return d < 0F ? d + 1F : Math.max(0F, 1F - d / 3F);
     }
 
+    /** Os corpos tirados do lugar neste quadro: a criatura, quem bate nela (null = só suja) e onde ela estava. */
+    private record Moved(Entity e, @Nullable FroggydudeEntity by, double[] at) {
+    }
+
+    private static final java.util.List<Moved> MOVED = new java.util.ArrayList<>();
+
+    /** Um corpo que não é do nosso mod (o Lookout3D) com sangue grudado (BodyStains): desenhado por nós, com o sangue. */
+    private static boolean stainedOther(Entity e) {
+        return !(e instanceof FroggydudeEntity) && BodyStains.has(e) && !e.isRemoved() && !e.isInvisible();
+    }
+
+    private static void move(Entity e, @Nullable FroggydudeEntity by) {
+        for (Moved m : MOVED) if (m.e == e) return;
+        MOVED.add(new Moved(e, by, new double[] {e.getX(), e.getY(), e.getZ(), e.xOld, e.yOld, e.zOld}));
+        e.setPosRaw(e.getX(), e.getY() - 4096D, e.getZ());
+        e.yOld -= 4096D;
+    }
+
     @SubscribeEvent
     public static void onRenderStage(RenderLevelStageEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || failed) return;
         var stage = event.getStage();
         if (stage == RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) {
-            FroggydudeEntity f = hitter(mc);
-            if (f == null) return;
-            Entity e = mc.level.getEntity(f.heldBy());
-            float t = f.heldTime(event.getPartialTick());
-            float a = tilt(f.heldMove(), t);
-            if (e == null || Float.isNaN(a) || (a == 0F && sway(f.heldMove(), t) == 0F)) return;
-            saved = new double[] {e.getX(), e.getY(), e.getZ(), e.xOld, e.yOld, e.zOld};
-            moved = e;
-            movedBy = f;
-            e.setPosRaw(e.getX(), e.getY() - 4096D, e.getZ());
-            e.yOld -= 4096D;
-        } else if (stage == RenderLevelStageEvent.Stage.AFTER_ENTITIES && saved != null) {
-            Entity e = moved;
-            FroggydudeEntity f = movedBy;
-            double[] v = saved;
-            saved = null;
-            moved = null;
-            movedBy = null;
-            if (e == null) return;
-            e.setPosRaw(v[0], v[1], v[2]);
-            e.xOld = v[3];
-            e.yOld = v[4];
-            e.zOld = v[5];
-            if (f == null || e.isRemoved()) return;
+            MOVED.clear();
             float partial = event.getPartialTick();
-            float t = f.heldTime(partial);
-            float a = tilt(f.heldMove(), t);
-            if (Float.isNaN(a)) return;
+            FroggydudeEntity f = hitter(mc);
+            if (f != null) {
+                Entity e = mc.level.getEntity(f.heldBy());
+                float t = f.heldTime(partial);
+                float a = tilt(f.heldMove(), t);
+                if (e != null && !Float.isNaN(a) && (a != 0F || sway(f.heldMove(), t) != 0F
+                        || LookoutArm.armless(f, partial))) {
+                    move(e, f);
+                }
+            }
+        } else if (stage == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            java.util.List<Moved> list = new java.util.ArrayList<>(MOVED);
+            MOVED.clear();
+            for (Moved m : list) {
+                Entity e = m.e;
+                double[] v = m.at;
+                e.setPosRaw(v[0], v[1], v[2]);
+                e.xOld = v[3];
+                e.yOld = v[4];
+                e.zOld = v[5];
+            }
+            for (Moved m : list) {
+                if (failed) return;
+                if (!m.e.isRemoved()) draw(event, mc, m.e, m.by);
+            }
+            // (v0.7.106) o sangue grudado de quem ficou no lugar (de pé, ou erguido pela língua): só o sangue, por
+            // cima do desenho normal. Sem tirar ele do lugar: a língua e tudo que mira nele continuam achando ele
+            // (LM 14/12: a língua ia reta pro canto da tela quando ele já estava sujo da marreta)
+            if (failed) return;
+            for (Integer id : BodyStains.stained()) {
+                Entity e = mc.level.getEntity(id);
+                if (e == null || !stainedOther(e)) continue;
+                boolean redrawn = false;
+                for (Moved m : list) redrawn |= m.e == e;
+                if (!redrawn) stainsOnly(event, mc, e);
+            }
+        }
+    }
+
+    /** Só o sangue grudado, por cima do corpo já desenhado: o renderer dele passa de novo, sem desenhar nada. */
+    private static void stainsOnly(RenderLevelStageEvent event, Minecraft mc, Entity e) {
+        Vec3 cam = event.getCamera().getPosition();
+        var dispatcher = mc.getEntityRenderDispatcher();
+        if (!dispatcher.shouldRender(e, event.getFrustum(), cam.x, cam.y, cam.z)) return;
+        @SuppressWarnings("unchecked")
+        EntityRenderer<Entity> renderer = (EntityRenderer<Entity>) dispatcher.getRenderer(e);
+        BodyStains.Recorder rec = BodyStains.recorder(e, renderer.getTextureLocation(e));
+        if (rec == null) return;
+        float partial = event.getPartialTick();
+        PoseStack ps = event.getPoseStack();
+        var buffers = mc.renderBuffers().bufferSource();
+        ps.pushPose();
+        ps.translate(Mth.lerp(partial, e.xOld, e.getX()) - cam.x, Mth.lerp(partial, e.yOld, e.getY()) - cam.y,
+                Mth.lerp(partial, e.zOld, e.getZ()) - cam.z);
+        try {
+            renderer.render(e, Mth.lerp(partial, e.yRotO, e.getYRot()), partial, ps, BodyStains.capture(rec),
+                    dispatcher.getPackedLightCoords(e, partial));
+            rec.flush(buffers);
+        } catch (RuntimeException ex) {
+            failed = true;
+        } finally {
+            rec.discard();
+            ps.popPose();
+            buffers.endBatch();
+        }
+    }
+
+    /** Desenha de novo com o renderer dele: tombado pelo golpe (se tem quem bate), sem o braço e com o sangue. */
+    private static void draw(RenderLevelStageEvent event, Minecraft mc, Entity e, @Nullable FroggydudeEntity f) {
+        float partial = event.getPartialTick();
+        float t = f == null ? 0F : f.heldTime(partial);
+        float a = f == null ? 0F : tilt(f.heldMove(), t);
+        float sw = f == null ? 0F : sway(f.heldMove(), t);
+        if (Float.isNaN(a)) return;
+        boolean posed = f != null && (a != 0F || sw != 0F);
+        Vec3 cam = event.getCamera().getPosition();
+        PoseStack ps = event.getPoseStack();
+        var buffers = mc.renderBuffers().bufferSource();
+        var dispatcher = mc.getEntityRenderDispatcher();
+        @SuppressWarnings("unchecked")
+        EntityRenderer<Entity> renderer = (EntityRenderer<Entity>) dispatcher.getRenderer(e);
+        float yaw = Mth.lerp(partial, e.yRotO, e.getYRot());
+        float fx = 0F, fz = 0F;
+        if (posed) {
             // (LM 13/12: "ele tá mirando no chão, não no lookout") o tombo vai sempre pra LONGE do sapo, pela posição
             // dos dois (não pelo giro dele: o mod dele vira a criatura sozinho e o tombo saía pro lado do sapo, com o
             // sapo batendo no chão do outro lado). +a = a cabeça vai pra longe do sapo.
             // "longe do sapo" = pra onde o sapo olha (ele sempre olha pra vítima; na marreta ele fica em pé nos pés
             // dela, então a posição dos dois não diz o lado)
             float froggyYaw = Mth.rotLerp(partial, f.yBodyRotO, f.yBodyRot);
-            float fx = -Mth.sin(froggyYaw * Mth.DEG_TO_RAD), fz = Mth.cos(froggyYaw * Mth.DEG_TO_RAD);
+            fx = -Mth.sin(froggyYaw * Mth.DEG_TO_RAD);
+            fz = Mth.cos(froggyYaw * Mth.DEG_TO_RAD);
             float awayYaw = (float) (Mth.atan2(fz, fx) * Mth.RAD_TO_DEG) - 90F;
             // sempre de frente pro sapo: tombar com a cabeça pra longe dele = de costas (barriga pra cima, como o
             // jogador na marreta; LM 13/12)
-            float yaw = awayYaw + 180F;
-            Vec3 cam = event.getCamera().getPosition();
-            PoseStack ps = event.getPoseStack();
-            var buffers = mc.renderBuffers().bufferSource();
-            var dispatcher = mc.getEntityRenderDispatcher();
-            @SuppressWarnings("unchecked")
-            EntityRenderer<Entity> renderer = (EntityRenderer<Entity>) dispatcher.getRenderer(e);
-            ps.pushPose();
-            ps.translate(Mth.lerp(partial, e.xOld, e.getX()) - cam.x,
-                    Mth.lerp(partial, e.yOld, e.getY()) - cam.y + 0.14D * Math.abs(a) / 90D,
-                    Mth.lerp(partial, e.zOld, e.getZ()) - cam.z);
+            yaw = awayYaw + 180F;
+        }
+        ps.pushPose();
+        ps.translate(Mth.lerp(partial, e.xOld, e.getX()) - cam.x,
+                Mth.lerp(partial, e.yOld, e.getY()) - cam.y + (posed ? 0.14D * Math.abs(a) / 90D : 0D),
+                Mth.lerp(partial, e.zOld, e.getZ()) - cam.z);
+        if (posed) {
             ps.mulPose(new Quaternionf().rotateAxis(a * Mth.DEG_TO_RAD, fz, 0F, -fx));
-            float sw = sway(f.heldMove(), t);
             if (sw != 0F) ps.mulPose(new Quaternionf().rotateAxis(sw * Mth.DEG_TO_RAD, fx, 0F, fz));
-            // (LM 13/12) sem o braço que o sapo arrancou: os quadrados dele saem do modelo só durante este desenho
-            java.util.List<Object[]> hidden = LookoutArm.armless(f, partial) ? LookoutArm.hideArm() : null;
-            // o renderer dele lê o giro da própria criatura: vira ela só durante este desenho e devolve
-            float[] rot = {e.getYRot(), e.yRotO, 0F, 0F, 0F, 0F};
-            net.minecraft.world.entity.LivingEntity le = e instanceof net.minecraft.world.entity.LivingEntity l ? l : null;
+        }
+        // (LM 13/12) sem o braço que o sapo arrancou: os quadrados dele saem do modelo só durante este desenho
+        java.util.List<Object[]> hidden = f != null && LookoutArm.armless(f, partial) ? LookoutArm.hideArm() : null;
+        // o renderer dele lê o giro da própria criatura: vira ela só durante este desenho e devolve
+        float[] rot = {e.getYRot(), e.yRotO, 0F, 0F, 0F, 0F};
+        net.minecraft.world.entity.LivingEntity le = e instanceof net.minecraft.world.entity.LivingEntity l ? l : null;
+        if (posed) {
             if (le != null) {
                 rot[2] = le.yBodyRot;
                 rot[3] = le.yBodyRotO;
@@ -183,12 +252,19 @@ public final class PreyPose {
             }
             e.setYRot(yaw);
             e.yRotO = yaw;
-            try {
-                renderer.render(e, yaw, partial, ps, buffers, dispatcher.getPackedLightCoords(e, partial));
-            } catch (RuntimeException ex) {
-                failed = true;
-            } finally {
-                LookoutArm.restore(hidden);
+        }
+        // (v0.7.106) o sangue no lugar do golpe: as faces do corpo vão junto pro gravador (BodyStains)
+        BodyStains.Recorder rec = BodyStains.recorder(e, renderer.getTextureLocation(e));
+        MultiBufferSource out = rec == null ? buffers : BodyStains.tee(buffers, rec);
+        try {
+            renderer.render(e, yaw, partial, ps, out, dispatcher.getPackedLightCoords(e, partial));
+            if (rec != null) rec.flush(buffers);
+        } catch (RuntimeException ex) {
+            failed = true;
+        } finally {
+            if (rec != null) rec.discard();
+            LookoutArm.restore(hidden);
+            if (posed) {
                 e.setYRot(rot[0]);
                 e.yRotO = rot[1];
                 if (le != null) {
@@ -197,9 +273,9 @@ public final class PreyPose {
                     le.yHeadRot = rot[4];
                     le.yHeadRotO = rot[5];
                 }
-                ps.popPose();
-                buffers.endBatch();
             }
+            ps.popPose();
+            buffers.endBatch();
         }
     }
 }

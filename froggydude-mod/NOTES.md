@@ -1,4 +1,4 @@
-# Froggydude - v0.7.106: o teste de animação FroggyDude x Lookout3D (sobre a v0.7.105)
+# Froggydude - v0.7.107: o Lookout3D jogando como jogador (fase 1) e o sangue no lugar do golpe (sobre a v0.7.106)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,38 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.106):
+O que testar agora (v0.7.107):
+- **O Lookout3D jogando como jogador, pra zerar o jogo** (LM 14-16/12: "Fica somente no nosso mod"; "Parecendo jogador
+  real"; "Correr enquanto pula, quebrar na mesma velocidade e jeito de olhar para um bloco que um jogador comum, se
+  agachar para colocar bloco, entender bem como funciona o jogo (ex: viu creeper=Correr ou atacar enquanto vai para trás
+  ou usar escudo se disponível)"). Precisa do mod LookOut3D; sem o FroggyDude instalado ele continua igual. A prévia em
+  vídeo foi aprovada pelo LM (16/12).
+  - Comandos (só admin): `/froggydude lookout zerar` (o Lookout3D mais perto, até 64 blocos, começa a jogar; sem nenhum
+    perto, chama um), `/froggydude lookout pensamento` (o que ele está pensando e o que tem no inventário),
+    `/froggydude lookout parar` (para; o que ele juntou cai no chão). Ele continua jogando depois de sair e voltar ao
+    mundo; se morrer, deixa cair tudo, como o jogador.
+  - Por enquanto é a **fase 1**: madeira -> tábuas -> gravetos -> mesa (põe no chão agachado) -> picareta de madeira ->
+    cava em escada até a pedra -> picareta de pedra, e leva a mesa de volta. No teste levou de 1 a 2 minutos.
+  - O que olhar: ele só sabe o que viu (não quebra nada fora da vista) e termina o que começou (só um perigo
+    interrompe, depois ele volta); anda reto olhando pra onde vai e corre pulando nas retas; olha pro bloco antes de
+    quebrar e quebra no tempo do jogador (ferramenta certa, mão, no ar e na água mais devagar), com a rachadura, o som e
+    o braço batendo; a ferramenta aparece na mão direita e o escudo na esquerda; agacha pra pôr bloco; pega o que caiu
+    (até no buraco); não abre lava.
+  - Perigo: zumbi e esqueleto vêm nele como vêm no jogador; ele bate esperando a arma recarregar. Creeper: bate e recua;
+    se o creeper infla perto, corre pulando pra longe, ou levanta o escudo se tiver (de pé na frente do peito).
+  - Ele ainda tem a vida (250) e o dano do Lookout3D, bem mais que um jogador.
+  - **No celular:** ver se a ferramenta e o escudo na mão dele aparecem certos (são desenhados pelo nosso mod, com o
+    desenho normal do jogo) e se o jogo engasga com ele jogando (no PC: 4-10 ms por tick).
+- **Sangue no lugar do golpe** (LM 13/12: "precisam ficar com sangue na área atingida (dependendo do dano, o gore
+  aumenta)"): soco na cara suja a cara, pisão e marreta sujam o peito, a batida no chão suja as costas, o ombro do
+  braço arrancado fica encharcado e escorre. Golpe mais forte = mancha maior. Pelo nível de gore: Desligado e Leve não
+  sujam o corpo, Médio suja, Pesado suja mais, Extremo suja quase o dobro e só sai na água ou na chuva (nos outros
+  some sozinho 1 min depois do último golpe, e na água/chuva sai em uns 3 s). O sangue dos socos da marreta também
+  respinga nos punhos do sapo. É o mesmo jeito do sangue na skin do jogador (quadradinhos colados, sem textura gerada
+  na hora), que já funciona no celular. **No celular:** ver se o corpo de algum dos dois some ou fica preto com
+  sangue em cima (foi o bug da v0.6.0 no jogador).
+
+O que tinha pra testar na v0.7.106:
 - **O teste de animação antes da caçada** (LM 13/12: "Froggydude acertando o lookout e você versa. Pra ver se fica igual
   do jogador"). Ainda NÃO aparece no jogo sozinho: é a base da caçada (os vídeos de prévia foram aprovados pelo LM).
   - **Os golpes do Lookout3D no sapo**, com o sapo igual ao jogador no mod dele (a posição do corpo foi medida no jogo,

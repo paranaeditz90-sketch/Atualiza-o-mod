@@ -53,6 +53,9 @@ final class HeldScene {
     @Nullable
     private static Vec3 camPos;
     private static int froggyId = -1;
+    /** TESTE "vitrine": os dois de pé, parados, e a câmera dando a volta neles (ver o sangue grudado de todo lado). */
+    private static int showAt = -1;
+    private static final int SHOW = 200;
     private static int lookoutId = -1;
 
     private HeldScene() {
@@ -108,6 +111,14 @@ final class HeldScene {
                 return true;
             }
             String name = MOVES[next++];
+            if ("vitrine".equals(name)) {
+                nextAt = t + SHOW;
+                showAt = t;
+                CineTest.markPublic("golpe vitrine");
+                server.execute(() -> showcase(server));
+                return false;
+            }
+            showAt = -1;
             int mv = move(name);
             nextAt = t + LookoutHeld.length(mv) + 25;
             CineTest.markPublic("golpe " + name);
@@ -179,10 +190,27 @@ final class HeldScene {
         LookoutHeld.stop(f);
     }
 
+    private static void showcase(MinecraftServer server) {
+        ServerLevel lv = server.overworld();
+        if (spot == null || !(lv.getEntity(froggyId) instanceof FroggydudeEntity f) || !(lv.getEntity(lookoutId) instanceof Mob l)) return;
+        LookoutHeld.stop(f);
+        // parado de verdade (solto do golpe ele volta a ter IA e sai andando)
+        f.setNoAi(true);
+        f.setDeltaMovement(Vec3.ZERO);
+        f.moveTo(spot.x, spot.y, spot.z, 0F, 0F);
+        f.setYBodyRot(0F);
+        f.setYHeadRot(0F);
+        l.setDeltaMovement(Vec3.ZERO);
+        l.moveTo(spot.x + 2.4D, spot.y, spot.z, 0F, 0F);
+        l.setYBodyRot(0F);
+        l.setYHeadRot(0F);
+    }
+
     private static void begin(MinecraftServer server, int mv) {
         ServerLevel lv = server.overworld();
         if (spot == null || !(lv.getEntity(froggyId) instanceof FroggydudeEntity f) || !(lv.getEntity(lookoutId) instanceof Mob l)) return;
         LookoutHeld.stop(f);
+        f.setNoAi(false);
         f.moveTo(spot.x, spot.y, spot.z, 90F, 0F);
         f.setDeltaMovement(Vec3.ZERO);
         Vec3 dir = new Vec3(1D, 0D, 0D);
@@ -208,8 +236,16 @@ final class HeldScene {
         // um pouco mais longe e mais alto que a do jogador: o sapo é maior e o giro por cima da cabeça sai do quadro
         double dist = (CLOSE ? Math.max(3.8D, p.distanceTo(lp) * 0.8D + 2.4D) : Math.max(5.5D, p.distanceTo(lp) * 0.9D + 3.0D)) + 0.7D;
         Vec3 want = mid.add(side.scale(dist)).add(0, 1.7D, 0);
-        camPos = camPos == null || camPos.distanceTo(want) > 12D ? want : camPos.lerp(want, 0.05D);
         Vec3 aim = mid.add(0, 1.35D, 0);
+        if (showAt >= 0) {
+            // a volta: começa de frente (eles olham pra +z), passa pelo lado, pelas costas e volta
+            double k = Mth.clamp((t - showAt - 10 + partial) / (SHOW - 30D), 0D, 1D) * Math.PI * 2D;
+            want = mid.add(Math.sin(k) * 3.6D, 1.25D, Math.cos(k) * 3.6D);
+            aim = mid.add(0, 1.05D, 0);
+            camPos = want;
+        } else {
+            camPos = camPos == null || camPos.distanceTo(want) > 12D ? want : camPos.lerp(want, 0.05D);
+        }
         if (cam == null || cam.level() != mc.level) {
             cam = new CutsceneCamera(ModEntityTypes.CUTSCENE_CAMERA.get(), mc.level);
             cam.setId(-91_7998);
