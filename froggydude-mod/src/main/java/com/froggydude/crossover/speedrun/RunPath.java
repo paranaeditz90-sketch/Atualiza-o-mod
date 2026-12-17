@@ -28,12 +28,16 @@ import java.util.PriorityQueue;
  * faz"): andar, subir 1 bloco pulando, descer, cair até 3 blocos, nadar, cavar o que está na frente (o tempo de quebra
  * entra no custo) e subir pondo bloco embaixo de si. Nada de atravessar parede nem pular mais alto que o jogador.
  *
+ * <p>(etapa 3, o Nether) A ponte: agachado na beira, põe um bloco do lado do que está pisando (sobre o buraco, a lava,
+ * a água) e anda pra cima dele, bloco por bloco. Quantos blocos dá pra pôr (a ponte e a torre) depende do que ele tem
+ * ({@link Costs#blocks()}). Lava encostando no corpo custa mais (um passo em falso e cai; ela escorre).</p>
+ *
  * Os pés de cada passo são um bloco; o corpo ocupa ele e o de cima. Pedaço de mundo não carregado conta como parede
  * (nunca carrega mundo pra pensar).
  */
 final class RunPath {
 
-    static final int WALK = 0, UP = 1, DOWN = 2, DROP = 3, PILLAR = 4;
+    static final int WALK = 0, UP = 1, DOWN = 2, DROP = 3, PILLAR = 4, BRIDGE = 5;
     static final double INF = 1.0E9D;
     /** Ticks pra andar um bloco (o jogador anda ~4,3 blocos/s). */
     private static final double STEP = 4.6D;
@@ -51,8 +55,8 @@ final class RunPath {
         /** Ticks pra quebrar esse bloco com a melhor ferramenta (INF = não dá ou não deve). */
         double breakTicks(BlockPos pos, BlockState st);
 
-        /** Tem bloco pra pôr embaixo de si (terra, pedregulho...). */
-        boolean canPillar();
+        /** Quantos blocos ele tem pra pôr embaixo de si (terra, pedregulho, netherrack...): a torre e a ponte. */
+        int blocks();
 
         /** Um lugar onde ele já travou agora há pouco (o caminho novo passa por outro lado). */
         default boolean avoid(BlockPos feet) {
@@ -73,6 +77,8 @@ final class RunPath {
         final BlockPos pos;
         Node parent;
         int kind;
+        /** Quantos blocos o caminho até aqui pôs (a ponte e a torre gastam do que ele tem). */
+        int placed;
         double g;
         final double h;
         boolean closed;
@@ -89,23 +95,32 @@ final class RunPath {
 
     @Nullable
     static RunPath find(Level level, BlockPos start, Goal goal, Costs costs, int maxNodes) {
+        return find(level, start, goal, costs, maxNodes, 1D);
+    }
+
+    /**
+     * hWeight > 1: a busca "gulosa" (vai mais direto pro destino e chega mais longe com os mesmos nós, aceitando um caminho
+     * um pouco pior): a viagem longa no Nether.
+     */
+    @Nullable
+    static RunPath find(Level level, BlockPos start, Goal goal, Costs costs, int maxNodes, double hWeight) {
         Map<Long, Node> nodes = new HashMap<>();
         PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.f(), b.f()));
         Node first = new Node(start.immutable(), goal.h(start));
         nodes.put(start.asLong(), first);
-        open.add(new Open(first, first.h));
+        open.add(new Open(first, first.h * hWeight));
         Node best = first;
         int expanded = 0;
         Search s = new Search(level, costs);
         while (!open.isEmpty() && expanded < maxNodes) {
             Open o = open.poll();
             Node n = o.node();
-            if (n.closed || o.f() > n.g + n.h + 1.0E-9D) continue; // já visto ou entrada velha
+            if (n.closed || o.f() > n.g + n.h * hWeight + 1.0E-9D) continue; // já visto ou entrada velha
             n.closed = true;
             expanded++;
             if (goal.done(n.pos)) return build(n, true);
             if (n.h < best.h || (n.h == best.h && n.g < best.g)) best = n;
-            s.expand(n.pos, (pos, kind, cost) -> {
+            s.expand(n.pos, n.kind, costs.blocks() - n.placed, (pos, kind, cost) -> {
                 if (costs.avoid(pos)) return;
                 double g = n.g + cost;
                 Node m = nodes.get(pos.asLong());
@@ -118,7 +133,8 @@ final class RunPath {
                 m.g = g;
                 m.parent = n;
                 m.kind = kind;
-                open.add(new Open(m, g + m.h));
+                m.placed = n.placed + (kind == PILLAR || kind == BRIDGE ? 1 : 0);
+                open.add(new Open(m, g + m.h * hWeight));
             });
         }
         return best == first ? null : build(best, false);
@@ -173,6 +189,42 @@ final class RunPath {
             return st != null && st.getFluidState().is(FluidTags.WATER);
         }
 
+        boolean lava(BlockPos p) {
+            BlockState st = state(p);
+            return st != null && st.getFluidState().is(FluidTags.LAVA);
+        }
+
+        /**
+         * Lava encostando nos pés ou na cabeça custa mais (ela escorre; um empurrão e ele cai dentro); lava logo acima da
+         * cabeça (escorrendo pra baixo) nunca. Andar na beira (um lado sem chão até 3 blocos pra baixo: a mureta da ponte
+         * da fortaleza, o penhasco) também custa mais: ele anda pelo meio, como o jogador (na mureta de 1 bloco do
+         * cruzamento das pontes ele caía 30 blocos no mar de lava).
+         */
+        double lavaRisk(BlockPos feet) {
+            if (lava(feet.above(2))) return INF;
+            double r = 0D;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos n = feet.relative(d);
+                if (lava(n)) r += 12D;
+                if (lava(n.above())) r += 12D;
+                if (openSide(n)) r += 6D;
+            }
+            return r;
+        }
+
+        /** Esse lado é o vazio: dá pra pisar ali e não tem chão (nem água) até 3 blocos pra baixo. */
+        private boolean openSide(BlockPos n) {
+            if (!passable(n) || water(n)) return false;
+            for (int k = 1; k <= 3; k++) {
+                BlockPos q = n.below(k);
+                BlockState st = state(q);
+                if (st == null || st.getFluidState().is(FluidTags.WATER)) return false; // não carregado; água segura a queda
+                if (st.getFluidState().is(FluidTags.LAVA)) return true;
+                if (!st.getCollisionShape(level, q).isEmpty()) return false;
+            }
+            return true;
+        }
+
         /** Ticks pra deixar esse espaço livre pro corpo (0 se já está; INF se não dá). */
         double clear(BlockPos p) {
             BlockState st = state(p);
@@ -200,25 +252,40 @@ final class RunPath {
             return water(p) && water(p.above());
         }
 
-        void expand(BlockPos a, Sink out) {
+        /**
+         * Os passos daqui. arrivedBy = como chegou aqui (chegou pela torre ou pela ponte: o chão é o bloco que ele vai
+         * pôr, que ainda não está lá); blocksLeft = quantos blocos ainda tem pra pôr.
+         */
+        void expand(BlockPos a, int arrivedBy, int blocksLeft, Sink out) {
             boolean inWater = water(a);
             // mergulhado: a única coisa que acontece é subir (ele boia)
             if (submerged(a)) {
                 out.add(a.above().immutable(), UP, STEP + 2D);
                 return;
             }
+            boolean floor = arrivedBy == PILLAR || arrivedBy == BRIDGE || standable(a.below());
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 BlockPos b0 = a.relative(dir);
                 // reto (na água, nadando na superfície)
-                if ((standable(b0.below()) || water(b0)) && !submerged(b0)) {
-                    double c = clear(b0) + clear(b0.above());
+                boolean ground = standable(b0.below());
+                if ((ground || water(b0)) && !submerged(b0)) {
+                    double c = clear(b0) + clear(b0.above()) + lavaRisk(b0);
                     if (c < INF) out.add(b0.immutable(), WALK, STEP + c + (water(b0) ? 4D : 0D));
+                }
+                // a ponte: sem chão na frente (buraco, lava, água), agachado na beira põe um bloco e anda
+                if (!ground && !inWater && floor && blocksLeft > 0 && !water(b0)) {
+                    BlockState gap = state(b0.below());
+                    if (gap != null && gap.canBeReplaced()) {
+                        double c = clear(b0) + clear(b0.above()) + lavaRisk(b0);
+                        boolean lavaUnder = lava(b0.below()) || lava(b0.below(2));
+                        if (c < INF) out.add(b0.immutable(), BRIDGE, STEP * 2D + 8D + c + (lavaUnder ? 6D : 0D));
+                    }
                 }
                 // subir 1 (pula): o bloco da frente é o degrau
                 BlockState step = state(b0);
                 if (step != null && !RunPath.passable(level, b0, step) && RunPath.standable(level, b0, step)) {
                     BlockPos b1 = b0.above();
-                    double c = clear(a.above(2)) + clear(b1) + clear(b1.above());
+                    double c = clear(a.above(2)) + clear(b1) + clear(b1.above()) + lavaRisk(b1);
                     if (c < INF) out.add(b1.immutable(), UP, STEP + 2D + c);
                 } else if (inWater && water(b0.above()) && !submerged(b0.above())) {
                     out.add(b0.above().immutable(), UP, STEP + 6D);
@@ -229,7 +296,7 @@ final class RunPath {
                 // descer 1 (cavando o que estiver no caminho: a escada pra baixo)
                 BlockPos bd = b0.below();
                 if (standable(bd.below()) && !submerged(bd)) {
-                    double c = clear(b0.above()) + clear(b0) + clear(bd);
+                    double c = clear(b0.above()) + clear(b0) + clear(bd) + lavaRisk(bd);
                     if (c < INF) out.add(bd.immutable(), DOWN, STEP + 1D + c);
                 }
                 // cair 2 ou 3 (sem cavar: só se o buraco já está lá)
@@ -238,7 +305,8 @@ final class RunPath {
                         BlockPos t = b0.below(k);
                         if (!passable(t)) break;
                         if (k >= 2 && standable(t.below()) && !submerged(t)) {
-                            out.add(t.immutable(), DROP, STEP + 2D + k);
+                            double risk = lavaRisk(t);
+                            if (risk < INF) out.add(t.immutable(), DROP, STEP + 2D + k + risk);
                             break;
                         }
                     }
@@ -246,18 +314,21 @@ final class RunPath {
             }
             // cavar o bloco embaixo dos pés e descer (no chão logo abaixo, ou caindo até 3 na caverna de baixo): era o
             // que faltava pra ele voltar da superfície pra caverna quando não dá pra fazer escada até lá
-            if (!inWater) {
+            // (o bloco que ele acabou de pôr pra subir ou atravessar ele não cava)
+            if (!inWater && arrivedBy != PILLAR && arrivedBy != BRIDGE) {
                 BlockPos under = a.below();
                 double c = clear(under);
                 if (c > 0D && c < INF) {
                     if (standable(under.below()) && !submerged(under)) {
-                        out.add(under.immutable(), DOWN, STEP + 1D + c);
+                        double risk = lavaRisk(under);
+                        if (risk < INF) out.add(under.immutable(), DOWN, STEP + 1D + c + risk);
                     } else if (passable(under.below())) {
                         for (int k = 2; k <= 4; k++) {
                             BlockPos t = a.below(k);
                             if (!passable(t)) break;
                             if (standable(t.below()) && !submerged(t)) {
-                                out.add(t.immutable(), DROP, STEP + 3D + k + c);
+                                double risk = lavaRisk(t);
+                                if (risk < INF) out.add(t.immutable(), DROP, STEP + 3D + k + c + risk);
                                 break;
                             }
                         }
@@ -265,8 +336,8 @@ final class RunPath {
                 }
             }
             // subir pondo bloco embaixo (agachado, como o jogador)
-            if (costs.canPillar() && !inWater && standable(a.below())) {
-                double c = clear(a.above(2));
+            if (blocksLeft > 0 && !inWater && floor) {
+                double c = clear(a.above(2)) + lavaRisk(a.above());
                 if (c < INF) out.add(a.above().immutable(), PILLAR, 10D + c);
             }
         }

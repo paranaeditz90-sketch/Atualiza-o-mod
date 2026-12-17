@@ -111,7 +111,9 @@ public final class CineTest {
                 mc.createWorldOpenFlows().createFreshLevel(WORLD,
                         new LevelSettings(WORLD, GameType.CREATIVE, false, Difficulty.EASY, true, new GameRules(),
                                 WorldDataConfiguration.DEFAULT),
-                        new WorldOptions(20261212L, false, false),
+                        // (etapa 3 do Lookout3D) a fortaleza do Nether precisa das estruturas ligadas; os outros testes ficam
+                        // como sempre foram (sem estruturas: o mesmo mundo dos testes de antes)
+                        new WorldOptions(20261212L, "lookoutRun".equals(SCENE) && Integer.getInteger("froggydude.runUntil", 2) >= 3, false),
                         ra -> ra.registryOrThrow(Registries.WORLD_PRESET)
                                 .getHolderOrThrow("lookoutRun".equals(SCENE) ? WorldPresets.NORMAL : WorldPresets.FLAT).value()
                                 .createWorldDimensions());

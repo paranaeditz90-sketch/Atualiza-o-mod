@@ -62,8 +62,16 @@ public final class RunScene {
     private static volatile int bodyId = -1;
     @Nullable
     private static java.util.UUID bodyUuid;
-    /** -PrunUntil=N: o teste acaba quando ele termina a etapa N (1 ferro, 2 portal). */
+    /** -PrunUntil=N: o teste acaba quando ele termina a etapa N (1 ferro, 2 portal, 3 fortaleza e blaze). */
     private static final int UNTIL = Integer.getInteger("froggydude.runUntil", 2);
+    /**
+     * -PrunNether=D: o teste da etapa 3: ele começa no Nether (com o que teria no fim da etapa 2) a uns D blocos da
+     * fortaleza. A câmera vai de criativo invisível (a gaiola do blaze só solta blaze com um jogador perto, e o
+     * espectador não conta) e os monstros nascem (os blazes da fortaleza).
+     */
+    private static final int NETHER = Integer.getInteger("froggydude.runNether", -1);
+    @Nullable
+    private static BlockPos netherSpot;
     private static int doneAt = -1;
     @Nullable
     private static CutsceneCamera cam;
@@ -77,7 +85,13 @@ public final class RunScene {
         on = true;
         t = 0;
         LookoutRunner.verbose = true;
-        cmd(mc, "gamemode spectator");
+        if (NETHER >= 0) {
+            cmd(mc, "gamemode creative");
+            cmd(mc, "effect give @s minecraft:invisibility infinite 0 true");
+            cmd(mc, "gamerule doMobSpawning true");
+        } else {
+            cmd(mc, "gamemode spectator");
+        }
         mc.options.hideGui = !HUD; // com a tela do teste, mostra o que ele percebe (o resto da tela some)
     }
 
@@ -87,7 +101,11 @@ public final class RunScene {
         t++;
         MinecraftServer server = mc.getSingleplayerServer();
         if (server == null) return false;
-        if (t == 40) server.execute(() -> spawn(server));
+        if (t == 40) server.execute(() -> {
+            if (NETHER >= 0) toNether(server);
+            else spawn(server);
+        });
+        if (t == 80 && NETHER >= 0) server.execute(() -> spawnNether(server));
         if (MOBS_AT > 0 && t == MOBS_AT) server.execute(() -> mobs(server));
         if (SENSES && (t == 200 || t == 300 || t == 320 || t == 650 || t == 1000)) {
             int step = t;
@@ -170,6 +188,118 @@ public final class RunScene {
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 8));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, 4));
         System.out.println("[RUN-STAT] kit da etapa 1: " + r.inventory());
+    }
+
+    /**
+     * O teste da etapa 3: acha a fortaleza do Nether (a mais perto do 0,0), escolhe um lugar seguro a uns NETHER blocos
+     * dela (do lado do 0,0: como quem chega pelo portal) e leva a câmera pra lá (o corpo nasce depois, com o mundo já
+     * carregado em volta).
+     */
+    private static void toNether(MinecraftServer server) {
+        ServerLevel nl = server.getLevel(net.minecraft.world.level.Level.NETHER);
+        ServerPlayer p = server.getPlayerList().getPlayers().get(0);
+        if (nl == null) return;
+        var holder = nl.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE)
+                .getHolder(net.minecraft.world.level.levelgen.structure.BuiltinStructures.FORTRESS);
+        var found = holder.isEmpty() ? null : nl.getChunkSource().getGenerator().findNearestMapStructure(nl,
+                net.minecraft.core.HolderSet.direct(holder.get()), new BlockPos(0, 64, 0), 6, false);
+        if (found == null) {
+            CineTest.markPublic("sem fortaleza");
+            return;
+        }
+        BlockPos fort = found.getFirst().offset(8, 0, 8);
+        // TESTE: as peças da fortaleza (onde ficam as pontes e a gaiola do blaze: MonsterThrone), pra ler o log
+        var start = nl.getChunk(found.getFirst().getX() >> 4, found.getFirst().getZ() >> 4).getStartForStructure(found.getSecond().value());
+        if (start != null) {
+            StringBuilder sb = new StringBuilder();
+            for (var piece : start.getPieces()) {
+                String n = piece.getClass().getSimpleName();
+                if (n.contains("Throne") || n.contains("Bridge") || n.contains("Start") || n.contains("Room")) {
+                    var bb = piece.getBoundingBox();
+                    sb.append(' ').append(n).append('[').append(bb.minX()).append(',').append(bb.minY()).append(',').append(bb.minZ())
+                            .append("..").append(bb.maxX()).append(',').append(bb.maxY()).append(',').append(bb.maxZ()).append(']');
+                }
+            }
+            System.out.println("[RUN-STAT] peças da fortaleza (" + start.getPieces().size() + "):" + sb);
+        }
+        Vec3 dir = new Vec3(-fort.getX(), 0D, -fort.getZ());
+        dir = dir.lengthSqr() < 1D ? new Vec3(1D, 0D, 0D) : dir.normalize();
+        int tx = fort.getX() + (int) Math.round(dir.x * NETHER), tz = fort.getZ() + (int) Math.round(dir.z * NETHER);
+        // -PrunNetherAt=x,y,z: começa num lugar exato (perto da gaiola do blaze: o teste da luta sem a caminhada)
+        String at = System.getProperty("froggydude.runNetherAt", "");
+        if (!at.isEmpty()) {
+            String[] c = at.split(",");
+            netherSpot = new BlockPos(Integer.parseInt(c[0].trim()), Integer.parseInt(c[1].trim()), Integer.parseInt(c[2].trim()));
+            nl.getChunk(netherSpot.getX() >> 4, netherSpot.getZ() >> 4);
+        } else {
+            netherSpot = safeNetherSpot(nl, tx, tz);
+        }
+        System.out.println("[RUN-STAT] fortaleza em " + fort.getX() + "," + fort.getZ() + "; começo em "
+                + (netherSpot == null ? "lugar nenhum" : netherSpot.toShortString()));
+        if (netherSpot == null) {
+            CineTest.markPublic("sem lugar no Nether");
+            return;
+        }
+        p.teleportTo(nl, netherSpot.getX() + 0.5D, netherSpot.getY() + 5D, netherSpot.getZ() + 0.5D, p.getYRot(), p.getXRot());
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+        p.setNoGravity(true); // a câmera de criativo esbarra nele: fica parada lá em cima (não cai nele nem empurra)
+    }
+
+    /** Ele nasce no lugar escolhido, com o que teria no fim da etapa 2, e começa a jogar. */
+    private static void spawnNether(MinecraftServer server) {
+        ServerLevel nl = server.getLevel(net.minecraft.world.level.Level.NETHER);
+        if (nl == null || netherSpot == null) return;
+        Mob body = Lookout3DCompat.create(nl);
+        if (body == null) {
+            CineTest.markPublic("sem o lookout3d");
+            return;
+        }
+        body.moveTo(netherSpot.getX() + 0.5D, netherSpot.getY(), netherSpot.getZ() + 0.5D, 37F, 0F);
+        body.setPersistenceRequired();
+        nl.addFreshEntity(body);
+        bodyId = body.getId();
+        bodyUuid = body.getUUID();
+        LookoutRunner.start(body);
+        LookoutRunner r = LookoutRunner.of(body);
+        if (r != null) {
+            net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.IRON_PICKAXE, net.minecraft.world.item.Items.IRON_SWORD,
+                    net.minecraft.world.item.Items.SHIELD, net.minecraft.world.item.Items.STONE_PICKAXE,
+                    net.minecraft.world.item.Items.FLINT_AND_STEEL, net.minecraft.world.item.Items.BUCKET,
+                    net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE};
+            for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
+            r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
+            System.out.println("[RUN-STAT] no Nether com o kit da etapa 2: " + r.inventory());
+        }
+        System.out.println("[RUN-STAT] começou no Nether em " + body.blockPosition().toShortString());
+    }
+
+    /** Um chão firme com 2 blocos livres em cima e sem lava em volta, perto de (x, z), entre as alturas 33 e 100. */
+    @Nullable
+    private static BlockPos safeNetherSpot(ServerLevel nl, int x0, int z0) {
+        for (int r = 0; r <= 40; r += 4) {
+            int n = r == 0 ? 1 : 12;
+            for (int a = 0; a < n; a++) {
+                double ang = a * Math.PI * 2D / n;
+                int x = x0 + (int) Math.round(Math.cos(ang) * r), z = z0 + (int) Math.round(Math.sin(ang) * r);
+                nl.getChunk(x >> 4, z >> 4); // gera o pedaço (o teste pode esperar)
+                for (int y = 90; y >= 33; y--) {
+                    BlockPos f = new BlockPos(x, y, z);
+                    var floor = nl.getBlockState(f.below());
+                    if (!floor.isSolidRender(nl, f.below()) || floor.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) continue;
+                    if (!nl.getBlockState(f).isAir() || !nl.getBlockState(f.above()).isAir()) continue;
+                    boolean lava = false;
+                    for (BlockPos q : BlockPos.betweenClosed(f.offset(-3, -2, -3), f.offset(3, 2, 3))) {
+                        if (nl.getFluidState(q).is(net.minecraft.tags.FluidTags.LAVA)) {
+                            lava = true;
+                            break;
+                        }
+                    }
+                    if (!lava) return f;
+                }
+            }
+        }
+        return null;
     }
 
     /** O corpo, em qualquer dimensão (depois do portal ele é outra entidade, com o mesmo UUID). */
@@ -280,8 +410,14 @@ public final class RunScene {
             if (body == null) return;
             ServerPlayer p = server.getPlayerList().getPlayers().isEmpty() ? null : server.getPlayerList().getPlayers().get(0);
             // o espectador vai junto (pro Nether também: lá a câmera precisa do mundo carregado em volta dele)
-            if (p != null && (p.level() != body.level() || (server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > 36D))) {
-                p.teleportTo((ServerLevel) body.level(), body.getX(), body.getY() + 3D, body.getZ(), p.getYRot(), p.getXRot());
+            // (no criativo a câmera tem corpo: fica 5 blocos acima dele e só vai junto quando ele se afasta 10)
+            double far = p != null && p.isCreative() ? 10D : 6D;
+            if (p != null && (p.level() != body.level() || (server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > far * far))) {
+                p.teleportTo((ServerLevel) body.level(), body.getX(), body.getY() + (p.isCreative() ? 5D : 3D), body.getZ(), p.getYRot(), p.getXRot());
+                if (p.isCreative()) { // a câmera de criativo (o teste do Nether) fica voando
+                    p.getAbilities().flying = true;
+                    p.onUpdateAbilities();
+                }
             }
             if (POSE) {
                 pose(body);

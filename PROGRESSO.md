@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (16/12): o Lookout3D jogando até o Nether (0.7.108)
+## Agora (17/12): o Lookout3D jogando até as varas de blaze (0.7.109)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.108; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.109; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -70,10 +70,50 @@ commitar"):
   `Objective.giveUp()` (o Gather larga o alvo). Procura andando com rumo fixo (`heading`), visão de 64 no aberto.
   Piglin zumbi/piglin neutros (não provoca nem bate).
 
-**Próximo (LM 16/12):** etapa 3 (escolhas do LM: fortaleza por "instinto de speedrunner" = sabe mais ou menos a direção
-e só vê quando chega perto; pérolas caçando endermen), depois a fortaleza do End e o dragão. E o LM pediu: "percebi
-que ele fica preso fácil em alguns blocos. Tu precisa deixar o lookout tão inteligente quanto o froggydude". A luta com
-o FroggyDude deve ser "mais para vídeo", não pra ver quem ganha (o sapo mata rápido demais).
+**0.7.109** (etapa 3; escolha do LM: "Instinto de speedrunner"):
+- `RunPlan`: metas FORTRESS e BLAZE_ROD (7 varas), STAGE3 = 12; no Nether só contam NETHER e as de depois; FORTRESS e
+  BLAZE_ROD ficam conquistadas (KEEP). `stage()` vai até 4 (o teste `-PrunUntil=3` para no fim da etapa 3).
+- Instinto: `nearestFortress` refaz o sorteio com peso do `ChunkGenerator.createStructures` (fortaleza x bastião,
+  `WorldgenRandom.setLargeFeatureSeed`, bioma no começo de cada uma: fortaleza y 64, bastião y 33) nas células até 2
+  anéis em volta, ordena por distância em blocos e confirma a mais perto do jeito do jogo (1 pedaço gerado até
+  STRUCTURE_STARTS se não existe): 1 ms. O /locate do jogo pega a primeira da célula mais perto (480 blocos em vez de
+  260 no teste) e gerava pedaços pra conferir (1,9 s parado). Só com estruturas ligadas (`generateStructures`; sem elas a
+  busca do jogo varria 64 anéis e travava o servidor ~1 min). Gaiola: `throneFelt` lê as peças `MonsterThrone` do
+  começo da fortaleza (o mais perto, erro de ±8) e o `fortressFloor` puxa pra lá (peso 1,5/bloco até 12 dela);
+  `fortressFloor` também soma a distância (em pedaços 8x8) do visitado mais perto (cobre a fortaleza).
+  `GoFortress`: rumo com erro (±15°, ±20% da distância), trechos de 32 com `xzGoal`, olha em volta a cada 2 trechos,
+  vê o tijolo (`RunSenses.Kind.NETHER_BRICK`, até 64 blocos no Nether) e vai; junta netherrack (`stockBlocks`, parede e
+  teto, nunca o chão) com menos de 16 blocos. Na viagem: A* guloso (peso 1,5, 8000 nós) e cavar +10 ticks
+  (`travelling`): no túnel reto ele andava 1 bloco/s.
+- `RunPath`: BRIDGE (põe bloco no buraco/lava/água da frente, do lado do bloco em que pisa; encadeia: o nó que chegou
+  por ponte/torre tem chão), orçamento de blocos por caminho (`Costs.blocks()`, `Node.placed`), `lavaRisk` (lava do
+  lado dos pés/cabeça +12, lava em cima = nunca, lado sem chão até 3 abaixo +6: a mureta de 1 bloco do cruzamento das
+  pontes da fortaleza tem o vazio do lado e ele caía no mar de lava).
+- `HuntBlazes`: blaze visto (vai), blaze ouvido (vai pro barulho, o mesmo até chegar), gaiola (`lookForSpawners`: a
+  gaiola na vista até 40 blocos, com linha de visão, como criatura; fica a 2 blocos dela, espera 28 s, abaixo do vigia
+  de 30 s, e a gaiola descansa 1 min; `restSpawner` fica no cérebro e o `giveUp` do vigia também descansa a gaiola),
+  senão anda pela fortaleza (`fortressFloor`: tijolo com 2 livres em cima, sem beira, prefere ponte = sem teto e o
+  rumo do meio da fortaleza com peso 1/bloco; nada novo = trecho pro meio; memória de tijolo 1600, esquece em lote).
+- `fightBlaze`: escudo quando o blaze está carregado (`isOnFire` = vai atirar), bate no alcance (3 blocos até a caixa
+  dele), pula pra bater no que está até 3,6 acima, vai pelo A* até o chão embaixo dele (`floorUnder`), pega a vara entre
+  golpes. 200 ticks sem chegar mais perto = ignora 400 ticks (`ignoreFoe`, vale pra qualquer monstro). `chase`/`flee`/
+  `stepBack`/`wiggle` não vão pra beira (`safeSpot`: chão até 3 abaixo, sem lava/fogo/magma); `brakeAtEdge` depois de
+  cada tick zera o embalo que vai pra beira (o fim do corredor que dá no vazio); `escapeLava` (ele boia na lava: vai pra
+  margem, anéis até 64 blocos). "Colado nele" na escolha do inimigo só conta o que ataca (o cubo de magma e o ghast
+  não ligam pra ele).
+- A vara: `onDrops` (LivingDropsEvent) rola a tabela do blaze de novo com LAST_DAMAGE_PLAYER = FakePlayer do Forge
+  quando quem matou foi o corpo dele (sem matador jogador de verdade): sem crédito de morte, XP ou conquista.
+- Fatos do Lookout3D achados: o tipo dele é `fireImmune` (lava e bola de fogo do blaze não machucam; ele boia em cima
+  da lava) e ele não leva dano de queda (`causeFallDamage` sobrescrito).
+- Teste: `-PrunNether=D` (começa no Nether a D blocos da fortaleza mais perto do 0,0, kit do fim da etapa 2, câmera de
+  criativo invisível parada 5 blocos acima: a gaiola só funciona com jogador não-espectador a 16 blocos; liga os
+  monstros), `-PrunNetherAt=x,y,z` (lugar exato: a gaiola do mundo de teste é `123,66,153`). O mundo do teste liga as
+  estruturas só com `-PrunUntil>=3` (os testes antigos continuam no mesmo mundo). O log diz "caindo!" (de onde, ato,
+  luta, passo, quem estava perto), "freei na beira", "matei um blaze: soltou N" e as peças da fortaleza.
+
+**Próximo (LM 16/12):** etapa 4 (as pérolas caçando endermen; os olhos do Ender; achar a fortaleza do End), etapa 5 (o
+End e o dragão). A luta com o FroggyDude deve ser "mais para vídeo", não pra ver quem ganha (o sapo mata rápido demais).
+"Preso nos blocos" continua: olhar os "travou"/"caindo" de cada teste.
 
 ## Antes (30/11): fila grande do LM (25-30/11)
 

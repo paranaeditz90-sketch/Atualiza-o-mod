@@ -21,9 +21,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.MagmaCube;
 import net.minecraft.world.entity.monster.Spider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
@@ -59,7 +61,9 @@ final class RunSenses {
     enum Kind {
         LOG("madeira"), STONE("pedra"), COAL("carvão"), IRON("ferro"), LAVA("lava"),
         // (etapa 2: o portal do Nether)
-        DIAMOND("diamante"), GRAVEL("cascalho"), WATER("água"), OBSIDIAN("obsidiana");
+        DIAMOND("diamante"), GRAVEL("cascalho"), WATER("água"), OBSIDIAN("obsidiana"),
+        // (etapa 3: a fortaleza do Nether e a gaiola do blaze)
+        NETHER_BRICK("tijolo do Nether"), SPAWNER("gaiola de monstro");
 
         final String label;
 
@@ -69,6 +73,11 @@ final class RunSenses {
     }
 
     private static final int MAX_PER_KIND = 160;
+    /**
+     * O tijolo da fortaleza ele lembra muito mais (a fortaleza tem pontes pra todo lado): com 160, o tijolo da ponte do
+     * outro lado (visto uma vez) era o primeiro a ser esquecido e ele ficava rondando só a ponte onde estava.
+     */
+    private static final int MAX_BRICKS = 1600;
     /** Meio campo de visão (graus): o do jogador é ~70 de lado (FOV 70 normal) e ~40 pra cima/baixo. */
     private static final float HALF_YAW = 65F, HALF_PITCH = 40F;
 
@@ -92,6 +101,10 @@ final class RunSenses {
         if (st.is(Blocks.GRAVEL)) return Kind.GRAVEL;
         if (st.is(Blocks.OBSIDIAN)) return Kind.OBSIDIAN;
         if (st.getFluidState().is(FluidTags.WATER) && st.getFluidState().isSource()) return Kind.WATER;
+        if (st.is(Blocks.NETHER_BRICKS) || st.is(Blocks.NETHER_BRICK_FENCE) || st.is(Blocks.NETHER_BRICK_STAIRS)) {
+            return Kind.NETHER_BRICK;
+        }
+        if (st.is(Blocks.SPAWNER)) return Kind.SPAWNER;
         return null;
     }
 
@@ -127,6 +140,33 @@ final class RunSenses {
         }
     }
 
+    /**
+     * A gaiola de monstro chama atenção (o bicho girando dentro, o fogo em volta): no campo de visão e sem nada na frente,
+     * até 40 blocos, ele vê, como vê uma criatura (com os raios espalhados, um bloco só a 15 blocos escapava fácil; da
+     * ponte, o jogador vê o trono da gaiola do outro lado da fortaleza).
+     */
+    void lookForSpawners(Mob body) {
+        Level level = body.level();
+        Vec3 eye = body.getEyePosition();
+        float yaw = body.getYHeadRot(), pitch = body.getXRot();
+        int cx = body.getBlockX() >> 4, cz = body.getBlockZ() >> 4;
+        long now = level.getGameTime();
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int dz = -3; dz <= 3; dz++) {
+                if (!level.hasChunk(cx + dx, cz + dz)) continue;
+                for (net.minecraft.world.level.block.entity.BlockEntity be : level.getChunk(cx + dx, cz + dz).getBlockEntities().values()) {
+                    if (!(be instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity)) continue;
+                    BlockPos sp = be.getBlockPos();
+                    Vec3 c = Vec3.atCenterOf(sp);
+                    if (eye.distanceToSqr(c) > 40D * 40D || !inView(eye, yaw, pitch, c)) continue;
+                    // (a cerca e o degrau colados na gaiola não tapam: dá pra ver por entre a cerca)
+                    BlockHitResult hit = level.clip(new ClipContext(eye, c, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, body));
+                    if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().distSqr(sp) <= 3D) remember(Kind.SPAWNER, sp, now);
+                }
+            }
+        }
+    }
+
     /** Viu de perto (o bloco do lado que ele acabou de abrir cavando). */
     void notice(Level level, BlockPos pos) {
         Kind k = classify(level.getBlockState(pos));
@@ -136,7 +176,9 @@ final class RunSenses {
     private void remember(Kind k, BlockPos pos, long now) {
         Map<Long, Long> m = seen.get(k);
         m.put(pos.asLong(), now);
-        if (m.size() > MAX_PER_KIND) {
+        int max = k == Kind.NETHER_BRICK ? MAX_BRICKS : MAX_PER_KIND;
+        if (m.size() <= max) return;
+        if (max <= MAX_PER_KIND) {
             long oldestKey = 0L, oldest = Long.MAX_VALUE;
             for (Map.Entry<Long, Long> e : m.entrySet()) {
                 if (e.getValue() < oldest) {
@@ -145,7 +187,16 @@ final class RunSenses {
                 }
             }
             m.remove(oldestKey);
+            return;
         }
+        // a lista grande: esquece de uma vez o oitavo mais velho, contado (com vários do mesmo tick, "mais velho que o
+        // corte" podia não tirar nenhum e a lista crescer sem fim)
+        java.util.List<Map.Entry<Long, Long>> all = new java.util.ArrayList<>(m.entrySet());
+        all.sort(Map.Entry.comparingByValue());
+        int drop = Math.max(1, all.size() / 8);
+        long[] keys = new long[drop];
+        for (int i = 0; i < drop; i++) keys[i] = all.get(i).getKey();
+        for (long key : keys) m.remove(key);
     }
 
     void forget(BlockPos pos) {
@@ -227,12 +278,17 @@ final class RunSenses {
         return Math.abs(Mth.wrapDegrees(y - yaw)) <= HALF_YAW && Math.abs(pt - pitch) <= HALF_PITCH + 10F;
     }
 
-    /** No escuro ele vê de perto; aceso, pegando fogo ou a aranha (os olhos brilham) de longe. */
+    /**
+     * No escuro ele vê de perto; aceso, pegando fogo ou a aranha (os olhos brilham) de longe. O blaze e o cubo de magma
+     * brilham (de longe); no Nether a luz de fundo deixa ver uns 20 blocos mesmo no escuro (no jogo dá pra ver o piglin
+     * zumbi longe lá).
+     */
     static double sightRange(Level level, LivingEntity e) {
-        if (e.isCurrentlyGlowing() || e.isOnFire()) return SEE_RANGE;
+        if (e.isCurrentlyGlowing() || e.isOnFire() || e instanceof Blaze || e instanceof MagmaCube) return SEE_RANGE;
         int light = level.getMaxLocalRawBrightness(e.blockPosition());
         double r = 6D + 26D * light / 15D;
         if (e instanceof Spider) r = Math.max(r, 20D);
+        if (level.dimensionType().ambientLight() > 0F) r = Math.max(r, 20D);
         return r;
     }
 
@@ -291,6 +347,15 @@ final class RunSenses {
         NAMES.put(EntityType.WOLF, "lobo");
         NAMES.put(EntityType.BAT, "morcego");
         NAMES.put(EntityType.SQUID, "lula");
+        NAMES.put(EntityType.BLAZE, "blaze");
+        NAMES.put(EntityType.WITHER_SKELETON, "esqueleto wither");
+        NAMES.put(EntityType.ZOMBIFIED_PIGLIN, "piglin zumbi");
+        NAMES.put(EntityType.PIGLIN, "piglin");
+        NAMES.put(EntityType.PIGLIN_BRUTE, "piglin bruto");
+        NAMES.put(EntityType.GHAST, "ghast");
+        NAMES.put(EntityType.MAGMA_CUBE, "cubo de magma");
+        NAMES.put(EntityType.HOGLIN, "hoglin");
+        NAMES.put(EntityType.STRIDER, "lavagante");
     }
 
     /** O nome que ele dá (em português; jogador pelo nome). */

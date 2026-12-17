@@ -62,6 +62,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.dimension.DimensionType;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.portal.PortalInfo;
 import net.minecraft.world.level.portal.PortalShape;
@@ -69,11 +73,13 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.common.util.ITeleporter;
 import net.minecraftforge.event.PlayLevelSoundEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
@@ -170,6 +176,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         if (r == null || r.body != e) return;
         try {
             r.tick();
+            r.brakeAtEdge();
         } catch (RuntimeException ex) {
             LOGGER.error("[FroggyDude] Lookout3D jogando: erro, parando", ex);
             RUNNERS.remove(e.getUUID());
@@ -211,6 +218,36 @@ public final class LookoutRunner implements RunPlan.Doer {
         LookoutRunner r = RUNNERS.remove(event.getEntity().getUUID());
         if (r == null) return;
         r.end(true);
+    }
+
+    /**
+     * (etapa 3) A vara do blaze só cai quando quem mata é jogador (a regra do jogo, pra fazenda de blaze não dar vara).
+     * O Lookout3D aqui joga como o jogador: o blaze que morre pela mão dele solta o que soltaria pro jogador (a tabela do
+     * próprio jogo, 0 ou 1 vara). Só isso: nada de experiência nem de conquista no nome de ninguém.
+     */
+    @SubscribeEvent
+    public static void onDrops(LivingDropsEvent event) {
+        if (RUNNERS.isEmpty() || !(event.getEntity() instanceof Blaze dead) || event.isRecentlyHit()) return;
+        if (!(dead.level() instanceof ServerLevel sl)) return;
+        Entity killer = event.getSource().getEntity();
+        LookoutRunner r = killer == null ? null : RUNNERS.get(killer.getUUID());
+        if (r == null || r.body != killer) return; // um jogador de verdade bateu por último: o jogo já fez a conta
+        LootParams params = new LootParams.Builder(sl)
+                .withParameter(LootContextParams.THIS_ENTITY, dead)
+                .withParameter(LootContextParams.ORIGIN, dead.position())
+                .withParameter(LootContextParams.DAMAGE_SOURCE, event.getSource())
+                .withOptionalParameter(LootContextParams.KILLER_ENTITY, killer)
+                .withOptionalParameter(LootContextParams.DIRECT_KILLER_ENTITY, event.getSource().getDirectEntity())
+                .withParameter(LootContextParams.LAST_DAMAGE_PLAYER, FakePlayerFactory.getMinecraft(sl))
+                .create(LootContextParamSets.ENTITY);
+        int[] rods = {0};
+        sl.getServer().getLootData().getLootTable(dead.getLootTable()).getRandomItems(params, dead.getLootTableSeed(), st -> {
+            ItemEntity it = new ItemEntity(sl, dead.getX(), dead.getY(), dead.getZ(), st);
+            it.setDefaultPickUpDelay();
+            event.getDrops().add(it);
+            rods[0] += st.getCount();
+        });
+        if (verbose) System.out.println("[RUN] " + r.age + " matei um blaze: soltou " + rods[0] + " vara(s) em " + dead.blockPosition().toShortString());
     }
 
     // ------------------------------------------------------------------ os ouvidos (os sons do jogo, no servidor)
@@ -378,6 +415,23 @@ public final class LookoutRunner implements RunPlan.Doer {
     @Nullable
     private Mob foe;
     private int attackWait, backOff;
+    // o monstro que ele não alcança (o blaze no alto da ponte, atrás da cerca): deixa de lado por um tempo
+    private final Map<Integer, Long> ignoreFoe = new HashMap<>();
+    private int foeTrack = -1, foeStall;
+    private double foeBest;
+    // (etapa 3) onde fica a fortaleza do Nether (o "instinto"); o netherrack que ele está pegando pra ponte
+    @Nullable
+    private BlockPos fortressHint;
+    private boolean fortressLooked;
+    // (etapa 3) o instinto da gaiola do blaze: o pedaço do começo da fortaleza e a gaiola que ele "sente" (com erro)
+    @Nullable
+    private net.minecraft.world.level.ChunkPos fortressStart;
+    @Nullable
+    private BlockPos throneFelt;
+    private boolean throneLooked;
+    @Nullable
+    private BlockPos stockAt;
+    private int stockWait;
     // olhar em volta
     private float scanFrom;
     private int scanTicks;
@@ -527,6 +581,7 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     private void tick() {
         age++;
+        if (verbose) watchFall();
         if (age % 100 == 0) save();
         if (sneak > 0 && --sneak == 0) body.setShiftKeyDown(false);
         if (hopWait > 0) hopWait--;
@@ -539,9 +594,11 @@ public final class LookoutRunner implements RunPlan.Doer {
         pickUp();
         if (age % 20 == 0) provoke();
         long now = level.getGameTime();
-        // no aberto ele vê mais longe (o lago a 60 blocos brilha); no túnel e na caverna, 40
-        senses.look(body, path != null ? 6 : 10, level.canSeeSky(body.blockPosition().above()) ? 64D : 40D);
+        // no aberto ele vê mais longe (o lago a 60 blocos brilha; no Nether, a fortaleza do outro lado do lago de lava); no
+        // túnel e na caverna, 40
+        senses.look(body, path != null ? 6 : 10, inNether() || level.canSeeSky(body.blockPosition().above()) ? 64D : 40D);
         if (age % 4 == 0) RunSenses.watch(body, memory, now);
+        if (age % 10 == 0 && inNether()) senses.lookForSpawners(body);
         LivingEntity hitter = body.getLastHurtByMob();
         if (hitter != null && hitter != body && body.tickCount - body.getLastHurtByMobTimestamp() <= 1) {
             memory.saw(hitter, now, "me bateu"); // apanhou: sabe de onde veio, mesmo de costas
@@ -550,6 +607,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         // derramou a lava da moldura: a água vai antes de qualquer coisa (senão a lava escorre pelo lugar todo); são
         // uns poucos ticks
         boolean midCast = objective instanceof BuildPortal bp && bp.midCast();
+        // caiu na lava (o Lookout3D não queima: o mod dele é imune a fogo; o jogador morreria): antes de tudo (menos a
+        // água do portal), vai pra margem (o caminho não sai de dentro da lava)
+        if (!midCast && escapeLava()) return;
         if (!midCast && fight()) {
             fighting = true;
             if (attend > 0) {
@@ -593,6 +653,137 @@ public final class LookoutRunner implements RunPlan.Doer {
             stopMining();
             pause = 6 + rng.nextInt(10); // o tempo de "pensar" entre uma coisa e outra
         }
+    }
+
+    @Nullable
+    private BlockPos shore;
+
+    /**
+     * Dentro da lava (ou boiando em cima dela: o Lookout3D não afunda): vai pra margem mais perto (pulando: na lava o pulo
+     * sobe), olhando pra ela. true = saindo da lava.
+     */
+    private boolean escapeLava() {
+        boolean onLava = body.isInLava()
+                || level.getFluidState(BlockPos.containing(body.getX(), body.getY() - 0.3D, body.getZ())).is(FluidTags.LAVA);
+        if (!onLava) {
+            if (shore != null) {
+                shore = null;
+                clearPath();
+                if (objective != null) think("saí da lava: " + objective.name());
+            }
+            return false;
+        }
+        stopMining();
+        if (shore != null) { // não chega mais perto (o pilar da ponte no caminho): outra margem
+            double d = body.position().distanceTo(Vec3.atBottomCenterOf(shore));
+            if (d < shoreBest - 0.5D) {
+                shoreBest = d;
+                shoreStall = 0;
+            } else if (++shoreStall > 80) {
+                badShores.add(shore.asLong());
+                shore = null;
+            }
+        }
+        if (shore == null || !fits(shore)) {
+            shore = nearestShore();
+            shoreBest = Double.MAX_VALUE;
+            shoreStall = 0;
+        }
+        body.getJumpControl().jump();
+        if (shore == null) {
+            think("caí na lava: procurando a margem");
+            return true;
+        }
+        Vec3 c = Vec3.atBottomCenterOf(shore);
+        moveTo(c, false);
+        lookAt(c.add(0D, 1.2D, 0D), 30F);
+        think("caí na lava: indo pra margem (" + shore.toShortString() + ")");
+        return true;
+    }
+
+    private double shoreBest;
+    private int shoreStall;
+    private final Set<Long> badShores = new HashSet<>();
+
+    /**
+     * O "agachar na beira" do jogador: o embalo (o fim de uma corrida, o passo que acabou) não leva ele pra fora da beira
+     * (o fim do corredor da fortaleza que dá no vazio: ele parava pra olhar em volta e escorregava pro mar de lava). Só no
+     * chão, fora da lava e da água, e nunca num passo de descer ou cair de propósito.
+     */
+    void brakeAtEdge() {
+        if (!body.onGround() || body.isInWater() || body.isInLava() || body.isNoAi()) return;
+        Vec3 v = body.getDeltaMovement();
+        double sp = Math.sqrt(v.x * v.x + v.z * v.z);
+        if (sp < 0.02D) return;
+        if (path != null && pathStep < path.steps.size()) {
+            int k = path.steps.get(pathStep).kind();
+            if (k == RunPath.DROP || k == RunPath.DOWN) return;
+        }
+        if (safeSpot(body.position().add(v.x / sp * 0.55D, 0D, v.z / sp * 0.55D))) return;
+        body.setDeltaMovement(0D, v.y, 0D);
+        body.getMoveControl().setWantedPosition(body.getX(), body.getY(), body.getZ(), 0D);
+        body.setSprinting(false);
+        if (verbose && age % 20 == 0) System.out.println("[RUN] " + age + " freei na beira em " + body.blockPosition().toShortString());
+    }
+
+    /**
+     * O chão firme mais perto (fora da lava, com dois blocos livres), com pouca subida: perto, procura bloco por bloco;
+     * longe (o mar de lava do Nether é grande), em anéis até 64 blocos.
+     */
+    @Nullable
+    private BlockPos nearestShore() {
+        BlockPos feet = body.blockPosition();
+        BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
+        for (BlockPos p : BlockPos.betweenClosed(feet.offset(-10, -2, -10), feet.offset(10, 4, 10))) {
+            double d = p.distSqr(feet) + Math.max(0, p.getY() - feet.getY()) * 6D;
+            if (d >= bestD || badShores.contains(p.asLong()) || !fits(p)) continue;
+            best = p.immutable();
+            bestD = d;
+        }
+        if (best != null) return best;
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+        for (int r = 12; r <= 64; r += 4) {
+            int n = Math.max(24, r * 2);
+            for (int a = 0; a < n; a++) {
+                double ang = a * Math.PI * 2D / n;
+                int x = feet.getX() + (int) Math.round(Math.cos(ang) * r), z = feet.getZ() + (int) Math.round(Math.sin(ang) * r);
+                for (int y = feet.getY() + 4; y >= feet.getY() - 2; y--) {
+                    q.set(x, y, z);
+                    if (!level.isLoaded(q) || badShores.contains(q.asLong()) || !fits(q)) continue;
+                    double d = q.distSqr(feet) + Math.max(0, y - feet.getY()) * 6D;
+                    if (d < bestD) {
+                        bestD = d;
+                        best = q.immutable();
+                    }
+                    break;
+                }
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    // TESTE: de onde ele caiu e o que estava acontecendo (o log da cena de teste)
+    @Nullable
+    private Vec3 lastGround;
+    private boolean fallLogged;
+
+    private void watchFall() {
+        if (body.onGround() || body.isInWater() || body.isInLava()) {
+            lastGround = body.position();
+            fallLogged = false;
+            return;
+        }
+        if (fallLogged || body.fallDistance < 3F) return;
+        fallLogged = true;
+        StringBuilder sb = new StringBuilder();
+        for (Entity e : level.getEntities(body, body.getBoundingBox().inflate(2D))) sb.append(' ').append(e.getType().toShortString());
+        RunPath.Step st = path == null || path.steps.isEmpty() ? null : path.steps.get(Math.min(pathStep, path.steps.size() - 1));
+        System.out.println("[RUN] " + age + " caindo! de " + (lastGround == null ? "?" : String.format(java.util.Locale.ROOT,
+                "%.2f,%.2f,%.2f", lastGround.x, lastGround.y, lastGround.z)) + " ato=" + (idleAct() ? "livre" : "do mod dele")
+                + " luta=" + fighting + " olhando=" + attend + " objetivo=" + (objective == null ? "-" : objective.name())
+                + " passo=" + (st == null ? "-" : kindName(st.kind()) + " " + st.feet().toShortString()) + " perto:" + sb);
     }
 
     // ------------------------------------------------------------------ o vigia: nada de ficar empacado pra sempre
@@ -668,10 +859,10 @@ public final class LookoutRunner implements RunPlan.Doer {
             return new PickUp("a fornalha", Blocks.FURNACE, true);
         }
         if (o != null) return o;
-        return new Idle("etapa 2 pronta (" + plan.text().replace("pronto: ", "") + ")");
+        return new Idle("fiz o que sei até aqui (" + plan.text().replace("pronto: ", "") + ")");
     }
 
-    /** Em que etapa ele está (1 ferro, 2 portal; 3 = fez tudo o que sabe por enquanto). O teste para por aqui. */
+    /** Em que etapa ele está (1 ferro, 2 portal, 3 fortaleza e blaze; 4 = fez tudo o que sabe por enquanto). O teste para por aqui. */
     public int stage() {
         return plan.stage();
     }
@@ -770,6 +961,23 @@ public final class LookoutRunner implements RunPlan.Doer {
     @Override
     public boolean inNether() {
         return level.dimension() == Level.NETHER;
+    }
+
+    @Override
+    public boolean atFortress() {
+        if (!inNether()) return false;
+        BlockPos feet = body.blockPosition();
+        return senses.nearest(RunSenses.Kind.NETHER_BRICK, level, body.getEyePosition(), p -> p.distSqr(feet) <= 12 * 12) != null;
+    }
+
+    @Override
+    public Objective goFortress() {
+        return new GoFortress();
+    }
+
+    @Override
+    public Objective huntBlazes(int want) {
+        return new HuntBlazes(want);
     }
 
     /** A fornalha não tem nada dentro (dá pra levar sem perder nada). */
@@ -1984,6 +2192,611 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
     }
 
+    // ------------------------------------------------------------------ etapa 3: a fortaleza do Nether e os blazes
+
+    /**
+     * Onde fica a fortaleza do Nether mais perto. O "instinto de speedrunner" (LM 17/12): o jogador experiente sabe pra
+     * que lado ir, não o lugar exato; aqui ele sabe o rumo e uma distância com erro ({@link GoFortress}) e só "vê" a
+     * fortaleza quando os tijolos dela entram na vista dele.
+     */
+    @Nullable
+    private BlockPos fortressHint() {
+        if (fortressLooked || !(level instanceof ServerLevel sl) || !inNether()) return fortressHint;
+        fortressLooked = true;
+        // mundo sem estruturas: não tem fortaleza (procurar aqui travaria o servidor indo longe à toa)
+        if (!sl.getServer().getWorldData().worldGenOptions().generateStructures()) return null;
+        long t0 = System.nanoTime();
+        try {
+            BlockPos found = nearestFortress(sl, body.blockPosition());
+            if (found != null) {
+                fortressHint = found.offset(8, 0, 8);
+                fortressStart = lastFortressStart;
+            }
+        } catch (RuntimeException e) {
+            LOGGER.warn("[FroggyDude] Lookout3D jogando: não deu pra sentir a fortaleza", e);
+        }
+        if (verbose) System.out.println("[RUN] " + age + " a fortaleza (de verdade) fica em "
+                + (fortressHint == null ? "lugar nenhum perto" : fortressHint.getX() + ", " + fortressHint.getZ())
+                + String.format(java.util.Locale.ROOT, " (busca: %.1f ms)", (System.nanoTime() - t0) / 1.0E6D));
+        return fortressHint;
+    }
+
+    /**
+     * A fortaleza mais perto de verdade, sem travar o servidor. O jeito do jogo (o do comando /locate) pega a primeira
+     * que acha na "célula" mais perto (cada célula tem 27 pedaços de lado): do lado da borda de uma célula, a da célula
+     * vizinha pode estar na metade da distância (no teste: 480 blocos em vez de 260). E pra saber se a célula tem
+     * fortaleza ou bastião, ele gera o pedaço do mundo: 1,9 s parado no teste (no celular seria pior). Aqui: o mesmo
+     * sorteio que o jogo faz entre fortaleza e bastião, conferindo só o bioma (microssegundos), nas células até 2 anéis
+     * em volta; a mais perto (em blocos) é confirmada do jeito do jogo (1 pedaço gerado, se ainda não existe).
+     */
+    @Nullable
+    static BlockPos nearestFortress(ServerLevel sl, BlockPos from) {
+        var fortress = sl.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolder(BuiltinStructures.FORTRESS);
+        if (fortress.isEmpty()) return null;
+        var structure = fortress.get().value();
+        var state = sl.getChunkSource().getGeneratorState();
+        int cx = from.getX() >> 4, cz = from.getZ() >> 4;
+        for (var setHolder : state.possibleStructureSets()) {
+            var set = setHolder.value();
+            if (set.structures().stream().noneMatch(e -> e.structure().value() == structure)) continue;
+            if (!(set.placement() instanceof net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement rs)) continue;
+            List<net.minecraft.world.level.ChunkPos> found = new java.util.ArrayList<>();
+            for (int i = -2; i <= 2; i++) {
+                for (int j = -2; j <= 2; j++) {
+                    var cp = rs.getPotentialStructureChunk(state.getLevelSeed(), cx + rs.spacing() * i, cz + rs.spacing() * j);
+                    if (!rs.isStructureChunk(state, cp.x, cp.z)) continue;
+                    var picked = pickStructure(sl, set, cp, state.getLevelSeed());
+                    if (picked != null && picked.value() == structure) found.add(cp);
+                }
+            }
+            found.sort(java.util.Comparator.comparingDouble(cp ->
+                    sqr(rs.getLocatePos(cp).getX() - from.getX()) + sqr(rs.getLocatePos(cp).getZ() - from.getZ())));
+            for (int i = 0; i < Math.min(3, found.size()); i++) { // confirma a mais perto (a conta do bioma é quase sempre certa)
+                var cp = found.get(i);
+                var res = sl.structureManager().checkStructurePresence(cp, structure, false);
+                if (res == net.minecraft.world.level.levelgen.structure.StructureCheckResult.START_NOT_PRESENT) continue;
+                if (res != net.minecraft.world.level.levelgen.structure.StructureCheckResult.START_PRESENT) {
+                    var chunk = sl.getChunk(cp.x, cp.z, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS);
+                    var start = sl.structureManager().getStartForStructure(net.minecraft.core.SectionPos.bottomOf(chunk), structure, chunk);
+                    if (start == null || !start.isValid()) continue;
+                }
+                lastFortressStart = cp;
+                return rs.getLocatePos(cp);
+            }
+        }
+        return null;
+    }
+
+    /** O pedaço do começo da última fortaleza achada (o instinto da gaiola lê as peças dela). */
+    @Nullable
+    private static net.minecraft.world.level.ChunkPos lastFortressStart;
+
+    /**
+     * Qual estrutura do conjunto (fortaleza ou bastião, no Nether) nasce nesse pedaço: o mesmo sorteio com peso que o
+     * jogo faz ao gerar (ChunkGenerator.createStructures); a que não cabe no bioma sai e sorteia de novo.
+     */
+    @Nullable
+    private static net.minecraft.core.Holder<net.minecraft.world.level.levelgen.structure.Structure> pickStructure(ServerLevel sl,
+            net.minecraft.world.level.levelgen.structure.StructureSet set, net.minecraft.world.level.ChunkPos cp, long seed) {
+        var list = new java.util.ArrayList<>(set.structures());
+        if (list.size() == 1) return biomeFits(sl, list.get(0).structure(), cp) ? list.get(0).structure() : null;
+        var random = new net.minecraft.world.level.levelgen.WorldgenRandom(new net.minecraft.world.level.levelgen.LegacyRandomSource(0L));
+        random.setLargeFeatureSeed(seed, cp.x, cp.z);
+        int total = 0;
+        for (var e : list) total += e.weight();
+        while (!list.isEmpty()) {
+            int j = random.nextInt(total);
+            int k = 0;
+            for (var e : list) {
+                j -= e.weight();
+                if (j < 0) break;
+                k++;
+            }
+            var e = list.get(k);
+            if (biomeFits(sl, e.structure(), cp)) return e.structure();
+            list.remove(k);
+            total -= e.weight();
+        }
+        return null;
+    }
+
+    /** O bioma do começo da estrutura deixa ela nascer ali (a fortaleza começa na altura 64; o bastião, na 33). */
+    private static boolean biomeFits(ServerLevel sl, net.minecraft.core.Holder<net.minecraft.world.level.levelgen.structure.Structure> st,
+                                     net.minecraft.world.level.ChunkPos cp) {
+        int y = st.is(BuiltinStructures.FORTRESS) ? 64 : 33;
+        var biome = sl.getChunkSource().getGenerator().getBiomeSource().getNoiseBiome(
+                net.minecraft.core.QuartPos.fromBlock(cp.getMinBlockX()), net.minecraft.core.QuartPos.fromBlock(y),
+                net.minecraft.core.QuartPos.fromBlock(cp.getMinBlockZ()), sl.getChunkSource().randomState().sampler());
+        return st.value().biomes().contains(biome);
+    }
+
+    /** "norte", "sudeste"... (o rumo que o jogo usa: 0 = sul, 90 = oeste, 180 = norte, 270 = leste). */
+    private static String compass(float yaw) {
+        String[] names = {"sul", "sudoeste", "oeste", "noroeste", "norte", "nordeste", "leste", "sudeste"};
+        return names[Math.floorMod(Math.round(yaw / 45F), 8)];
+    }
+
+    private static float yawTo(double dx, double dz) {
+        return (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F;
+    }
+
+    /**
+     * No Nether, com menos de 16 blocos pra ponte e pra torre: quebra o netherrack do lado (a parede e o teto, nunca o
+     * chão) e pega, como o speedrunner faz no caminho. true = pegando agora.
+     */
+    private boolean stockBlocks() {
+        if (!inNether() || throwawayCount() >= 16) {
+            stockAt = null;
+            return false;
+        }
+        if (stockAt != null && !level.getBlockState(stockAt).is(Blocks.NETHERRACK)) stockAt = null;
+        if (stockAt == null) {
+            if (stockWait > 0) {
+                stockWait--;
+                return false;
+            }
+            BlockPos feet = body.blockPosition();
+            double best = Double.MAX_VALUE;
+            for (BlockPos p : BlockPos.betweenClosed(feet.offset(-2, 0, -2), feet.offset(2, 2, 2))) {
+                if (!level.getBlockState(p).is(Blocks.NETHERRACK) || !inReach(p) || gaveUp.contains(p.asLong())) continue;
+                boolean lava = false;
+                for (Direction d : Direction.values()) lava |= level.getFluidState(p.relative(d)).is(FluidTags.LAVA);
+                if (lava) continue;
+                double d = body.getEyePosition().distanceToSqr(Vec3.atCenterOf(p));
+                if (d < best) {
+                    best = d;
+                    stockAt = p.immutable();
+                }
+            }
+            if (stockAt == null) { // nada do lado (na ponte, no corredor de tijolo): segue e tenta mais adiante
+                stockWait = 40;
+                return false;
+            }
+            think("pegando netherrack pra ponte e pra torre (tenho " + throwawayCount() + ")");
+        }
+        stopMoving();
+        Boolean m = mine(stockAt);
+        if (m == Boolean.TRUE) {
+            collect(stockAt);
+            stockAt = null;
+        } else if (m == Boolean.FALSE) {
+            gaveUp.add(stockAt.asLong());
+            stockAt = null;
+        }
+        return true;
+    }
+
+    /**
+     * Vai pra fortaleza do Nether como o speedrunner: sabe mais ou menos pra que lado ela fica (o instinto, com uns 15
+     * graus e um quarto da distância de erro), vai em trechos de 32 blocos olhando em volta de vez em quando, e quando
+     * vê os tijolos dela (de longe: a fortaleza é grande) vai direto pra lá. No caminho junta netherrack pra ponte.
+     */
+    private final class GoFortress implements Objective {
+        @Nullable
+        BlockPos felt, leg;
+        float heading = Float.NaN;
+        int legs, legFails, seek, misses;
+
+        @Override
+        public String name() {
+            return "indo pra fortaleza do Nether";
+        }
+
+        @Override
+        public void giveUp() {
+            leg = null;
+            legFails++;
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            if (!inNether()) return false;
+            if (collecting()) return null;
+            if (atFortress()) {
+                think("cheguei na fortaleza do Nether");
+                return true;
+            }
+            if (stockBlocks()) return null;
+            BlockPos brick = senses.nearest(RunSenses.Kind.NETHER_BRICK, level, body.getEyePosition(), p -> !gaveUp.contains(p.asLong()));
+            if (brick != null) {
+                think("vi a fortaleza (" + brick.toShortString() + "): indo lá");
+                Boolean r = follow("fortaleza " + brick.asLong(), nearGoal(brick, 3D));
+                if (r == Boolean.FALSE) gaveUp.add(brick.asLong());
+                return null;
+            }
+            // olha em volta no começo e a cada 2 trechos (a fortaleza aparece de longe, do outro lado do lago de lava)
+            if (seek < 60) {
+                if (seek == 0) think("olhando em volta procurando a fortaleza");
+                seek++;
+                lookAround();
+                return null;
+            }
+            if (felt == null && misses == 0) {
+                BlockPos h = fortressHint();
+                if (h != null) {
+                    double dx = h.getX() - body.getX(), dz = h.getZ() - body.getZ();
+                    double dist = Math.sqrt(dx * dx + dz * dz);
+                    float yaw = yawTo(dx, dz) + (rng.nextFloat() - 0.5F) * 30F;
+                    double guess = dist * (0.8D + rng.nextDouble() * 0.4D);
+                    Vec3 d = Vec3.directionFromRotation(0F, yaw);
+                    felt = BlockPos.containing(body.getX() + d.x * guess, body.getY(), body.getZ() + d.z * guess);
+                    think("instinto: a fortaleza fica pro " + compass(yaw) + ", uns " + Math.max(10, Math.round(guess / 10D) * 10) + " blocos");
+                }
+            }
+            if (leg == null) {
+                float yaw;
+                double len = 32D;
+                if (felt != null) {
+                    double dx = felt.getX() - body.getX(), dz = felt.getZ() - body.getZ();
+                    double dist = Math.sqrt(dx * dx + dz * dz);
+                    if (dist < 20D) {
+                        // chegou onde achava e não viu nada: procura em volta (o instinto acerta a região, não o lugar)
+                        misses++;
+                        felt = fortressHint == null || misses > 6 ? null
+                                : fortressHint.offset(rng.nextInt(97) - 48, 0, rng.nextInt(97) - 48);
+                        seek = 0;
+                        think("a fortaleza não estava aqui: procurando em volta");
+                        return null;
+                    }
+                    yaw = yawTo(dx, dz);
+                    len = Math.min(32D, dist);
+                } else {
+                    if (Float.isNaN(heading)) heading = body.getYRot();
+                    yaw = heading;
+                }
+                // o último trecho não deu (parede de lava, penhasco): desvia 45, 90, 135 graus, um lado de cada vez
+                if (legFails > 0) yaw += (legFails % 2 == 1 ? 1F : -1F) * 45F * ((legFails + 1) / 2);
+                yaw += (rng.nextFloat() - 0.5F) * 16F;
+                if (felt == null && legFails > 0) heading = yaw;
+                Vec3 d = Vec3.directionFromRotation(0F, yaw);
+                leg = BlockPos.containing(body.getX() + d.x * len, body.getY(), body.getZ() + d.z * len);
+                think(felt != null ? "indo pro " + compass(yaw) + " (o instinto diz que a fortaleza é pra lá)" : "andando pelo Nether procurando a fortaleza");
+            }
+            travelling = true;
+            Boolean r;
+            try {
+                r = follow("trecho " + leg.asLong(), xzGoal(leg, 3D));
+            } finally {
+                travelling = false;
+            }
+            if (r != null) {
+                legFails = r == Boolean.FALSE ? Math.min(legFails + 1, 6) : 0;
+                leg = null;
+                if (++legs % 2 == 0) seek = 0;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Na fortaleza, caça blaze até ter as varas (cada blaze solta 0 ou 1). A briga é no {@link #fight()}: o blaze que
+     * vem pra cima dele. Aqui: o blaze que ele vê longe (vai até ele); a gaiola do blaze que ele viu (fica perto dela
+     * esperando eles nascerem, como o speedrunner; a gaiola só solta blaze com um jogador a até 16 blocos); senão anda
+     * pela fortaleza (pontes e corredores), olhando.
+     */
+    private final class HuntBlazes implements Objective {
+        final int want;
+        @Nullable
+        BlockPos walkTo;
+        /** O trecho de agora é "andar pra lá" (só x/z: a parte da fortaleza que ele ainda não viu), não um chão visto. */
+        boolean walkFlat;
+        final Set<Long> visited = new HashSet<>();
+        int seek, waited, nothingNew, heardId = -1;
+        @Nullable
+        BlockPos atSpawner;
+        @Nullable
+        GoFortress lost;
+
+        HuntBlazes(int want) {
+            this.want = want;
+        }
+
+        @Override
+        public String name() {
+            return "caçando blaze (varas " + inv.count(Items.BLAZE_ROD) + "/" + want + ")";
+        }
+
+        @Override
+        public void giveUp() {
+            if (walkTo != null) gaveUp.add(walkTo.asLong());
+            walkTo = null;
+            // o vigia largou ele parado na gaiola (ela não solta blaze): essa gaiola descansa um tempo
+            if (atSpawner != null) restSpawner.put(atSpawner.asLong(), level.getGameTime() + 2400L);
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            if (!inNether()) return false;
+            if (collecting()) return null;
+            if (inv.count(Items.BLAZE_ROD) >= want) {
+                think("tenho as " + want + " varas de blaze");
+                return true;
+            }
+            // a vara que caiu (o blaze morre no ar: ela cai no chão, às vezes longe dele)
+            if (fetchDrop(st -> st.is(Items.BLAZE_ROD), "a vara de blaze") == null) return null;
+            long now = level.getGameTime();
+            // um blaze que ele está vendo e que não veio pra briga (longe, atrás da cerca): vai até ele
+            Mob blaze = seenBlaze(now);
+            if (blaze != null) {
+                waited = 0;
+                think("vi um blaze: indo até ele");
+                Boolean r = follow("blaze " + blaze.getId(), nearGoal(blaze.blockPosition(), 3D));
+                if (r == Boolean.FALSE) ignoreFoe.put(blaze.getId(), now + 400L);
+                return null;
+            }
+            // ouviu um blaze (a respiração dele se ouve de longe, atrás da parede): vai pro lado do barulho (o mesmo blaze
+            // até chegar: com vários blazes fazendo barulho ele não fica trocando de rumo a cada passo)
+            RunMemory.Creature heard = heardId >= 0 ? memory.get(heardId) : null;
+            if (heard == null || !heard.heardWithin(now, 200) || !(level.getEntity(heard.id) instanceof Blaze hb) || !hb.isAlive()) {
+                heard = heardBlaze(now);
+                heardId = heard == null ? -1 : heard.id;
+            }
+            if (heard != null && heard.pos != null) {
+                BlockPos at = BlockPos.containing(heard.pos);
+                think("ouvi um blaze: indo pro lado do barulho");
+                Boolean r = follow("som de blaze " + heard.id, nearGoal(at, 4D));
+                if (r == Boolean.FALSE) ignoreFoe.put(heard.id, now + 400L);
+                if (r != null) { // chegou (ou não dá): esquece esse barulho
+                    heard.heardAt = Long.MIN_VALUE / 2;
+                    heardId = -1;
+                }
+                return null;
+            }
+            BlockPos spawner = senses.nearest(RunSenses.Kind.SPAWNER, level, body.getEyePosition(),
+                    p -> restSpawner.getOrDefault(p.asLong(), Long.MIN_VALUE) < now);
+            atSpawner = null;
+            if (spawner != null) {
+                Vec3 c = Vec3.atCenterOf(spawner);
+                if (body.getEyePosition().distanceTo(c) > 3.2D) {
+                    waited = 0;
+                    think("vi a gaiola do blaze (" + spawner.toShortString() + "): indo pra perto dela");
+                    // colado na gaiola: os blazes nascem a até 4 blocos dela, a maioria no alcance da espada
+                    Boolean r = follow("gaiola " + spawner.asLong(), nearGoal(spawner, 2.0D));
+                    if (r == Boolean.FALSE) restSpawner.put(spawner.asLong(), now + 1200L);
+                    return null;
+                }
+                // perto da gaiola: espera os blazes nascerem, a espada na mão, olhando em volta
+                atSpawner = spawner;
+                stopMoving();
+                hold(inv.bestWeapon());
+                if (waited++ == 0) think("na gaiola do blaze: esperando eles nascerem");
+                if (waited % 100 < 70) lookAround();
+                else lookAt(c, 20F);
+                // 28 s sem nascer nada (a gaiola só solta blaze com um jogador a até 16 blocos): procura blaze solto pela
+                // fortaleza e volta pra gaiola daqui a 1 min (antes do vigia de 30 s largar tudo e ele voltar pra ela)
+                if (waited > 560) {
+                    restSpawner.put(spawner.asLong(), now + 1200L);
+                    waited = 0;
+                    atSpawner = null;
+                    think("a gaiola não soltou blaze: andando pela fortaleza");
+                }
+                return null;
+            }
+            // anda pela fortaleza: um chão de tijolo que ainda não visitou, e olha em volta em cada parada
+            if (seek < 40) {
+                if (seek == 0) think("olhando em volta procurando blaze");
+                seek++;
+                lookAround();
+                return null;
+            }
+            if (walkTo == null) {
+                walkTo = fortressFloor(visited);
+                walkFlat = false;
+                if (walkTo == null && atFortress()) {
+                    // nada novo à vista (o corredor todo visto): anda pra parte da fortaleza que ainda não viu (o meio
+                    // dela; ou um rumo novo), e depois de duas vezes sem nada novo volta a rondar o que já viu (os blazes
+                    // nascem com o tempo)
+                    if (++nothingNew >= 2) {
+                        visited.clear();
+                        nothingNew = 0;
+                    }
+                    walkTo = wanderLeg();
+                    walkFlat = true;
+                    think("nada novo por aqui: andando pra outra parte da fortaleza");
+                } else if (walkTo == null) {
+                    // não lembra da fortaleza (o mundo carregou de novo, ele se afastou): o instinto de novo
+                    if (lost == null) lost = new GoFortress();
+                    Boolean r = lost.tick();
+                    if (r != null) {
+                        lost = null;
+                        seek = 0;
+                    }
+                    return null;
+                } else {
+                    nothingNew = 0;
+                    think((openAbove(walkTo) ? "indo pra ponte da fortaleza" : "andando pela fortaleza") + " procurando blaze ("
+                            + walkTo.toShortString() + ")");
+                }
+                lost = null;
+                visited.add(cell(walkTo));
+            }
+            Boolean r = follow("fortaleza " + walkTo.asLong(), walkFlat ? xzGoal(walkTo, 3D) : nearGoal(walkTo, 2D));
+            if (r != null) {
+                if (r == Boolean.FALSE) gaveUp.add(walkTo.asLong());
+                walkTo = null;
+                seek = 0;
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Um trecho de 24 blocos pra parte da fortaleza que ele ainda não viu: pro meio dela (o instinto) se está longe do
+     * meio; senão um rumo que ele vai mudando.
+     */
+    private BlockPos wanderLeg() {
+        BlockPos hint = fortressHint();
+        BlockPos throne = restSpawnersAll() ? null : throneFelt();
+        float yaw;
+        if (throne != null && sqr(throne.getX() - body.getX()) + sqr(throne.getZ() - body.getZ()) > 12D * 12D && rng.nextInt(4) > 0) {
+            yaw = yawTo(throne.getX() - body.getX(), throne.getZ() - body.getZ()); // o instinto da gaiola
+        } else if (hint != null && sqr(hint.getX() - body.getX()) + sqr(hint.getZ() - body.getZ()) > 40D * 40D && rng.nextInt(3) > 0) {
+            yaw = yawTo(hint.getX() - body.getX(), hint.getZ() - body.getZ());
+        } else {
+            yaw = body.getYRot() + 60F + rng.nextFloat() * 240F;
+        }
+        Vec3 d = Vec3.directionFromRotation(0F, yaw);
+        return BlockPos.containing(body.getX() + d.x * 24D, body.getY(), body.getZ() + d.z * 24D);
+    }
+
+    /** As gaiolas que não soltaram blaze (descansam um tempo; fica no cérebro: o objetivo novo lembra). */
+    private final Map<Long, Long> restSpawner = new HashMap<>();
+
+    /** A gaiola que ele sente já foi achada e está descansando (não solta blaze): o instinto não puxa pra ela agora. */
+    private boolean restSpawnersAll() {
+        if (throneFelt == null || restSpawner.isEmpty()) return false;
+        long now = level.getGameTime();
+        for (Map.Entry<Long, Long> e : restSpawner.entrySet()) {
+            if (e.getValue() > now && BlockPos.of(e.getKey()).distSqr(throneFelt) < 20 * 20) return true;
+        }
+        return false;
+    }
+
+    /** O blaze que ele ouviu (e não viu) nos últimos 10 s, até 40 blocos, o mais perto. */
+    @Nullable
+    private RunMemory.Creature heardBlaze(long now) {
+        RunMemory.Creature best = null;
+        double bestD = 40D * 40D;
+        for (RunMemory.Creature c : memory.recent(now, 200)) {
+            if (!c.heardWithin(now, 200) || c.pos == null || !(level.getEntity(c.id) instanceof Blaze b) || !b.isAlive()) continue;
+            Long ig = ignoreFoe.get(c.id);
+            if (ig != null && ig > now) continue;
+            double d = body.position().distanceToSqr(c.pos);
+            if (d < bestD) {
+                best = c;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /** O blaze mais perto que ele viu nos últimos 5 s (e que não deixou de lado por não alcançar). */
+    @Nullable
+    private Mob seenBlaze(long now) {
+        Mob best = null;
+        double bestD = 48D * 48D;
+        for (RunMemory.Creature c : memory.recent(now, 100)) {
+            if (!c.seenWithin(now, 100) || !(level.getEntity(c.id) instanceof Blaze b) || !b.isAlive()) continue;
+            Long ig = ignoreFoe.get(b.getId());
+            if (ig != null && ig > now) continue;
+            double d = body.distanceToSqr(b);
+            if (d < bestD) {
+                best = b;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * O instinto da gaiola do blaze: o speedrunner conhece o jeito da fortaleza e sabe mais ou menos pra que lado fica a
+     * gaiola (ela fica num "trono" do lado de uma ponte). Aqui: o trono mais perto, entre as peças da fortaleza, com erro
+     * de uns 8 blocos; ele só VÊ a gaiola quando ela entra na vista ({@link RunSenses#lookForSpawners}).
+     */
+    @Nullable
+    private BlockPos throneFelt() {
+        if (throneLooked || !(level instanceof ServerLevel sl)) return throneFelt;
+        fortressHint();
+        if (fortressStart == null) return null;
+        throneLooked = true;
+        try {
+            var fortress = sl.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolder(BuiltinStructures.FORTRESS);
+            if (fortress.isEmpty()) return null;
+            var chunk = sl.getChunk(fortressStart.x, fortressStart.z, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS);
+            var start = sl.structureManager().getStartForStructure(net.minecraft.core.SectionPos.bottomOf(chunk), fortress.get().value(), chunk);
+            if (start == null || !start.isValid()) return null;
+            BlockPos best = null;
+            double bestD = Double.MAX_VALUE;
+            for (var piece : start.getPieces()) {
+                if (!(piece instanceof net.minecraft.world.level.levelgen.structure.structures.NetherFortressPieces.MonsterThrone)) continue;
+                BlockPos c = piece.getBoundingBox().getCenter();
+                double d = c.distSqr(body.blockPosition());
+                if (d < bestD) {
+                    bestD = d;
+                    best = c;
+                }
+            }
+            if (best != null) {
+                throneFelt = best.offset(rng.nextInt(17) - 8, 0, rng.nextInt(17) - 8);
+                think("instinto: a gaiola do blaze deve ficar pro " + compass(yawTo(throneFelt.getX() - body.getX(), throneFelt.getZ() - body.getZ())));
+            }
+        } catch (RuntimeException e) {
+            LOGGER.warn("[FroggyDude] Lookout3D jogando: não deu pra sentir a gaiola", e);
+        }
+        return throneFelt;
+    }
+
+    /**
+     * Um chão da fortaleza que ele viu (tijolo com dois blocos livres em cima), ainda não visitado, a uns 28 blocos. Como
+     * o speedrunner: prefere as pontes (no aberto, sem teto: é onde ficam a gaiola do blaze e os blazes; no corredor
+     * fechado ele só vê parede) e o rumo do meio da fortaleza (o começo dela é um cruzamento de pontes: o instinto).
+     */
+    @Nullable
+    private BlockPos fortressFloor(Set<Long> visited) {
+        BlockPos feet = body.blockPosition();
+        BlockPos hint = fortressHint();
+        double here = hint == null ? 0D : Math.sqrt(sqr(feet.getX() - hint.getX()) + sqr(feet.getZ() - hint.getZ()));
+        BlockPos throne = restSpawnersAll() ? null : throneFelt();
+        double hereThrone = throne == null ? 0D : Math.sqrt(sqr(feet.getX() - throne.getX()) + sqr(feet.getZ() - throne.getZ()));
+        BlockPos best = null;
+        double bestScore = -Double.MAX_VALUE;
+        for (BlockPos b : senses.knownNear(RunSenses.Kind.NETHER_BRICK, feet, 64D)) {
+            BlockPos f = b.above();
+            if (!level.isLoaded(f) || !level.getBlockState(b).is(Blocks.NETHER_BRICKS) || !fits(f)) continue;
+            if (visited.contains(cell(f)) || gaveUp.contains(f.asLong())) continue;
+            if (edge(f)) continue; // a mureta da ponte (o vazio do lado): o meio da ponte serve igual
+            double d = Math.sqrt(f.distSqr(feet));
+            if (d < 8D) continue;
+            double score = -Math.abs(d - 28D) * 0.5D;
+            if (openAbove(f)) score += 12D;
+            // o lado da fortaleza mais longe de onde ele já andou (cobre a fortaleza toda, em vez de rondar o mesmo canto)
+            score += Math.min(6, cellsFrom(visited, cell(f))) * 2.5D;
+            // o instinto da gaiola: chegar mais perto dela pesa mais que tudo (até uns 12 blocos dela: dali ele vê)
+            if (throne != null && hereThrone > 12D) {
+                score += Math.max(0D, hereThrone - Math.sqrt(sqr(f.getX() - throne.getX()) + sqr(f.getZ() - throne.getZ()))) * 1.5D;
+            }
+            // longe do meio da fortaleza, ir pro meio pesa mais que tudo (a ponte comprida da ponta leva pro nada); já no
+            // meio, não puxa mais (senão ele ficava rondando o meio e não ia pras pontes em volta, onde fica a gaiola)
+            if (hint != null && here > 40D) {
+                score += Math.max(0D, here - Math.sqrt(sqr(f.getX() - hint.getX()) + sqr(f.getZ() - hint.getZ()))) * 1.0D;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = f;
+            }
+        }
+        return best;
+    }
+
+    private static double sqr(double v) {
+        return v * v;
+    }
+
+    /** Quantos pedaços (8x8) até o pedaço visitado mais perto (sem nenhum visitado: 6). */
+    private static int cellsFrom(Set<Long> visited, long c) {
+        int cx = BlockPos.getX(c), cz = BlockPos.getZ(c), best = 6;
+        for (long v : visited) best = Math.min(best, Math.max(Math.abs(BlockPos.getX(v) - cx), Math.abs(BlockPos.getZ(v) - cz)));
+        return best;
+    }
+
+    /** Em pé ali, algum lado é o vazio (sem chão até 3 blocos pra baixo). */
+    private boolean edge(BlockPos feet) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            if (!safeSpot(Vec3.atBottomCenterOf(feet.relative(d)))) return true;
+        }
+        return false;
+    }
+
+    /** Sem teto em cima (a ponte da fortaleza, não o corredor fechado). */
+    private boolean openAbove(BlockPos feet) {
+        for (int k = 2; k <= 7; k++) {
+            if (!level.getBlockState(feet.above(k)).isAir()) return false;
+        }
+        return true;
+    }
+
     // ------------------------------------------------------------------ andar
 
     private void clearPath() {
@@ -2008,7 +2821,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         if (path == null) {
             if (goal.done(feet)) return true;
-            path = RunPath.find(level, feet, goal, costs, 5000);
+            path = travelling ? RunPath.find(level, feet, goal, costs, 8000, 1.5D) : RunPath.find(level, feet, goal, costs, 5000);
             pathStep = 0;
             stepTicks = 0;
             stepBest = Float.MAX_VALUE;
@@ -2059,7 +2872,10 @@ public final class LookoutRunner implements RunPlan.Doer {
     private void wiggle(RunPath.Step st) {
         if (stepTicks == 30 && body.onGround() && headroom()) body.getJumpControl().jump();
         float side = (age / 8) % 2 == 0 ? 0.7F : -0.7F;
-        body.getMoveControl().strafe(0.4F, side);
+        // o passinho pro lado (e um pouco pra frente) só se tem chão lá: na beira da ponte, o lado é o vazio
+        float yaw = body.getYRot() * Mth.DEG_TO_RAD;
+        Vec3 to = body.position().add(Mth.cos(yaw) * side * 1.3D - Mth.sin(yaw) * 0.5D, 0D, Mth.sin(yaw) * side * 1.3D + Mth.cos(yaw) * 0.5D);
+        if (safeSpot(to)) body.getMoveControl().strafe(0.4F, side);
     }
 
     /** O que tinha em volta quando travou (pro log do teste: achar a causa de verdade). */
@@ -2096,6 +2912,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             return m == Boolean.FALSE ? Boolean.FALSE : null;
         }
         if (s.kind() == RunPath.PILLAR) return pillar(s.from());
+        if (s.kind() == RunPath.BRIDGE && level.getBlockState(to.below()).canBeReplaced()) return bridge(s.from(), to.below());
         Vec3 target = Vec3.atBottomCenterOf(to);
         // andando: vai reto até o nó mais longe que dá pra alcançar em linha reta (o jogador não anda em zigue-zague
         // de quadradinho em quadradinho; segura o W olhando pra onde vai)
@@ -2106,16 +2923,19 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         double runX = goTo.x - body.getX(), runZ = goTo.z - body.getZ();
         double run = Math.sqrt(runX * runX + runZ * runZ);
+        // a reta termina na beira (a ponte da fortaleza, o barranco): chega andando, sem o embalo da corrida e do pulo
+        // (o embalo levava ele um bloco além do fim da reta)
+        boolean edge = run > 1.0E-3D && !safeSpot(goTo.add(runX / run * 1.1D, 0D, runZ / run * 1.1D));
         // corre nas retas (e continua correndo no ar do pulo); pára de correr se bateu em algo, como o jogador
         boolean sprint = s.kind() == RunPath.WALK && !body.isInWater() && !body.horizontalCollision
-                && (run >= 2.5D || (body.isSprinting() && !body.onGround()));
+                && (run >= (edge ? 4.5D : 2.5D) || (body.isSprinting() && !body.onGround()));
         moveTo(goTo, sprint);
         lookAhead(goTo, s.kind());
         double dx = body.getX() - target.x, dz = body.getZ() - target.z;
         double flat = dx * dx + dz * dz;
         if (s.kind() == RunPath.UP && flat < 1.4D && body.onGround()) body.getJumpControl().jump();
         // corre pulando nas retas (o jogador acelera assim: o pulo correndo empurra pra frente)
-        if (sprint && run >= 2.8D && body.onGround() && hopWait == 0 && headroom()) {
+        if (sprint && run >= (edge ? 5.5D : 2.8D) && body.onGround() && hopWait == 0 && headroom()) {
             body.getJumpControl().jump();
             hopWait = 3;
             hops++;
@@ -2139,6 +2959,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             case RunPath.DOWN -> "desce";
             case RunPath.DROP -> "cai";
             case RunPath.PILLAR -> "torre";
+            case RunPath.BRIDGE -> "ponte";
             default -> "?";
         };
     }
@@ -2154,7 +2975,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         // cavando o chão embaixo dos pés (o mesmo x/z): só o bloco de baixo (e cai)
         boolean straightDown = to.getX() == s.from().getX() && to.getZ() == s.from().getZ() && to.getY() < s.from().getY();
         return switch (s.kind()) {
-            case RunPath.WALK -> new BlockPos[] {to.above(), to};
+            case RunPath.WALK, RunPath.BRIDGE -> new BlockPos[] {to.above(), to};
             case RunPath.UP -> new BlockPos[] {s.from().above(2), to.above(), to};
             case RunPath.DOWN -> straightDown ? new BlockPos[] {to} : new BlockPos[] {to.above(2), to.above(), to};
             case RunPath.DROP -> straightDown ? new BlockPos[] {s.from().below()} : new BlockPos[0];
@@ -2163,11 +2984,59 @@ public final class LookoutRunner implements RunPlan.Doer {
         };
     }
 
+    /**
+     * A ponte: parado na beira (no meio do bloco de onde sai), agachado, olha pra baixo, pra face do bloco em que está
+     * pisando que dá pro buraco, e põe o bloco ali do lado (no buraco, na lava, na água); depois anda pra cima dele.
+     */
+    @Nullable
+    private Boolean bridge(BlockPos from, BlockPos floor) {
+        ItemStack block = throwaway();
+        if (block.isEmpty()) return false;
+        if (!floor.equals(bridgeAt)) { // outra ponte (ou outro bloco dela): conta as falhas do zero
+            bridgeAt = floor;
+            bridgeFails = 0;
+        }
+        Vec3 c = Vec3.atBottomCenterOf(from);
+        double dx = body.getX() - c.x, dz = body.getZ() - c.z;
+        if (dx * dx + dz * dz > 1.2D * 1.2D || Math.abs(body.getY() - from.getY()) > 0.6D) return false; // fora do lugar
+        if (dx * dx + dz * dz > 0.16D) { // ainda não está no bloco da beira: chega no meio dele (sem correr)
+            moveTo(c, false);
+            return null;
+        }
+        stopMoving();
+        hold(block);
+        sneak(14);
+        Vec3 aim = Vec3.atCenterOf(from.below()).add((floor.getX() - from.getX()) * 0.5D, 0D, (floor.getZ() - from.getZ()) * 0.5D);
+        lookAt(aim, 40F);
+        if (!aimed(aim, 15F) || !body.onGround()) return null;
+        if (place(floor, block)) {
+            bridgeFails = 0;
+            return null; // no próximo tick o chão está lá: anda
+        }
+        if (++bridgeFails <= 30) return null; // alguém em cima (o item, o bicho): espera sair
+        bridgeFails = 0;
+        return Boolean.FALSE;
+    }
+
+    private int bridgeFails;
+    @Nullable
+    private BlockPos bridgeAt;
+
     /** Sobe um bloco pondo bloco embaixo de si: agacha, pula e, lá em cima, põe o bloco onde estava. */
     @Nullable
     private Boolean pillar(BlockPos from) {
         ItemStack block = throwaway();
         if (block.isEmpty()) return false;
+        // em cima do lugar certo antes de pular (empurrado pra fora dele, ele pulava do lado e caía da beira)
+        Vec3 c = Vec3.atBottomCenterOf(from);
+        double ox = body.getX() - c.x, oz = body.getZ() - c.z;
+        if (body.onGround() && level.getBlockState(from).canBeReplaced()) {
+            if (ox * ox + oz * oz > 0.8D * 0.8D || Math.abs(body.getY() - from.getY()) > 0.6D) return false; // fora: pensa de novo
+            if (ox * ox + oz * oz > 0.2D * 0.2D) {
+                moveTo(c, false);
+                return null;
+            }
+        }
         hold(block);
         sneak(12);
         stopMoving();
@@ -2304,7 +3173,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         double drop = switch (kind) {
             case RunPath.UP -> 0.6D;
             case RunPath.DOWN -> -2.2D;
-            case RunPath.DROP -> -2.8D;
+            case RunPath.DROP, RunPath.BRIDGE -> -2.8D;
             default -> -0.6D;
         };
         Vec3 eye = body.getEyePosition();
@@ -2418,12 +3287,15 @@ public final class LookoutRunner implements RunPlan.Doer {
             float speed = tool.isEmpty() ? 1F : tool.getDestroySpeed(st);
             boolean harvest = !st.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(st));
             double ticks = Math.ceil(1D / (speed / h / (harvest ? 30F : 100F))) + 6D;
+            // na viagem longa, cavar custa mais (mirar, bater, pegar o que caiu: no túnel reto ele andava 1 bloco/s);
+            // andar pelo aberto, contornando, sai mais rápido
+            if (travelling) ticks += 10D;
             return ticks > 300D ? RunPath.INF : ticks;
         }
 
         @Override
-        public boolean canPillar() {
-            return !throwaway().isEmpty();
+        public int blocks() {
+            return throwawayCount();
         }
 
         @Override
@@ -2432,13 +3304,25 @@ public final class LookoutRunner implements RunPlan.Doer {
             return until != null && until > level.getGameTime();
         }
     };
+    /** A viagem longa (o caminho até a fortaleza): busca gulosa e cavar custando mais. */
+    private boolean travelling;
+
     /** Onde ele travou agora há pouco (o caminho novo passa por outro lado por 30 s). */
     private final Map<Long, Long> avoidUntil = new HashMap<>();
 
     /** Um bloco qualquer pra pôr embaixo (terra, pedregulho...), como o jogador guarda. */
     private ItemStack throwaway() {
-        return inv.first(s -> s.is(Items.DIRT) || s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)
-                || s.is(Items.NETHERRACK) || s.is(Items.GRANITE) || s.is(Items.DIORITE) || s.is(Items.ANDESITE));
+        return inv.first(LookoutRunner::isThrowaway);
+    }
+
+    private int throwawayCount() {
+        return inv.count(LookoutRunner::isThrowaway);
+    }
+
+    private static boolean isThrowaway(ItemStack s) {
+        return s.is(Items.DIRT) || s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE) || s.is(Items.NETHERRACK)
+                || s.is(Items.GRANITE) || s.is(Items.DIORITE) || s.is(Items.ANDESITE) || s.is(Items.BLACKSTONE)
+                || s.is(Items.BASALT);
     }
 
     // ------------------------------------------------------------------ as mãos
@@ -2820,11 +3704,17 @@ public final class LookoutRunner implements RunPlan.Doer {
         for (Monster m : level.getEntitiesOfClass(Monster.class, body.getBoundingBox().inflate(16D),
                 m -> m != body && m.isAlive() && m.getTarget() == null && !(m instanceof FroggydudeEntity))) {
             if (m.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("lookout")) continue;
-            // o piglin zumbi é Zombie pro jogo, mas é neutro: só vem se apanhar (e aí vem o bando inteiro)
-            boolean hunts = m instanceof Creeper || (m instanceof Zombie && !(m instanceof ZombifiedPiglin))
-                    || m instanceof AbstractSkeleton || m instanceof Witch || m instanceof Blaze || (m instanceof Spider && dark);
-            if (hunts && m.hasLineOfSight(body)) m.setTarget(body);
+            if (hunts(m, dark) && m.hasLineOfSight(body)) m.setTarget(body);
         }
+    }
+
+    /**
+     * Os monstros que caçam o jogador (e, aqui, ele). O piglin zumbi é Zombie pro jogo, mas é neutro: só vem se apanhar
+     * (e aí vem o bando inteiro); o ghast, o cubo de magma e o hoglin só atacam jogador de verdade: ele deixa quietos.
+     */
+    private static boolean hunts(Mob m, boolean dark) {
+        return m instanceof Creeper || (m instanceof Zombie && !(m instanceof ZombifiedPiglin)) || m instanceof AbstractSkeleton
+                || m instanceof Witch || m instanceof Blaze || (m instanceof Spider && dark);
     }
 
     /**
@@ -2852,7 +3742,12 @@ public final class LookoutRunner implements RunPlan.Doer {
             // pedra; o chiado bem perto ele foge mesmo sem ver; quem bateu nele ele sabe quem foi
             boolean sees = c.seenWithin(now, 40) || (recent && m == hurtBy);
             if (!sees && !(fuse && d < 5.5D)) continue;
-            if (!(m instanceof Creeper && d < 8D || fuse && d < 10D || coming && d < 14D || d < 3.5D)) continue;
+            // o que ele não alcançava (no alto, atrás da cerca): só se chegar perto de novo (o chiado conta sempre)
+            Long ignored = ignoreFoe.get(m.getId());
+            if (ignored != null && ignored > now && d > 3D && !fuse) continue;
+            // colado nele: só o que ataca (o cubo de magma e o ghast não ligam pra ele)
+            boolean close = d < 3.5D && (coming || hunts(m, !level.isDay()));
+            if (!(m instanceof Creeper && d < 8D || fuse && d < 10D || coming && d < 14D || close)) continue;
             if (d < bestD) {
                 best = m;
                 bestD = d;
@@ -2934,6 +3829,25 @@ public final class LookoutRunner implements RunPlan.Doer {
         long now = level.getGameTime();
         ItemStack weapon = inv.bestWeapon();
         hold(weapon);
+        // 10 s brigando sem chegar mais perto nem bater (o blaze no alto da ponte, o esqueleto atrás da cerca): deixa
+        // esse de lado por 20 s e volta pro que estava fazendo (o caminho de verdade chega lá, a briga só anda reto)
+        if (m.getId() != foeTrack) {
+            foeTrack = m.getId();
+            foeBest = d;
+            foeStall = 0;
+        } else if (d < foeBest - 0.5D) {
+            foeBest = d;
+            foeStall = 0;
+        } else if (++foeStall > 200 && d > 3.2D && !creeper) { // (creeper nunca: ele espera o creeper de propósito)
+            ignoreFoe.put(m.getId(), now + 400L);
+            if (ignoreFoe.size() > 64) ignoreFoe.values().removeIf(t -> t < now);
+            think("não alcanço " + RunSenses.nameOf(m) + ": deixando de lado");
+            foe = null;
+            foeTrack = -1;
+            if (body.isUsingItem()) body.stopUsingItem();
+            return false;
+        }
+        if (m instanceof Blaze blaze) return fightBlaze(blaze, weapon, shield);
         lookAt(m.getEyePosition(), 60F);
         if (creeper && fuseKnown(memory.get(m.getId()), m, now) && d < 5.5D) {
             if (!shield.isEmpty() && d < 3.5D) {
@@ -2958,7 +3872,7 @@ public final class LookoutRunner implements RunPlan.Doer {
                 body.setSprinting(false); // espera ele vir: chegar perto de creeper é pedir pra explodir
                 stepBack(m);
             } else {
-                moveTo(m.position(), d > 5D);
+                approach(m, d > 5D);
             }
             think((creeper ? "creeper perto: " : "monstro: ") + "indo pra cima com " + (weapon.isEmpty() ? "a mão" : weapon.getHoverName().getString()));
             return true;
@@ -2968,13 +3882,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             else body.setSprinting(false);
             return true;
         }
-        if (body.isUsingItem()) body.stopUsingItem();
-        body.swing(InteractionHand.MAIN_HAND, true);
-        body.doHurtTarget(m);
-        hits++;
-        float yaw = body.getYRot() * Mth.DEG_TO_RAD;
-        if (body.isSprinting() || creeper) m.knockback(0.5D, Mth.sin(yaw), -Mth.cos(yaw)); // o golpe correndo empurra
-        attackWait = RunCombat.cooldownOf(weapon);
+        strike(m, weapon);
         if (creeper) {
             backOff = 10;
             think("creeper: bati e estou recuando");
@@ -2982,6 +3890,170 @@ public final class LookoutRunner implements RunPlan.Doer {
             think("lutando com " + m.getName().getString());
         }
         return true;
+    }
+
+    @Nullable
+    private BlockPos foeFloor;
+
+    /**
+     * Vai pra cima do monstro: reto, como o jogador, enquanto a reta é livre e chega mais perto; travou (a cerca da janela
+     * da fortaleza, a parede, a beira) por 2 s: pelo caminho de verdade, contornando (o esqueleto wither do outro lado da
+     * cerca ele alternava com outro e nunca chegava).
+     */
+    private void approach(Mob m, boolean sprint) {
+        if (foeStall < 40 && !body.horizontalCollision && safeAhead(m.position())) {
+            chase(m.position(), sprint);
+            return;
+        }
+        BlockPos at = m.blockPosition();
+        if (foeFloor == null || foeFloor.distSqr(at) > 4D) foeFloor = at;
+        int before = pathStep;
+        Boolean r = follow("monstro " + m.getId() + " " + foeFloor.asLong(), nearGoal(foeFloor, 1.5D));
+        if (r == Boolean.FALSE) chase(m.position(), false);
+        else if (pathStep > before) foeStall = Math.min(foeStall, 60); // contornando: andar no caminho também é chegar
+    }
+
+    /** O golpe: abaixa o escudo, o braço, o dano da arma (correndo, o golpe empurra) e a recarga da arma. */
+    private void strike(Mob m, ItemStack weapon) {
+        if (body.isUsingItem()) body.stopUsingItem();
+        body.swing(InteractionHand.MAIN_HAND, true);
+        body.doHurtTarget(m);
+        hits++;
+        float yaw = body.getYRot() * Mth.DEG_TO_RAD;
+        if (body.isSprinting() || m instanceof Creeper) m.knockback(0.5D, Mth.sin(yaw), -Mth.cos(yaw)); // o golpe correndo empurra
+        attackWait = RunCombat.cooldownOf(weapon);
+        foeStall = 0;
+    }
+
+    /**
+     * O blaze voa e atira 3 bolas de fogo (ele fica pegando fogo um pouco antes: o jogador vê). Do jeito do jogador: vai
+     * pra cima dele; quando ele "acende", levanta o escudo de frente pra ele (as bolas batem no escudo) e chega devagar;
+     * bate quando ele está no alcance da espada (3 blocos) e ela recarregou; o blaze no alto ele espera descer (o blaze
+     * desce até a altura de quem ele ataca), de escudo.
+     */
+    private boolean fightBlaze(Blaze m, ItemStack weapon, ItemStack shield) {
+        Vec3 eye = body.getEyePosition();
+        Vec3 mid = m.getBoundingBox().getCenter();
+        lookAt(mid, 60F);
+        boolean inReach = m.getBoundingBox().distanceToSqr(eye) <= 3.0D * 3.0D;
+        if (inReach && attackWait == 0 && aimed(mid, 30F)) {
+            strike(m, weapon);
+            think("blaze: bati com " + (weapon.isEmpty() ? "a mão" : weapon.getHoverName().getString()));
+            return true;
+        }
+        boolean charged = m.isOnFire(); // o blaze "acende" antes de atirar
+        double dx = m.getX() - body.getX(), dz = m.getZ() - body.getZ();
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        double up = m.getY() - body.getY();
+        // o blaze um pouco acima, perto na horizontal: o jogador pula e bate no alto do pulo
+        // (na beira não: o pulo com o embalo levava ele pra fora da ponte, no mar de lava)
+        if (!inReach && attackWait == 0 && flat < 2.6D && up > 0.6D && up < 3.6D && body.onGround() && headroom()
+                && !edge(body.blockPosition())) {
+            if (body.isUsingItem()) body.stopUsingItem();
+            body.getJumpControl().jump();
+            think("blaze um pouco acima: pulando pra bater");
+            return true;
+        }
+        if (!shield.isEmpty() && body.onGround() && (charged || attackWait > 0 || up > 3D)) raiseShield();
+        else if (body.isUsingItem() && !charged) body.stopUsingItem();
+        boolean blocking = body.isUsingItem();
+        // a vara que caiu do blaze que ele matou: pega entre um golpe e outro (o blaze de agora não está no alcance)
+        ItemEntity rod = nearbyRod(5D);
+        if (rod != null && !inReach) {
+            if (goGet(rod) != Boolean.FALSE) {
+                think("pegando a vara de blaze entre um golpe e outro");
+                return true;
+            }
+        }
+        if (flat > 1.6D) {
+            // pelo caminho de verdade até o chão embaixo do blaze (sobe a escada do trono da gaiola, pula o degrau); o
+            // blaze em cima do vazio (sem chão embaixo): vai reto até a beira e espera ele vir, de escudo
+            BlockPos under = floorUnder(m);
+            if (under != null && (blazeFloor == null || blazeFloor.distSqr(under) > 4D)) blazeFloor = under;
+            Boolean r = under == null ? Boolean.FALSE : follow("blaze " + blazeFloor.asLong(), nearGoal(blazeFloor, 1.5D));
+            if (r == Boolean.FALSE) {
+                Vec3 to = new Vec3(m.getX(), body.getY(), m.getZ());
+                if (blocking) chaseSlow(to);
+                else chase(to, flat > 6D);
+            }
+        } else {
+            body.setSprinting(false);
+        }
+        think(up > 3D ? "blaze no alto: esperando ele descer, de escudo"
+                : charged && blocking ? "blaze vai atirar: escudo levantado" : "blaze: indo pra cima dele");
+        return true;
+    }
+
+    @Nullable
+    private BlockPos blazeFloor;
+
+    /** Uma vara de blaze no chão, perto (a que caiu do blaze que ele matou). */
+    @Nullable
+    private ItemEntity nearbyRod(double r) {
+        ItemEntity best = null;
+        double bestD = r * r;
+        for (ItemEntity it : level.getEntitiesOfClass(ItemEntity.class, body.getBoundingBox().inflate(r))) {
+            if (!it.isAlive() || !it.getItem().is(Items.BLAZE_ROD) || lostDrops.contains(it.getId())) continue;
+            double d = it.distanceToSqr(body);
+            if (d < bestD) {
+                best = it;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /** O chão logo embaixo do blaze (até 8 blocos), onde dá pra ficar em pé e bater nele; null = ele está no vazio. */
+    @Nullable
+    private BlockPos floorUnder(Mob m) {
+        BlockPos.MutableBlockPos q = m.blockPosition().mutable();
+        for (int k = 0; k <= 8; k++) {
+            if (fits(q)) return q.immutable();
+            if (!RunPath.passable(level, q, level.getBlockState(q)) && k > 0) return null; // bateu em parede/chão sem lugar
+            q.move(Direction.DOWN);
+        }
+        return null;
+    }
+
+    /**
+     * Vai pra cima do monstro sem cair da beira (a ponte da fortaleza, o barranco) nem pisar na lava: o passo da frente
+     * precisa de chão no máximo 2 blocos abaixo (ou ser uma parede/degrau). Na beira ele para e espera o monstro vir.
+     */
+    private void chase(Vec3 to, boolean sprint) {
+        if (!safeAhead(to)) {
+            body.setSprinting(false);
+            return;
+        }
+        moveTo(to, sprint);
+    }
+
+    /** Andando de escudo levantado (o jogador anda bem devagar defendendo). */
+    private void chaseSlow(Vec3 to) {
+        body.setSprinting(false);
+        if (safeAhead(to)) body.getMoveControl().setWantedPosition(to.x, to.y, to.z, WALK * 0.55D);
+    }
+
+    private boolean safeAhead(Vec3 to) {
+        Vec3 dir = to.subtract(body.position()).multiply(1D, 0D, 1D);
+        if (dir.lengthSqr() < 1.0E-4D) return true;
+        return safeSpot(body.position().add(dir.normalize().scale(0.9D)));
+    }
+
+    /**
+     * Dá pra pisar ali sem cair da beira: chão até 3 blocos abaixo (ou parede, ou água) e nada de lava, fogo ou magma.
+     * (A ponte da fortaleza não tem chão do lado: um passinho pro lado e ele caía 30 blocos no mar de lava.)
+     */
+    private boolean safeSpot(Vec3 p) {
+        BlockPos.MutableBlockPos q = BlockPos.containing(p.x, p.y + 0.2D, p.z).mutable();
+        for (int k = 0; k < 5; k++) {
+            BlockState st = level.getBlockState(q);
+            if (st.getFluidState().is(FluidTags.LAVA) || st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.MAGMA_BLOCK)) {
+                return false;
+            }
+            if (!st.getFluidState().isEmpty() || !st.getCollisionShape(level, q).isEmpty()) return true; // parede, chão, água
+            q.move(Direction.DOWN);
+        }
+        return false; // mais de 3 blocos de queda: a beira
     }
 
     private void raiseShield() {
@@ -2994,7 +4066,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         body.setYRot(yaw);
         body.setYBodyRot(yaw);
         body.setSprinting(false);
-        body.getMoveControl().strafe(-0.6F, 0F);
+        float r = yaw * Mth.DEG_TO_RAD; // atrás: só se tem chão (na beira, fica e aguenta)
+        if (safeSpot(body.position().add(Mth.sin(r) * 1.1D, 0D, -Mth.cos(r) * 1.1D))) body.getMoveControl().strafe(-0.6F, 0F);
     }
 
     /** Foge correndo e pulando, pro lado contrário. */
@@ -3002,7 +4075,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         Vec3 away = body.position().subtract(m.position()).multiply(1D, 0D, 1D);
         if (away.lengthSqr() < 1.0E-4D) away = new Vec3(1D, 0D, 0D);
         Vec3 to = body.position().add(away.normalize().scale(8D));
-        moveTo(to, true);
+        chase(to, true);
         if (body.onGround() && hopWait == 0) {
             body.getJumpControl().jump();
             hopWait = 3;

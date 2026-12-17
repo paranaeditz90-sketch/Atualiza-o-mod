@@ -1,4 +1,4 @@
-# Froggydude - v0.7.108: o Lookout3D com sentidos, memória e plano, do ferro até entrar no Nether (sobre a v0.7.107)
+# Froggydude - v0.7.109: o Lookout3D no Nether: acha a fortaleza pelo instinto e caça blaze até ter as varas (sobre a v0.7.108)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,44 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.108):
+O que testar agora (v0.7.109):
+- **Etapa 3: a fortaleza do Nether e as varas de blaze** (LM 16/12: "Desde ir até o nether até achar a fortaleza...";
+  escolha do LM: "Instinto de speedrunner"):
+  - Chegando no Nether, ele olha em volta e "sente" pra que lado fica a fortaleza mais perto. O pensamento diz, por
+    exemplo: "instinto: a fortaleza fica pro sul, uns 240 blocos". O instinto erra um pouco (uns 15 graus e um quarto da
+    distância): ele vai em trechos de 32 blocos, olha em volta a cada dois trechos e só "vê" a fortaleza quando os
+    tijolos dela entram na vista. Se chega onde achava e não vê nada, procura em volta. No teste, começando a 260 blocos,
+    chegou em uns 2 min de jogo.
+  - No caminho ele junta netherrack (quebra a parede do lado, nunca o chão) pra ter bloco pra ponte e pra torre. A
+    **ponte**: sem chão na frente (buraco, lava, água), ele agacha na beira e põe um bloco do lado do bloco em que está
+    pisando, como o jogador, e anda pra cima dele. Na viagem longa ele prefere contornar pelo aberto a cavar túnel.
+  - Na fortaleza o instinto também diz mais ou menos pra que lado fica a gaiola do blaze (o speedrunner conhece o jeito
+    da fortaleza: "instinto: a gaiola do blaze deve ficar pro sudeste"). Ele vai pelas pontes pra lá, preferindo as
+    partes que ainda não viu. Vai atrás do blaze que vê e do blaze que ouve (a respiração do blaze se ouve atrás da
+    parede). A gaiola do blaze chama atenção quando entra na vista (até 40
+    blocos), e ele fica colado nela esperando os blazes nascerem, a espada na mão. Se em 28 s ela não soltar nenhum
+    (ninguém perto pra ela funcionar), ele procura blaze solto pela fortaleza e volta pra ela 1 min depois.
+  - A luta com o blaze: vai pra cima dele; quando o blaze "acende" (vai atirar), levanta o escudo de frente pra ele;
+    bate quando o blaze está no alcance da espada; pula pra bater no blaze que está um pouco acima; vai pelo caminho
+    até embaixo dele (sobe a escada da gaiola). O blaze lá no alto, em cima do vazio, ele espera; 10 s sem conseguir
+    chegar, deixa esse de lado por 20 s.
+  - Ele pega a vara do chão entre um golpe e outro, até ter **7 varas** (dão 14 pós pros olhos do Ender). No teste
+    começando perto da gaiola: 7 varas em uns 4 min de jogo. No teste completo (começando a 260 blocos da fortaleza):
+    as 7 varas em uns 11 min.
+  - A vara do blaze, no jogo, só cai quando quem mata é jogador. O Lookout3D aqui joga como jogador, então o blaze que
+    ele mata solta vara pela mesma conta do jogo (metade das vezes, 1 vara). Ninguém ganha experiência nem conquista
+    com isso.
+  - **Cair da ponte** (achado nos testes: ele caía 30 blocos no mar de lava): agora o caminho evita andar na beira (a
+    mureta de 1 bloco das pontes, com o vazio do lado), ele não corre pulando quando a reta termina numa beira, freia na
+    beira (como quem agacha) e o passinho pro lado (quando trava) só vai onde tem chão. Se mesmo assim cair na lava (o
+    Lookout3D não queima: o mod dele é imune a fogo), ele vai pra margem mais perto e volta.
+  - Com as 7 varas ele para por enquanto ("fiz o que sei até aqui"): as pérolas do Ender e o End são as etapas 4 e 5.
+  - **Pra gravar:** a gaiola do blaze só solta blaze com um jogador a até 16 blocos, e o espectador não conta: fique no
+    criativo perto dele. Com os monstros ligados, os blazes também nascem soltos pela fortaleza.
+  - **No celular:** ver se o jogo engasga quando ele chega no Nether (a busca da fortaleza roda uma vez: no PC levou
+    1 ms; a primeira versão, do jeito do comando /locate, levava 1,9 s) e andando pela fortaleza.
+
+O que tinha pra testar na v0.7.108:
 - **Os sentidos e a memória do Lookout3D jogando** (LM 16/12: "Sistema para detectar mobs, sons, decisões autônomas e
   tarefas, planos"):
   - Ele vê as criaturas só dentro do campo de visão (no claro vê longe; no escuro, só perto), entende o que cada uma está

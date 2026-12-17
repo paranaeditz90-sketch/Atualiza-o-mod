@@ -32,9 +32,10 @@ import java.util.function.Predicate;
  * pra cada uso. O caminho (da meta até o passo) aparece no pensamento ("plano: picareta de ferro > barra de ferro 3 >
  * ferro bruto 3").
  *
- * <p>As metas vão até a etapa 2: o ferro (picareta, balde, espada, escudo) e o portal de balde (o segundo balde, o
- * isqueiro, o balde de água, o portal aceso com lava + água, e entrar no Nether). As próximas etapas (a fortaleza do
- * Nether, a do End, o dragão) entram aqui como coisas novas na árvore.</p>
+ * <p>As metas vão até a etapa 3: o ferro (picareta, balde, espada, escudo), o portal de balde (o segundo balde, o
+ * isqueiro, o balde de água, o portal aceso com lava + água, e entrar no Nether) e a fortaleza do Nether (achar pelo
+ * instinto e caçar blaze até ter as varas). As próximas (as pérolas, a fortaleza do End, o dragão) entram aqui como
+ * coisas novas na árvore.</p>
  */
 final class RunPlan {
 
@@ -62,7 +63,10 @@ final class RunPlan {
         FLINT_STEEL("isqueiro"),
         WATER_BUCKET("balde de água"),
         PORTAL("portal do Nether"),
-        NETHER("o Nether");
+        NETHER("o Nether"),
+        // etapa 3: a fortaleza do Nether e as varas de blaze
+        FORTRESS("a fortaleza do Nether"),
+        BLAZE_ROD("varas de blaze");
 
         final String label;
 
@@ -72,13 +76,17 @@ final class RunPlan {
     }
 
     /**
-     * As metas, em ordem: a etapa 1 (o começo de uma speedrun até o ferro) e a 2 (o portal de balde e entrar no Nether).
+     * As metas, em ordem: a etapa 1 (o começo de uma speedrun até o ferro), a 2 (o portal de balde e entrar no Nether) e
+     * a 3 (a fortaleza do Nether e as varas de blaze).
      */
     static final Thing[] GOALS = {Thing.WOOD_PICK, Thing.STONE_PICK, Thing.STONE_SWORD, Thing.IRON_PICK, Thing.BUCKET,
             Thing.IRON_SWORD, Thing.SHIELD,
-            Thing.BUCKET2, Thing.FLINT_STEEL, Thing.WATER_BUCKET, Thing.PORTAL, Thing.NETHER};
-    /** Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde). */
-    private static final int STAGE2 = 7;
+            Thing.BUCKET2, Thing.FLINT_STEEL, Thing.WATER_BUCKET, Thing.PORTAL, Thing.NETHER,
+            Thing.FORTRESS, Thing.BLAZE_ROD};
+    /** Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde; a 3, na fortaleza). */
+    private static final int STAGE2 = 7, STAGE3 = 12;
+    /** As varas de blaze que a etapa junta (12 olhos do Ender = 12 pós; 7 varas dão 14, com sobra). */
+    static final int RODS = 7;
 
     /**
      * Barras de ferro que as duas etapas usam (picareta 3, dois baldes 6, espada 2, escudo 1, isqueiro 1): funde tudo de
@@ -129,17 +137,26 @@ final class RunPlan {
         boolean portalLit();
 
         boolean inNether();
+
+        /** Está na fortaleza do Nether (viu os tijolos dela aqui perto). */
+        boolean atFortress();
+
+        LookoutRunner.Objective goFortress();
+
+        LookoutRunner.Objective huntBlazes(int want);
     }
 
     private final Doer doer;
     private final Map<Thing, Integer> avail = new EnumMap<>(Thing.class);
     /**
-     * As metas de ferramenta que ele já conquistou: quebrou de tanto usar, ele segue sem (o speedrunner não volta pra
-     * minerar ferro porque a picareta de ferro quebrou; ter ALGUMA picareta continua obrigatório: a de madeira serve).
+     * As metas que ele já conquistou e que ficam conquistadas: a ferramenta que quebrou de tanto usar (o speedrunner não
+     * volta pra minerar ferro porque a picareta de ferro quebrou; ter ALGUMA picareta continua obrigatório: a de madeira
+     * serve), a fortaleza que ele já achou (correndo atrás de um blaze ele sai de perto dela), as varas de blaze (viram
+     * pó pros olhos do Ender).
      */
     private final java.util.EnumSet<Thing> achieved = java.util.EnumSet.noneOf(Thing.class);
     private static final java.util.EnumSet<Thing> KEEP = java.util.EnumSet.of(Thing.STONE_PICK, Thing.STONE_SWORD,
-            Thing.IRON_PICK, Thing.IRON_SWORD, Thing.SHIELD);
+            Thing.IRON_PICK, Thing.IRON_SWORD, Thing.SHIELD, Thing.FORTRESS, Thing.BLAZE_ROD);
     private final List<String> path = new ArrayList<>();
     private String text = "";
 
@@ -157,8 +174,7 @@ final class RunPlan {
     LookoutRunner.Objective next() {
         for (int i = 0; i < GOALS.length; i++) {
             Thing goal = GOALS[i];
-            if (owned(goal) || !needed(i)) continue;
-            if (achieved.contains(goal)) continue;
+            if (achieved.contains(goal) || owned(goal) || !needed(i)) continue;
             snapshot();
             path.clear();
             path.add(goal.label);
@@ -174,17 +190,17 @@ final class RunPlan {
     String missing() {
         List<String> out = new ArrayList<>();
         for (int i = 0; i < GOALS.length; i++) {
-            if (!owned(GOALS[i]) && needed(i) && !achieved.contains(GOALS[i])) out.add(GOALS[i].label);
+            if (!achieved.contains(GOALS[i]) && !owned(GOALS[i]) && needed(i)) out.add(GOALS[i].label);
         }
         return out.isEmpty() ? "nada" : String.join(", ", out);
     }
 
-    /** Em que etapa ele está: 1 (ferro), 2 (portal); 3 = fez tudo o que sabe por enquanto. */
+    /** Em que etapa ele está: 1 (ferro), 2 (portal), 3 (fortaleza e blazes); 4 = fez tudo o que sabe por enquanto. */
     int stage() {
         for (int i = 0; i < GOALS.length; i++) {
-            if (!owned(GOALS[i]) && needed(i) && !achieved.contains(GOALS[i])) return i < STAGE2 ? 1 : 2;
+            if (!achieved.contains(GOALS[i]) && !owned(GOALS[i]) && needed(i)) return i < STAGE2 ? 1 : i < STAGE3 ? 2 : 3;
         }
-        return 3;
+        return 4;
     }
 
     /**
@@ -192,8 +208,8 @@ final class RunPlan {
      * portal aceso, o que era só pra fazer o portal (balde de água, isqueiro) também não.
      */
     private boolean needed(int i) {
-        if (doer.inNether()) return GOALS[i] == Thing.NETHER;
-        if (doer.portalLit()) return i >= STAGE2 && (GOALS[i] == Thing.PORTAL || GOALS[i] == Thing.NETHER);
+        if (doer.inNether()) return i >= STAGE3 - 1; // o Nether e o que vem depois
+        if (doer.portalLit()) return i >= STAGE3 - 2; // o portal aceso: entrar (e o resto do Nether)
         return true;
     }
 
@@ -220,7 +236,8 @@ final class RunPlan {
             case FLINT -> s -> s.is(Items.FLINT);
             case FLINT_STEEL -> s -> s.is(Items.FLINT_AND_STEEL);
             case WATER_BUCKET -> s -> s.is(Items.WATER_BUCKET);
-            case PORTAL, NETHER -> s -> false;
+            case PORTAL, NETHER, FORTRESS -> s -> false;
+            case BLAZE_ROD -> s -> s.is(Items.BLAZE_ROD);
         };
     }
 
@@ -255,6 +272,8 @@ final class RunPlan {
             case BUCKET2 -> doer.items().count(item(t)) >= 2;
             case PORTAL -> doer.portalLit() || doer.inNether();
             case NETHER -> doer.inNether();
+            case FORTRESS -> doer.atFortress();
+            case BLAZE_ROD -> doer.items().count(item(t)) >= RODS;
             default -> doer.items().count(item(t)) > 0;
         };
     }
@@ -372,6 +391,11 @@ final class RunPlan {
             case NETHER:
                 if (!owned(Thing.PORTAL) && (o = produce(Thing.PORTAL, 1)) != null) return o;
                 return doer.enterPortal();
+            case FORTRESS:
+                return doer.goFortress();
+            case BLAZE_ROD: // na fortaleza: os blazes nascem nela (e na gaiola de blaze dela)
+                if (!owned(Thing.FORTRESS) && !achieved.contains(Thing.FORTRESS)) return doer.goFortress();
+                return doer.huntBlazes(RODS);
             default:
                 return null;
         }
