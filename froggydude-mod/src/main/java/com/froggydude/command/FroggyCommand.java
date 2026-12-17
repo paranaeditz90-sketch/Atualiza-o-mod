@@ -375,6 +375,7 @@ public final class FroggyCommand {
             return 0;
         }
         src.sendSuccess(() -> t("run.thought", r.thought(), r.inventory()), false);
+        src.sendSuccess(() -> t("run.senses", r.perception(), r.remembers()), false);
         return 1;
     }
 

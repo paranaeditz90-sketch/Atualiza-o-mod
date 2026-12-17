@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (16/12): o Lookout3D jogando como jogador (0.7.107)
+## Agora (16/12): o Lookout3D jogando até o Nether (0.7.108)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.107; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.108; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -37,9 +37,43 @@ referência de comportamento, nunca o código, modelo, som ou fala (o LM está t
   carregado, mesa longe, lava, fila do A*, chance de drop, `parar` apagando o inventário, mesa sem lugar) + mesa em
   cima do toco (vai pra um chão livre).
 
-**Próximo (LM 16/12):** "vamos dar a ele vários sistemas. Tipo: Sistema para detectar mobs, sons, decisões autônomas e
-tarefas, planos, e etc". Em aberto: vida/dano de jogador enquanto ele joga (hoje 250 de vida e o dano do Lookout3D);
-depois a fase 2 (ferro, fornalha, balde...) e a caçada (o sapo caçando o Lookout3D que joga).
+**0.7.108** (LM 16/12: "Sistema para detectar mobs, sons, decisões autônomas e tarefas, planos"; "continue com o
+progresso de IA. Desde ir até o nether até achar a fortaleza e por fim o the end matar o ender dragon"; "Pode revisar e
+commitar"):
+- Sentidos: `RunSenses.watch` (criaturas no campo de visão, alcance pela luz, linha de visão) e os ouvidos
+  (`PlayLevelSoundEvent` AtPosition/AtEntity, explosão, quebra de bloco) -> `RunMemory` (criaturas 30 s, sons 10 s, com
+  número de chegada). Briga só com o que viu (o ouvido só faz olhar; chiado perto = foge). Voz do mod dele mutada
+  enquanto joga (`ownVoice`, namespace dele perto do corpo).
+- `RunPlan`: árvore de requisitos (Thing -> do que precisa), metas da etapa 1 (ferro) e 2 (portal), junta em lote
+  (LOG_BULK 8, COBBLE_BULK 14, IRON_TOTAL 13), conta o que está na fornalha. Vigia: 30 s sem andar/quebrar/mudar o
+  inventário larga o objetivo.
+- Etapa 2 (escolha do LM: jeito speedrunner, sem diamante): `RunPortal` (lugar 4x5 perto da lava, ordem, onde vai a
+  água) + `FillBucket`/`BuildPortal`/`EnterPortal`/`travel` no `LookoutRunner`. A travessia é `changeDimension` com um
+  ITeleporter que acha ou cria o portal do outro lado (o jogo só leva criatura se já existe portal lá); o corpo do outro
+  lado é outra entidade com o mesmo UUID (`onJoin` troca o cérebro de corpo). O mod do Lookout3D marca pra sumir
+  ("doomed") um Lookout3D carregado que a perseguição dele não espera: `undoom` por reflexão. Pra gravar: criativo ou
+  espectador (a perseguição dele troca o Lookout3D se o jogador do sobrevivência fica a 80+ blocos).
+- Teste: `-PrunKit=true` (o que ele tem no fim da etapa 1), `-PrunAt=x,z` ou `x,y,z` (a caverna do teste do portal é
+  `-32,31,24`), `-PrunUntil=1|2` (para no fim da etapa), `-PrunHud=true`; a câmera segue o corpo entre dimensões.
+- Revisão: /code-review (alto) com 6 achados corrigidos (volta pelo portal, ferro esquecido na fornalha, briga através
+  da parede, som perdido no mesmo tick, cantos sem bloco, briga entre a lava e a água).
+- "Preso nos blocos" (LM 16/12), primeira leva: o "travou no passo" do log do teste agora diz o que tinha em volta (no
+  chão/no ar, batendo, na água, o bloco dos pés/cabeça/chão com * = tem colisão, bicho do lado). Causas achadas e
+  corrigidas: boiar no lago com o caminho mandando descer (o A* não desce dentro d'água nem anda mergulhado), troca
+  subir/andar na boca da caverna (começou a subir, sobe até o fim), cerca/muro como degrau (`standable` exige topo até
+  1,0), escada alagando do lado do lago (`clear` +400 ticks pra bloco encostado em água; 2x `noProgress` no mesmo canto =
+  `relocate` 24 blocos; o +400 do começo era demais: a busca desistia perto da água, ficou +60), buraco no caminho da
+  exploração virando "subir" (explorando, termina o trecho), da superfície não voltava pra caverna (o A* ganhou "cavar
+  embaixo dos pés" = DOWN no mesmo x/z e "cavar e cair" = DROP até 4; busca de 5000 nós; o portal chega primeiro a 3
+  blocos com `nearGoal` e larga o lugar só na 3ª falha), ferramenta quebrada (o `RunPlan` guarda as metas de
+  ferramenta conquistadas em "Done": só ter alguma picareta continua obrigatório). Travou 1,5 s = pula e mexe pro lado; 3,5 s = `avoidUntil` (o A* evita o lugar 30 s) e replaneja. O vigia chama
+  `Objective.giveUp()` (o Gather larga o alvo). Procura andando com rumo fixo (`heading`), visão de 64 no aberto.
+  Piglin zumbi/piglin neutros (não provoca nem bate).
+
+**Próximo (LM 16/12):** etapa 3 (escolhas do LM: fortaleza por "instinto de speedrunner" = sabe mais ou menos a direção
+e só vê quando chega perto; pérolas caçando endermen), depois a fortaleza do End e o dragão. E o LM pediu: "percebi
+que ele fica preso fácil em alguns blocos. Tu precisa deixar o lookout tão inteligente quanto o froggydude". A luta com
+o FroggyDude deve ser "mais para vídeo", não pra ver quem ganha (o sapo mata rápido demais).
 
 ## Antes (30/11): fila grande do LM (25-30/11)
 

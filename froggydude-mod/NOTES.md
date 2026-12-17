@@ -1,4 +1,4 @@
-# Froggydude - v0.7.107: o Lookout3D jogando como jogador (fase 1) e o sangue no lugar do golpe (sobre a v0.7.106)
+# Froggydude - v0.7.108: o Lookout3D com sentidos, memória e plano, do ferro até entrar no Nether (sobre a v0.7.107)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,70 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.107):
+O que testar agora (v0.7.108):
+- **Os sentidos e a memória do Lookout3D jogando** (LM 16/12: "Sistema para detectar mobs, sons, decisões autônomas e
+  tarefas, planos"):
+  - Ele vê as criaturas só dentro do campo de visão (no claro vê longe; no escuro, só perto), entende o que cada uma está
+    fazendo (vindo nele, mirando o arco, inflando) e lembra delas por uns 30 s.
+  - Ele ouve os sons do jogo (passos, gemido, chiado do creeper, flecha, explosão): o que ouviu e não está vendo faz ele
+    virar a cabeça pra olhar. O creeper que chega quieto por trás ele só nota pelo chiado.
+  - Ele só briga com o que vê. O que ouviu atrás da parede ele olha, mas não sai batendo na pedra; do chiado bem perto
+    ele foge mesmo sem ver.
+  - `/froggydude lookout pensamento` agora também diz o que ele vê, ouve e lembra.
+- **A voz dele só na luta com o FroggyDude** (LM 16/12: "Ele solta sons do nada, seria o certo usar esses sons só quando
+  ele quisesse lutar contra o froggydude do mod"): enquanto ele joga (zerar), as falas e os sons do mod do Lookout3D
+  ficam mudos.
+- **O plano (decisões e tarefas)**: ele sabe do que cada coisa precisa (a picareta de ferro precisa de 3 barras, a barra
+  precisa de ferro fundido, o ferro precisa de picareta de pedra...) e faz o primeiro passo que dá pra fazer agora. Junta
+  tudo de uma vez, como o speedrunner: 8 troncos, 14 pedras e 13 ferros fundidos juntos. A linha "PLANO" do teste mostra
+  esse caminho.
+  - **Etapa 1, o ferro**: picareta, balde, espada e escudo de ferro (no teste, 7 a 8 min do zero). Corrigido: o tronco
+    que caía no buraco do lado dele ficava pra trás e ele passava 1 min procurando madeira. Agora ele espera o tronco
+    cair no chão, busca o que ficou no chão e não corta o galho da copa (que cai em cima das folhas).
+  - **Etapa 2, o portal do Nether do jeito do speedrunner** (LM 16/12: "Desde ir até o nether..."). Ele faz o segundo
+    balde e tira sílex do cascalho (põe o cascalho no chão e quebra de novo até cair). Faz o isqueiro e enche o balde de
+    água: procura água na superfície e, passando perto de água com o balde vazio, enche na hora. Depois faz o portal de
+    balde, perto de uma lagoa de lava:
+    - limpa o espaço e põe pedra nos cantos;
+    - em cada um dos 10 lugares da moldura, derrama lava e logo depois água do lado, e a lava vira obsidiana na hora;
+    - pega a água de volta;
+    - acende com o isqueiro, entra, espera 4 s dentro (como o jogador) e vai pro Nether.
+    Do outro lado o portal é feito como o do jogador. No teste com o kit da etapa 1 levou uns 6 min, e o portal em si uns
+    20 s. No Nether ele para por enquanto: a fortaleza é a etapa 3.
+  - **Menos preso nos blocos** (LM 16/12: "percebi que ele fica preso fácil em alguns blocos. Tu precisa deixar o
+    lookout tão inteligente quanto o froggydude"). O teste agora anota em volta de cada trava, e foi assim que achei as
+    causas:
+    - na água ele boia, e o caminho mandava ele descer até o fundo do lago: agora ele nada na superfície e sai da água
+      pra cavar;
+    - na boca da caverna ele ficava trocando entre "subir pra superfície" e "andar procurando" a cada 6 ticks, parado:
+      agora, quando começa a subir, sobe até o fim;
+    - cavando a escada pra baixo do lado de um lago, a água entrava e alagava a escada: agora ele evita quebrar bloco
+      encostado na água e, se empacar duas vezes no mesmo canto, vai cavar em outro lugar;
+    - andando pra explorar, o caminho passava por um buraco e lá embaixo ele "achava" que estava debaixo da terra e
+      subia de novo, sem fim: agora ele termina o trecho antes de decidir subir;
+    - voltando da superfície pra caverna (depois de buscar água), ele não sabia cavar o chão embaixo dos pés e cair na
+      caverna: o caminho não existia e ele largava um lugar de portal atrás do outro. Agora ele cava pra baixo e cai
+      (até 3 blocos), chega perto do lugar do portal antes de ir pro lugar exato, e só larga o lugar depois de 3
+      tentativas;
+    - cerca e muro (1,5 de altura) não contam mais como degrau (o pulo do jogador não sobe isso);
+    - quando não avança 1,5 s, ele pula e mexe pro lado, como o jogador. Com 3,5 s, marca o lugar e acha outro caminho
+      (antes esperava 7 s e tentava o mesmo caminho de novo, até 7 vezes);
+    - o vigia de 30 s também deixa de lado o alvo que travou (a árvore, o minério).
+  - Procurando água ou madeira ele mantém um rumo (antes virava à toa e andava em círculo) e, no aberto, enxerga mais
+    longe (64 blocos). Lava: se não viu nenhuma no caminho, desce em escada até a altura -25 e procura por ali (as
+    cavernas cheias ali podem ser de lava): anda pelas cavernas abertas que achar (vê muito mais que no túnel) e, sem
+    caverna, cava túnel. Antes de fazer o portal ele conta a lava da lagoa (precisa de 10 baldes); se a poça é pequena,
+    procura outra, e se a lava acaba no meio, recomeça o portal perto da lagoa nova. Pode demorar alguns minutos.
+  - Ferramenta que quebra de tanto usar (a picareta de ferro, cavando túnel) não faz ele voltar pra etapa do ferro: segue
+    com a que tem (ter alguma picareta continua obrigatório).
+  - Piglin zumbi e piglin são neutros pra ele, como pro jogador: ele não bate neles nem provoca o bando.
+  - A vida (250) e o dano continuam os do Lookout3D (LM 16/12: "Deixa como o Lookout3D").
+  - **Pra gravar:** o mod do Lookout3D caça quem está no sobrevivência e, se o jogador ficar a mais de 80 blocos, chama
+    outro Lookout3D no lugar. Pra filmar ele zerando, fique no criativo ou no espectador.
+  - **No celular:** ver se o jogo engasga quando ele escolhe o lugar do portal (no PC a busca roda uma vez e leva
+    poucos milissegundos).
+
+O que tinha pra testar na v0.7.107:
 - **O Lookout3D jogando como jogador, pra zerar o jogo** (LM 14-16/12: "Fica somente no nosso mod"; "Parecendo jogador
   real"; "Correr enquanto pula, quebrar na mesma velocidade e jeito de olhar para um bloco que um jogador comum, se
   agachar para colocar bloco, entender bem como funciona o jogo (ex: viu creeper=Correr ou atacar enquanto vai para trás

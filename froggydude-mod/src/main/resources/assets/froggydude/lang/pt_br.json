@@ -260,6 +260,7 @@
   "froggydude.cmd.run.none": "Nenhum Lookout3D jogando perto (até 64 blocos).",
   "froggydude.cmd.run.already": "Esse Lookout3D já está jogando.",
   "froggydude.cmd.run.thought": "Lookout3D pensando: %s | inventário: %s",
+  "froggydude.cmd.run.senses": "%s | lembra: %s",
   "froggydude.cmd.vs.no_entity": "Achei o mod %s, mas não achei a criatura do Lookout3D nele.",
   "froggydude.cmd.vs.busy": "Já tem um duelo rolando.",
   "froggydude.cmd.vs.froggy_busy": "O FroggyDude tá ocupado agora (remontando, caçando alguém ou em outra cena). Tenta daqui a pouco.",

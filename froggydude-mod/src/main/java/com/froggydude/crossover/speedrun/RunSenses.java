@@ -7,11 +7,25 @@
  */
 package com.froggydude.crossover.speedrun;
 
+import com.froggydude.entity.FroggydudeEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -21,11 +35,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
@@ -34,11 +46,27 @@ import java.util.function.Predicate;
  * dentro do campo de visão (pra onde a cabeça aponta); o que um raio acerta primeiro é o que ele vê (folha na frente
  * esconde o tronco; minério dentro da pedra ele não sabe que existe). O LM (14/12) não queria o "raio-X" da IA do
  * PlayerEngine, que quebrava coisa fora da vista.
+ *
+ * <p>(v0.7.108, LM 16/12: "Sistema para detectar mobs, sons") Os olhos também veem criaturas: dentro do campo de
+ * visão, com a linha de visão livre (vidro deixa ver, folha não) e mais perto no escuro (a aranha, de olho aceso, ele vê
+ * de longe), e entendem o que cada uma faz (vindo nele, mirando o arco, inflando). Os ouvidos (os eventos de som em
+ * {@link LookoutRunner}) dizem o que cada som parece ser. Tudo vai pra {@link RunMemory}. Minério de carvão e de ferro e
+ * a lava que ele vê também ficam lembrados (a fase 2 e o perigo).</p>
  */
 final class RunSenses {
 
     /** O que interessa pra ele lembrar. */
-    enum Kind { LOG, STONE }
+    enum Kind {
+        LOG("madeira"), STONE("pedra"), COAL("carvão"), IRON("ferro"), LAVA("lava"),
+        // (etapa 2: o portal do Nether)
+        DIAMOND("diamante"), GRAVEL("cascalho"), WATER("água"), OBSIDIAN("obsidiana");
+
+        final String label;
+
+        Kind(String label) {
+            this.label = label;
+        }
+    }
 
     private static final int MAX_PER_KIND = 160;
     /** Meio campo de visão (graus): o do jogador é ~70 de lado (FOV 70 normal) e ~40 pra cima/baixo. */
@@ -57,6 +85,13 @@ final class RunSenses {
         if (st.is(Blocks.STONE) || st.is(Blocks.COBBLESTONE) || st.is(Blocks.DEEPSLATE) || st.is(Blocks.COBBLED_DEEPSLATE)) {
             return Kind.STONE;
         }
+        if (st.is(BlockTags.COAL_ORES)) return Kind.COAL;
+        if (st.is(BlockTags.IRON_ORES)) return Kind.IRON;
+        if (st.getFluidState().is(FluidTags.LAVA)) return Kind.LAVA;
+        if (st.is(BlockTags.DIAMOND_ORES)) return Kind.DIAMOND;
+        if (st.is(Blocks.GRAVEL)) return Kind.GRAVEL;
+        if (st.is(Blocks.OBSIDIAN)) return Kind.OBSIDIAN;
+        if (st.getFluidState().is(FluidTags.WATER) && st.getFluidState().isSource()) return Kind.WATER;
         return null;
     }
 
@@ -71,11 +106,24 @@ final class RunSenses {
             float p = pitch + (rng.nextFloat() * 2F - 1F) * HALF_PITCH;
             Vec3 end = eye.add(Vec3.directionFromRotation(p, y).scale(range));
             if (!level.isLoaded(BlockPos.containing(end))) continue; // não carrega mundo pra olhar
-            BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, body));
+            // a lava para o olhar (ele vê e lembra); a água não (dá pra ver o fundo, e com a cabeça na água ele ainda vê)
+            BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.ANY, body) {
+                @Override
+                public net.minecraft.world.phys.shapes.VoxelShape getFluidShape(net.minecraft.world.level.material.FluidState fs,
+                        net.minecraft.world.level.BlockGetter g, BlockPos pos) {
+                    return fs.is(FluidTags.LAVA) ? fs.getShape(g, pos) : net.minecraft.world.phys.shapes.Shapes.empty();
+                }
+            });
             if (hit.getType() == HitResult.Type.MISS) continue;
             BlockPos pos = hit.getBlockPos();
             Kind k = classify(level.getBlockState(pos));
             if (k != null) remember(k, pos, now);
+            if (i % 3 == 0) { // a superfície da água (pra encher o balde)
+                BlockHitResult wh = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, body));
+                if (wh.getType() != HitResult.Type.MISS && classify(level.getBlockState(wh.getBlockPos())) == Kind.WATER) {
+                    remember(Kind.WATER, wh.getBlockPos(), now);
+                }
+            }
         }
     }
 
@@ -132,13 +180,152 @@ final class RunSenses {
         return best;
     }
 
-    /** Os monstros que ele vê (linha de visão) perto: o que um jogador notaria. */
-    static List<Mob> threats(Mob body, double range) {
-        List<Mob> out = new ArrayList<>();
-        for (Mob m : body.level().getEntitiesOfClass(Mob.class, body.getBoundingBox().inflate(range),
-                m -> m != body && m.isAlive() && m instanceof Enemy)) {
-            if (body.hasLineOfSight(m)) out.add(m);
+    /** Tudo o que ele lembra desse tipo perto de um ponto (a lagoa de lava inteira, pra largar de uma vez). */
+    java.util.List<BlockPos> knownNear(Kind k, BlockPos center, double radius) {
+        java.util.List<BlockPos> out = new java.util.ArrayList<>();
+        double r2 = radius * radius;
+        for (long key : seen.get(k).keySet()) {
+            BlockPos p = BlockPos.of(key);
+            if (p.distSqr(center) <= r2) out.add(p);
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ ver criaturas
+
+    /** Até onde ele vê uma criatura (no claro). */
+    static final double SEE_RANGE = 32D;
+
+    /**
+     * Olha as criaturas em volta: só as que estão no campo de visão (pra onde a cabeça aponta), com a linha de visão
+     * livre e perto o bastante pra luz que tem lá; a que encosta nele (até ~1,8 bloco) ele sente mesmo atrás.
+     */
+    static void watch(Mob body, RunMemory mem, long now) {
+        Level level = body.level();
+        Vec3 eye = body.getEyePosition();
+        float yaw = body.getYHeadRot(), pitch = body.getXRot();
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, body.getBoundingBox().inflate(SEE_RANGE),
+                x -> x != body && x.isAlive())) {
+            if (e.isInvisible() || (e instanceof Player p && p.isSpectator())) continue;
+            Vec3 c = e.position().add(0D, e.getBbHeight() * 0.6D, 0D);
+            double d = eye.distanceTo(c);
+            if (d > SEE_RANGE) continue;
+            if (d > 1.8D) {
+                if (!inView(eye, yaw, pitch, c) && !inView(eye, yaw, pitch, e.getEyePosition())) continue;
+                if (d > sightRange(level, e)) continue;
+                if (!clear(level, eye, e.getEyePosition(), body) && !clear(level, eye, c, body)) continue;
+            }
+            mem.saw(e, now, doing(e, body));
+        }
+    }
+
+    /** Dentro do campo de visão (o mesmo dos blocos). */
+    static boolean inView(Vec3 eye, float yaw, float pitch, Vec3 p) {
+        double dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z;
+        float y = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F;
+        float pt = (float) (-(Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * Mth.RAD_TO_DEG));
+        return Math.abs(Mth.wrapDegrees(y - yaw)) <= HALF_YAW && Math.abs(pt - pitch) <= HALF_PITCH + 10F;
+    }
+
+    /** No escuro ele vê de perto; aceso, pegando fogo ou a aranha (os olhos brilham) de longe. */
+    static double sightRange(Level level, LivingEntity e) {
+        if (e.isCurrentlyGlowing() || e.isOnFire()) return SEE_RANGE;
+        int light = level.getMaxLocalRawBrightness(e.blockPosition());
+        double r = 6D + 26D * light / 15D;
+        if (e instanceof Spider) r = Math.max(r, 20D);
+        return r;
+    }
+
+    private static boolean clear(Level level, Vec3 from, Vec3 to, Entity self) {
+        return level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, self)).getType()
+                == HitResult.Type.MISS;
+    }
+
+    /** O que dá pra ver que ela está fazendo. */
+    static String doing(LivingEntity e, Mob body) {
+        if (e instanceof Creeper c && c.getSwellDir() > 0) return "inflando";
+        if (e instanceof AbstractSkeleton s && s.isUsingItem()) return "mirando o arco";
+        if (e instanceof EnderMan en && en.isCreepy()) return "bravo";
+        if (e instanceof Mob m && m.getTarget() == body) return "vindo em mim";
+        if (e instanceof Player) return "";
+        Vec3 v = e.getDeltaMovement();
+        if (v.horizontalDistanceSqr() > 4.0E-4D) {
+            Vec3 to = body.position().subtract(e.position());
+            return v.x * to.x + v.z * to.z > 0D ? "chegando" : "andando";
+        }
+        return "parado";
+    }
+
+    static boolean hostile(LivingEntity e) {
+        return e instanceof Enemy;
+    }
+
+    static boolean animal(LivingEntity e) {
+        return e instanceof Animal;
+    }
+
+    private static final Map<EntityType<?>, String> NAMES = new HashMap<>();
+
+    static {
+        NAMES.put(EntityType.ZOMBIE, "zumbi");
+        NAMES.put(EntityType.HUSK, "zumbi do deserto");
+        NAMES.put(EntityType.DROWNED, "afogado");
+        NAMES.put(EntityType.ZOMBIE_VILLAGER, "aldeão zumbi");
+        NAMES.put(EntityType.SKELETON, "esqueleto");
+        NAMES.put(EntityType.STRAY, "esqueleto do gelo");
+        NAMES.put(EntityType.CREEPER, "creeper");
+        NAMES.put(EntityType.SPIDER, "aranha");
+        NAMES.put(EntityType.CAVE_SPIDER, "aranha da caverna");
+        NAMES.put(EntityType.ENDERMAN, "enderman");
+        NAMES.put(EntityType.WITCH, "bruxa");
+        NAMES.put(EntityType.SLIME, "slime");
+        NAMES.put(EntityType.PHANTOM, "phantom");
+        NAMES.put(EntityType.COW, "vaca");
+        NAMES.put(EntityType.PIG, "porco");
+        NAMES.put(EntityType.SHEEP, "ovelha");
+        NAMES.put(EntityType.CHICKEN, "galinha");
+        NAMES.put(EntityType.RABBIT, "coelho");
+        NAMES.put(EntityType.HORSE, "cavalo");
+        NAMES.put(EntityType.VILLAGER, "aldeão");
+        NAMES.put(EntityType.IRON_GOLEM, "golem de ferro");
+        NAMES.put(EntityType.WOLF, "lobo");
+        NAMES.put(EntityType.BAT, "morcego");
+        NAMES.put(EntityType.SQUID, "lula");
+    }
+
+    /** O nome que ele dá (em português; jogador pelo nome). */
+    static String nameOf(LivingEntity e) {
+        if (e instanceof Player p) return p.getGameProfile().getName();
+        if (e instanceof FroggydudeEntity) return "FroggyDude";
+        String n = NAMES.get(e.getType());
+        return n != null ? n : e.getType().getDescription().getString().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    // ------------------------------------------------------------------ ouvir
+
+    /** O que um som parece ser, pra quem ouve (pelo nome do som e pela categoria dele no jogo). */
+    static RunMemory.SoundKind soundKind(@Nullable SoundEvent ev, SoundSource src) {
+        String p = ev == null ? "" : ev.getLocation().getPath();
+        if (p.equals("entity.creeper.primed")) return RunMemory.SoundKind.FUSE;
+        if (p.contains("arrow") || p.endsWith(".shoot")) return RunMemory.SoundKind.ARROW;
+        if (p.contains("explode")) return RunMemory.SoundKind.EXPLOSION;
+        if (p.startsWith("block.lava")) return RunMemory.SoundKind.LAVA;
+        if (src == SoundSource.HOSTILE) return RunMemory.SoundKind.HOSTILE;
+        if (src == SoundSource.PLAYERS) return RunMemory.SoundKind.PLAYER;
+        if (src == SoundSource.NEUTRAL && p.startsWith("entity.")) return RunMemory.SoundKind.ANIMAL;
+        return RunMemory.SoundKind.OTHER;
+    }
+
+    /** "chiado de creeper", "passos de zumbi", "arco atirando", "vaca"... */
+    static String soundWhat(RunMemory.SoundKind k, @Nullable SoundEvent ev, @Nullable LivingEntity src) {
+        String p = ev == null ? "" : ev.getLocation().getPath();
+        String who = src != null ? nameOf(src) : k.label;
+        return switch (k) {
+            case FUSE -> "chiado de creeper";
+            case ARROW -> p.contains("hit") ? "flecha batendo" : "arco atirando";
+            case EXPLOSION -> "explosão";
+            case LAVA -> "lava";
+            default -> p.endsWith(".step") ? "passos de " + who : who;
+        };
     }
 }

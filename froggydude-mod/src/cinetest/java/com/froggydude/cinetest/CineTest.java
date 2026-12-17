@@ -57,7 +57,8 @@ public final class CineTest {
     private static final String WORLD = "cinetest";
     /** (v0.7.105) Outra cena em vez do duelo (-PcineScene=lookoutMoves: os golpes do LookOut3D num jogador). */
     private static final String SCENE = System.getProperty("froggydude.cineScene", "");
-    private static final int TIMEOUT = SCENE.isEmpty() ? 20 * 240 : 20 * 600;
+    private static final int TIMEOUT = SCENE.isEmpty() ? 20 * 240
+            : Math.max(20 * 600, Integer.getInteger("froggydude.runTicks", 0) + 20 * 150); // a partida longa do Lookout3D
 
     private static int stage;
     private static int ticks;

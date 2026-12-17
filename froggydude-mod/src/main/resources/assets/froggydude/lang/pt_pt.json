@@ -5,5 +5,6 @@
   "froggydude.cmd.run.stopped": "O Lookout3D parou de jogar (o que ele juntou ficou no chão).",
   "froggydude.cmd.run.none": "Nenhum Lookout3D a jogar perto (até 64 blocos).",
   "froggydude.cmd.run.already": "Esse Lookout3D já está a jogar.",
-  "froggydude.cmd.run.thought": "Lookout3D a pensar: %s | inventário: %s"
+  "froggydude.cmd.run.thought": "Lookout3D a pensar: %s | inventário: %s",
+  "froggydude.cmd.run.senses": "%s | lembra: %s"
 }

@@ -46,10 +46,24 @@ public final class RunScene {
     private static final int MOBS_AT = Integer.getInteger("froggydude.runMobs", -1);
     /** -PrunPose=true: só as poses (bater, agachar, escudo) com a câmera girando em volta, sem jogar. */
     private static final boolean POSE = Boolean.getBoolean("froggydude.runPose");
+    /**
+     * -PrunSenses=true: o teste dos sentidos (v0.7.108): uma vaca do lado, um zumbi atrás dele (geme), um creeper que
+     * chega quieto por trás e um esqueleto de lado; na tela, o que ele está vendo, ouvindo e lembrando.
+     */
+    private static final boolean SENSES = Boolean.getBoolean("froggydude.runSenses");
+    /** -PrunHud=true: a tela com o que ele pensa/planeja/vê/ouve/lembra, sem soltar os bichos do teste dos sentidos. */
+    private static final boolean HUD = SENSES || Boolean.getBoolean("froggydude.runHud");
+    /** O que ele percebe, pra tela (escrito no servidor, lido no cliente). */
+    private static volatile String[] hud = new String[0];
 
     private static boolean on;
     private static int t;
-    private static int bodyId = -1;
+    /** O corpo (o id muda quando ele atravessa o portal: o jogo recria o corpo do outro lado; o UUID fica). */
+    private static volatile int bodyId = -1;
+    @Nullable
+    private static java.util.UUID bodyUuid;
+    /** -PrunUntil=N: o teste acaba quando ele termina a etapa N (1 ferro, 2 portal). */
+    private static final int UNTIL = Integer.getInteger("froggydude.runUntil", 2);
     private static int doneAt = -1;
     @Nullable
     private static CutsceneCamera cam;
@@ -64,7 +78,7 @@ public final class RunScene {
         t = 0;
         LookoutRunner.verbose = true;
         cmd(mc, "gamemode spectator");
-        mc.options.hideGui = true;
+        mc.options.hideGui = !HUD; // com a tela do teste, mostra o que ele percebe (o resto da tela some)
     }
 
     /** Um tick do cliente; true = acabou. */
@@ -75,7 +89,11 @@ public final class RunScene {
         if (server == null) return false;
         if (t == 40) server.execute(() -> spawn(server));
         if (MOBS_AT > 0 && t == MOBS_AT) server.execute(() -> mobs(server));
-        if (t > 40 + LENGTH || (doneAt > 0 && t > doneAt + 140) || (POSE && t > 340)) {
+        if (SENSES && (t == 200 || t == 300 || t == 320 || t == 650 || t == 1000)) {
+            int step = t;
+            server.execute(() -> sensesStep(server, step));
+        }
+        if (t > 40 + LENGTH || (doneAt > 0 && t > doneAt + 140 && !SENSES) || (POSE && t > 340)) {
             on = false;
             if (mc.getCameraEntity() == cam) mc.setCameraEntity(mc.player);
             cam = null;
@@ -109,9 +127,20 @@ public final class RunScene {
                 placed = lv.noCollision(body);
             }
         }
+        // -PrunAt=x,z: começa nesse lugar (repetir um teste no mesmo ponto: o mundo nasce sempre igual, o jogador não)
+        String at = System.getProperty("froggydude.runAt", "");
+        if (!at.isEmpty()) { // x,z (no chão de cima) ou x,y,z (num lugar exato: a caverna do teste do portal)
+            String[] xz = at.split(",");
+            int x = Integer.parseInt(xz[0].trim()), z = Integer.parseInt(xz[xz.length - 1].trim());
+            int y = xz.length >= 3 ? Integer.parseInt(xz[1].trim()) : lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+            float yaw = (float) (Mth.atan2(center.getZ() - z, center.getX() - x) * Mth.RAD_TO_DEG) - 90F;
+            body.moveTo(x + 0.5D, y, z + 0.5D, yaw + 70F, 0F);
+            p.teleportTo(lv, x + 0.5D, y + 3D, z + 0.5D, p.getYRot(), p.getXRot());
+        }
         body.setPersistenceRequired();
         lv.addFreshEntity(body);
         bodyId = body.getId();
+        bodyUuid = body.getUUID();
         if (POSE) {
             body.setNoAi(true);
             body.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE));
@@ -122,7 +151,41 @@ public final class RunScene {
         LookoutRunner.start(body);
         LookoutRunner r = LookoutRunner.of(body);
         if (r != null && Boolean.getBoolean("froggydude.runShield")) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
+        if (r != null && Boolean.getBoolean("froggydude.runKit")) kit(r);
         System.out.println("[RUN-STAT] começou em " + body.blockPosition().toShortString() + " árvore=" + (tree == null ? "-" : tree.toShortString()));
+    }
+
+    /**
+     * -PrunKit: o que ele tem no fim da etapa 1 (pra testar a do portal sem esperar 8 min): as ferramentas, o escudo, um
+     * balde, as 4 barras de ferro que sobram (o segundo balde e o isqueiro), a mesa, a fornalha, pedra e madeira.
+     */
+    private static void kit(LookoutRunner r) {
+        net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.STONE_SWORD,
+                net.minecraft.world.item.Items.IRON_PICKAXE, net.minecraft.world.item.Items.IRON_SWORD, net.minecraft.world.item.Items.SHIELD,
+                net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE, net.minecraft.world.item.Items.FURNACE,
+                net.minecraft.world.item.Items.WOODEN_PICKAXE};
+        for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_INGOT, 4));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 24));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 8));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, 4));
+        System.out.println("[RUN-STAT] kit da etapa 1: " + r.inventory());
+    }
+
+    /** O corpo, em qualquer dimensão (depois do portal ele é outra entidade, com o mesmo UUID). */
+    @Nullable
+    private static Mob findBody(MinecraftServer server) {
+        if (bodyUuid == null) return null;
+        for (ServerLevel lv : server.getAllLevels()) {
+            if (lv.getEntity(bodyUuid) instanceof Mob m && m.isAlive()) {
+                if (m.getId() != bodyId) {
+                    bodyId = m.getId();
+                    System.out.println("[RUN-STAT] o corpo agora está em " + lv.dimension().location() + " " + m.blockPosition().toShortString());
+                }
+                return m;
+            }
+        }
+        return null;
     }
 
     /** A árvore mais perto (um tronco na superfície) até ~40 blocos. */
@@ -158,17 +221,52 @@ public final class RunScene {
         System.out.println("[RUN-STAT] soltei um creeper e um zumbi perto dele");
     }
 
-    private static void spawnMob(ServerLevel lv, EntityType<? extends Mob> type, Vec3 at) {
+    private static int groanId = -1;
+
+    /** Os testes dos sentidos, um de cada vez (as posições são em volta de onde ele está e pra onde o corpo vira). */
+    private static void sensesStep(MinecraftServer server, int step) {
+        ServerLevel lv = server.overworld();
+        if (!(lv.getEntity(bodyId) instanceof Mob body)) return;
+        float r = body.yBodyRot * Mth.DEG_TO_RAD;
+        Vec3 fwd = new Vec3(-Mth.sin(r), 0D, Mth.cos(r)), left = new Vec3(Mth.cos(r), 0D, Mth.sin(r));
+        switch (step) {
+            case 200 -> {
+                spawnMob(lv, EntityType.COW, body.position().add(left.scale(7D)));
+                System.out.println("[RUN-STAT] teste: uma vaca à esquerda dele");
+            }
+            case 300 -> {
+                Mob z = spawnMob(lv, EntityType.ZOMBIE, body.position().add(fwd.scale(-9D)));
+                if (z != null) groanId = z.getId();
+                System.out.println("[RUN-STAT] teste: um zumbi ATRÁS dele (ele não vê); vai gemer daqui a 1 s");
+            }
+            case 320 -> {
+                if (lv.getEntity(groanId) instanceof Mob z) z.playAmbientSound();
+                System.out.println("[RUN-STAT] teste: o zumbi gemeu");
+            }
+            case 650 -> {
+                spawnMob(lv, EntityType.CREEPER, body.position().add(fwd.scale(-6D)));
+                System.out.println("[RUN-STAT] teste: um creeper chegando quieto por trás");
+            }
+            default -> {
+                spawnMob(lv, EntityType.SKELETON, body.position().add(left.scale(-14D)));
+                System.out.println("[RUN-STAT] teste: um esqueleto à direita, a 14 blocos");
+            }
+        }
+    }
+
+    @Nullable
+    private static Mob spawnMob(ServerLevel lv, EntityType<? extends Mob> type, Vec3 at) {
         Mob m = type.create(lv);
-        if (m == null) return;
+        if (m == null) return null;
         int y = lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(at.x), Mth.floor(at.z));
         m.moveTo(at.x, y, at.z, 0F, 0F);
         m.finalizeSpawn(lv, lv.getCurrentDifficultyAt(m.blockPosition()), MobSpawnType.COMMAND, null, null);
         m.setPersistenceRequired();
-        // de dia o zumbi pega fogo: um capacete de couro (o teste é do Lookout3D, não do sol)
-        if (type == EntityType.ZOMBIE) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD,
+        // de dia zumbi e esqueleto pegam fogo: um capacete de couro (o teste é do Lookout3D, não do sol)
+        if (type == EntityType.ZOMBIE || type == EntityType.SKELETON) m.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD,
                 new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEATHER_HELMET));
         lv.addFreshEntity(m);
+        return m;
     }
 
     @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -178,23 +276,30 @@ public final class RunScene {
         public static void onServerTick(TickEvent.ServerTickEvent event) {
             if (!on || event.phase != TickEvent.Phase.END || bodyId < 0) return;
             MinecraftServer server = event.getServer();
-            if (!(server.overworld().getEntity(bodyId) instanceof Mob body)) return;
+            Mob body = findBody(server);
+            if (body == null) return;
             ServerPlayer p = server.getPlayerList().getPlayers().isEmpty() ? null : server.getPlayerList().getPlayers().get(0);
-            if (p != null && server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > 36D) {
-                p.teleportTo(server.overworld(), body.getX(), body.getY() + 3D, body.getZ(), p.getYRot(), p.getXRot());
+            // o espectador vai junto (pro Nether também: lá a câmera precisa do mundo carregado em volta dele)
+            if (p != null && (p.level() != body.level() || (server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > 36D))) {
+                p.teleportTo((ServerLevel) body.level(), body.getX(), body.getY() + 3D, body.getZ(), p.getYRot(), p.getXRot());
             }
             if (POSE) {
                 pose(body);
                 return;
             }
             LookoutRunner r = LookoutRunner.of(body);
-            if (server.getTickCount() % 100 == 0 && r != null) {
-                System.out.printf("[RUN-STAT] t=%d %s vida=%.0f tick=%.1fms | %s%n", t, body.blockPosition().toShortString(),
-                        body.getHealth(), server.getAverageTickTime(), r.describe());
+            if (HUD && r != null && server.getTickCount() % 5 == 0) {
+                hud = new String[] {"PENSA: " + r.thought(), "PLANO: " + r.planText(), "VÊ: " + r.seen(), "OUVE: " + r.heard(),
+                        "LEMBRA: " + r.remembers()};
             }
-            if (doneAt < 0 && r != null && r.thought().startsWith("fase 1 pronta")) {
+            if (server.getTickCount() % 100 == 0 && r != null) {
+                System.out.printf("[RUN-STAT] t=%d %s vida=%.0f tick=%.1fms mudos=%d | %s%n", t, body.blockPosition().toShortString(),
+                        body.getHealth(), server.getAverageTickTime(), LookoutRunner.voicesMuted, r.describe());
+            }
+            if (doneAt < 0 && r != null && r.stage() > UNTIL) {
                 doneAt = t;
-                CineTest.markPublic("fase 1 pronta");
+                CineTest.markPublic("fase pronta");
+                System.out.println("[RUN-STAT] etapa " + UNTIL + " pronta em t=" + t + " | " + r.describe());
             }
         }
     }
@@ -213,6 +318,49 @@ public final class RunScene {
         if (t == 290) {
             if (body.isUsingItem()) body.stopUsingItem();
             body.setNoAi(true);
+        }
+    }
+
+    @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
+    public static final class Hud {
+        private static final int[] COLORS = {0xFFFFFF, 0xFFB26B, 0x9CFF9C, 0xFFE066, 0x9CD8FF};
+
+        /** Tira tudo da tela do jogo (barra, mira, chat) durante o teste dos sentidos. */
+        @SubscribeEvent
+        public static void onOverlay(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
+            if (on && HUD) event.setCanceled(true);
+        }
+
+        /** Sem a plaquinha com o nome em cima dele (a tela do teste já diz quem é). */
+        @SubscribeEvent
+        public static void onNameTag(net.minecraftforge.client.event.RenderNameTagEvent event) {
+            if (on && HUD) event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
+        }
+
+        /** O que ele está pensando, vendo, ouvindo e lembrando, no canto da tela (letra grande: o LM vê no celular). */
+        @SubscribeEvent
+        public static void onHud(net.minecraftforge.client.event.RenderGuiEvent.Post event) {
+            if (!on || !HUD) return;
+            Minecraft mc = Minecraft.getInstance();
+            var g = event.getGuiGraphics();
+            var font = mc.font;
+            float sc = 1.35F;
+            int max = (int) ((event.getWindow().getGuiScaledWidth() - 10) / sc);
+            g.pose().pushPose();
+            g.pose().scale(sc, sc, 1F);
+            int y = 4;
+            String[] lines = hud;
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i];
+                if (line == null || line.isEmpty()) continue;
+                for (var part : font.split(net.minecraft.network.chat.Component.literal(line), max)) {
+                    g.fill(2, y - 2, 6 + font.width(part), y + 9, 0xA0000000);
+                    g.drawString(font, part, 4, y, COLORS[i % COLORS.length], false);
+                    y += 11;
+                }
+                y += 2;
+            }
+            g.pose().popPose();
         }
     }
 

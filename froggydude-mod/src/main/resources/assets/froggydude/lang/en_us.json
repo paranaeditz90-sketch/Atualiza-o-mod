@@ -260,6 +260,7 @@
   "froggydude.cmd.run.none": "No Lookout3D playing nearby (up to 64 blocks).",
   "froggydude.cmd.run.already": "That Lookout3D is already playing.",
   "froggydude.cmd.run.thought": "Lookout3D thinking: %s | inventory: %s",
+  "froggydude.cmd.run.senses": "%s | remembers: %s",
   "froggydude.cmd.vs.no_entity": "Found the mod %s, but not the Lookout3D creature in it.",
   "froggydude.cmd.vs.busy": "A duel is already running.",
   "froggydude.cmd.vs.froggy_busy": "FroggyDude is busy right now (reassembling, hunting someone or in another scene). Try again soon.",

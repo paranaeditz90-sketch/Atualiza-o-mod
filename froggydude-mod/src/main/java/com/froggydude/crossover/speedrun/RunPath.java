@@ -53,6 +53,11 @@ final class RunPath {
 
         /** Tem bloco pra pôr embaixo de si (terra, pedregulho...). */
         boolean canPillar();
+
+        /** Um lugar onde ele já travou agora há pouco (o caminho novo passa por outro lado). */
+        default boolean avoid(BlockPos feet) {
+            return false;
+        }
     }
 
     final List<Step> steps;
@@ -101,6 +106,7 @@ final class RunPath {
             if (goal.done(n.pos)) return build(n, true);
             if (n.h < best.h || (n.h == best.h && n.g < best.g)) best = n;
             s.expand(n.pos, (pos, kind, cost) -> {
+                if (costs.avoid(pos)) return;
                 double g = n.g + cost;
                 Node m = nodes.get(pos.asLong());
                 if (m == null) {
@@ -173,23 +179,38 @@ final class RunPath {
             if (st == null) return INF;
             if (RunPath.passable(level, p, st)) return st.getFluidState().is(FluidTags.WATER) ? 2D : 0D;
             if (!st.getFluidState().isEmpty()) return INF;
+            boolean wet = false;
             for (Direction d : Direction.values()) {
                 BlockState n = state(p.relative(d));
                 if (n == null || n.getFluidState().is(FluidTags.LAVA)) return INF; // abrir lava: nunca
+                if (d != Direction.DOWN && n.getFluidState().is(FluidTags.WATER)) wet = true;
             }
             double t = costs.breakTicks(p, st);
             if (t >= INF) return INF;
+            // abrir a parede de um lago alaga o túnel (e ele boia sem conseguir descer): evita quando dá (o custo de uns
+            // 3 s a mais por bloco; muito mais que isso a busca desistia antes de achar caminho perto da água)
+            if (wet) t += 60D;
             BlockState up = state(p.above());
             if (up != null && up.getBlock() instanceof FallingBlock) t += 30D; // areia/cascalho caindo na cara
             return t;
         }
 
+        /** Debaixo d'água (pés e cabeça): ele boia, não fica aí (o corpo sobe sozinho até a superfície). */
+        boolean submerged(BlockPos p) {
+            return water(p) && water(p.above());
+        }
+
         void expand(BlockPos a, Sink out) {
             boolean inWater = water(a);
+            // mergulhado: a única coisa que acontece é subir (ele boia)
+            if (submerged(a)) {
+                out.add(a.above().immutable(), UP, STEP + 2D);
+                return;
+            }
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 BlockPos b0 = a.relative(dir);
-                // reto
-                if (standable(b0.below()) || water(b0)) {
+                // reto (na água, nadando na superfície)
+                if ((standable(b0.below()) || water(b0)) && !submerged(b0)) {
                     double c = clear(b0) + clear(b0.above());
                     if (c < INF) out.add(b0.immutable(), WALK, STEP + c + (water(b0) ? 4D : 0D));
                 }
@@ -199,12 +220,15 @@ final class RunPath {
                     BlockPos b1 = b0.above();
                     double c = clear(a.above(2)) + clear(b1) + clear(b1.above());
                     if (c < INF) out.add(b1.immutable(), UP, STEP + 2D + c);
-                } else if (inWater && water(b0.above())) {
+                } else if (inWater && water(b0.above()) && !submerged(b0.above())) {
                     out.add(b0.above().immutable(), UP, STEP + 6D);
                 }
+                // dentro d'água ele não desce (boia): sai da água pra cavar ou cair (era assim que ele ficava parado no
+                // meio do lago tentando chegar no fundo)
+                if (inWater) continue;
                 // descer 1 (cavando o que estiver no caminho: a escada pra baixo)
                 BlockPos bd = b0.below();
-                if (standable(bd.below())) {
+                if (standable(bd.below()) && !submerged(bd)) {
                     double c = clear(b0.above()) + clear(b0) + clear(bd);
                     if (c < INF) out.add(bd.immutable(), DOWN, STEP + 1D + c);
                 }
@@ -213,9 +237,29 @@ final class RunPath {
                     for (int k = 1; k <= 3; k++) {
                         BlockPos t = b0.below(k);
                         if (!passable(t)) break;
-                        if (k >= 2 && standable(t.below())) {
+                        if (k >= 2 && standable(t.below()) && !submerged(t)) {
                             out.add(t.immutable(), DROP, STEP + 2D + k);
                             break;
+                        }
+                    }
+                }
+            }
+            // cavar o bloco embaixo dos pés e descer (no chão logo abaixo, ou caindo até 3 na caverna de baixo): era o
+            // que faltava pra ele voltar da superfície pra caverna quando não dá pra fazer escada até lá
+            if (!inWater) {
+                BlockPos under = a.below();
+                double c = clear(under);
+                if (c > 0D && c < INF) {
+                    if (standable(under.below()) && !submerged(under)) {
+                        out.add(under.immutable(), DOWN, STEP + 1D + c);
+                    } else if (passable(under.below())) {
+                        for (int k = 2; k <= 4; k++) {
+                            BlockPos t = a.below(k);
+                            if (!passable(t)) break;
+                            if (standable(t.below()) && !submerged(t)) {
+                                out.add(t.immutable(), DROP, STEP + 3D + k + c);
+                                break;
+                            }
                         }
                     }
                 }
@@ -239,7 +283,9 @@ final class RunPath {
         if (st.is(Blocks.MAGMA_BLOCK) || st.is(Blocks.CACTUS) || st.is(Blocks.CAMPFIRE) || st.is(Blocks.SOUL_CAMPFIRE)) {
             return false;
         }
-        if (!st.getFluidState().isEmpty() && st.getCollisionShape(level, below).isEmpty()) return false;
-        return !st.getCollisionShape(level, below).isEmpty();
+        var shape = st.getCollisionShape(level, below);
+        if (shape.isEmpty()) return false;
+        // cerca, muro, portão: 1,5 de altura; o pulo do jogador não sobe isso (ele travava pulando contra a cerca)
+        return shape.max(Direction.Axis.Y) <= 1.0D;
     }
 }
