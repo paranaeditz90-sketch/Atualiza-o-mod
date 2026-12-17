@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (17/12): o Lookout3D jogando até as varas de blaze (0.7.109)
+## Agora (17/12): o Lookout3D jogando até as varas de blaze e começando as pérolas (0.7.110)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.109; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.110; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -111,9 +111,68 @@ commitar"):
   estruturas só com `-PrunUntil>=3` (os testes antigos continuam no mesmo mundo). O log diz "caindo!" (de onde, ato,
   luta, passo, quem estava perto), "freei na beira", "matei um blaze: soltou N" e as peças da fortaleza.
 
-**Próximo (LM 16/12):** etapa 4 (as pérolas caçando endermen; os olhos do Ender; achar a fortaleza do End), etapa 5 (o
-End e o dragão). A luta com o FroggyDude deve ser "mais para vídeo", não pra ver quem ganha (o sapo mata rápido demais).
-"Preso nos blocos" continua: olhar os "travou"/"caindo" de cada teste.
+**0.7.110** (LM 17/12: "Ele pensa demais parado pra começar a fazer algo"; "Come como jogador"; etapa 4 começando):
+- Medidor de tempo parado no teste (`accountStill`/`stillSummary`: motivo por tick; "PARADO N ticks" com 1 s ou mais;
+  "RETRATO" aos 5 e 15 s parado: passo, bloco quebrando, itens perto) e rastro dos 16 ticks antes de cada queda
+  (`recordTrail`). Antes (etapa 1, 3673 ticks): pausa 179, inventário 151, mesa 93, olhar 125; depois: 11, 48, 50, 0.
+- Pausa entre objetivos 1-3 ticks (0 com a tela de fabricar aberta: `guiUntil`/`keepGui`/`guiOpen`); `CraftInHands`
+  abre em 8 ticks, a mesa em 10, cada receita 4 (antes 14/18/6); a mesa aberta vale pra receita 2x2. Tábuas do começo
+  em lote (9: mesa, picareta, gravetos). `waitPending`: decide/PickUp/fetchDrop esperam o item do pé entrar (a mesa
+  quebrada: o plano fazia outra).
+- `glanceWhileWalking` (olhada andando, em `lookAhead`, com o olhar pra baixo nos lados) no lugar do `lookAround`
+  parado em Gather/GoFortress/HuntBlazes; som sem perigo vira `soundLook` (vira a cabeça andando; só conta como olhado
+  se virou mesmo); perigo (chiado, flecha, explosão) continua parando.
+- `collecting`: item no pé não segura (o jogo pega); o resto do que caiu ele busca; `goGet` reto só com a linha livre
+  (`lineFree`, joelho e peito).
+- Fornalha: `RunPlan.sideJob` (o sílex, se o isqueiro ainda falta) enquanto o ferro funde, coleira de 18 blocos,
+  volta na hora estimada (200 ticks/barra), até 3 tentativas; senão cava em volta (`sideBlock`, até 30 por fornada).
+  `pickLeft`: não começa com menos de 40 usos, larga com menos de 12; sem picareta a fornalha fica (na mão não cai);
+  sem picareta e com pedra, a meta WOOD_PICK faz a de pedra. Fornalha não é esquecida enquanto o trabalho do lado roda.
+- `moveTo` em lava/água com o botão inteiro (0,98/atributo): a criatura nadava a 0,2 bloco/s na lava (o jogador, 0,8).
+- `endStrafe`: o `xxa` do strafe (wiggle/stepBack) ficava e decaía 2%/tick (o `MoveControl` MOVE_TO só zera o zza):
+  zerado a cada tick sem strafe pedido. Causa de quedas de ponte.
+- `approach`: sem caminho = foeStall 160 (desiste em 2 s).
+- `RunPlan.needTool`: a ferramenta que ele tem agora (não a conquistada: KEEP marcava a picareta de pedra quebrada e ele
+  minerava ferro com a de madeira sem cair nada); STONE_PICK faz "outra picareta de pedra". `Gather` larga o alvo que a
+  ferramenta dele não tira (`requiresCorrectToolForDrops`).
+- `mineForOre`: `tunnelTo` a mais de 6 blocos de altura de onde ele está é largado (subia de torre pro túnel velho e
+  descia de novo, em ciclo).
+- `RunFood` (fome do jogador: exaustão 4 = 1 ponto, regen 80 ticks com barra >= 18, rápida com saturação; escala =
+  vida máx/20; sem correr com <= 6; fome machuca até metade). `eating` (startUsingItem na mão, `LivingEntityUseItemEvent.
+  Finish` conta), escudo baixa sem interromper o comer. `HuntFood` (vaca/porco/ovelha/coelho, um por vez, com estoque
+  < 16 de nutrição, no mundo normal).
+- Etapa 4: `RunPlan` PEARL/POWDER/EYE (EYES 12; `goalCount`: a meta pede a quantidade toda, senão com 2 pérolas ele
+  fazia 1 olho por vez), `HuntEndermen` (`warpedForest` via `findClosestBiome3d` 768/32/64: 0,2-1 ms; `Trek` em trechos
+  de 32; encarar = `setBeingStaredAt` + `setTarget` depois de 10 ticks mirando a cabeça; espera 50 ticks; o ouvido/visto
+  lá embaixo com o caminho longo; `prey` vira briga no `pickFoe`; escudo entre golpes contra enderman; vida < 45% com
+  comida: come antes, até 6 s). `RunSenses`: SEE_RANGE 48 (era 32), enderman >= 28, Nether >= 40.
+- Teste: `-PrunWarped=D` (Nether a D blocos da floresta distorcida, kit da etapa 3 + comida, `testDoneUpTo(4)`),
+  `-PrunSmelt=true` (13 ferro bruto pra fundir), tela com "CORPO: vida, fome". `rec_duel2.sh` (bruto por teste: o
+  corte do vídeo anterior não é sobrescrito).
+- Medido: etapa 1 em ~6 min numa rodada (picareta de madeira 32-35 s, ferro procurado 74-82 s); noutra, o túnel achou
+  pouco ferro (5 de 13 em 10 min): achar ferro (e precisar de 13) é o próximo gargalo da etapa 1. Pérolas no mundo do
+  teste: 1-2 em 7 min (floresta pequena, penhascos, colada na fortaleza): falta melhorar.
+
+**Próximo (LM 17/12: "começa a desenvolver a reta final (the end até a derrota do dragon). E em seguida um manhunt"):**
+- Uma etapa por vez, com vídeo de cada (escolha do LM). Etapa 4: pérolas caçando enderman (floresta warped do Nether se
+  tiver perto; senão à noite no mundo normal), camas (lã de ovelha: "Cama é prioridade"), olhos do Ender, jogar os
+  olhos e seguir, cavar até a fortaleza do End, a sala do portal, encaixar os olhos, entrar. Etapa 5: o End e o dragão
+  (cama explodindo no dragão pousado; arco e flecha só se achar em baú, pros cristais).
+- Depois o manhunt: o FroggyDude caça o Lookout3D enquanto ele zera. Decisões do LM: se o sapo vence a briga, o
+  Lookout3D **cai e levanta** (o sapo ganha a rodada, com o golpe final pro vídeo; o Lookout3D foge com pouca vida e o
+  manhunt só acaba no dragão); os encontros vêm **em ondas** (o `TensionDirector`: calmaria, perseguição, ataque). O
+  sapo que fica longe reaparece escondido perto (o `FroggyKeeper.spawnNear` do manhunt de hoje, que já atravessa
+  dimensão); dano do sapo menor contra o Lookout3D nesse modo; o Lookout3D reage pelo que vê/ouve (foge correndo,
+  torre, se fecha com bloco, lava, escudo, bate e recua, portal). A luta deve ser "mais para vídeo" (LM 16/12).
+- LM 17/12: "Tu vai precisar pegar as cutscenes que o lookout3d causa no jogador e implementar com o FroggyDude e
+  você versa (se eles lutarem, vai acontecer concerteza. Correr apenas não dá, precisa de luta também)". Base que já
+  existe (0.7.106, `LookoutDuel`/`LookoutHeld`): os 6 golpes do Lookout3D no sapo, marreta/língua/mordida do sapo no
+  Lookout3D, o braço arrancado. Falta: levantar os atos do mod do Lookout3D no jogador (javap do jar, sem copiar código)
+  e fazer cada um no sapo; e as cenas do sapo no jogador (golpe final etc.) no Lookout3D. Animação nova: vídeo pro LM
+  antes de entrar no mod.
+- "Voltinhas" (LM 17/12: "ele pula, olha em volta daí começa de novo"): o olhar em volta virou uma olhada pros lados
+  (não gira 360 a cada parada) e só a cada dois trechos na fortaleza.
+- "Preso nos blocos" continua: olhar os "travou"/"caindo" de cada teste.
 
 ## Antes (30/11): fila grande do LM (25-30/11)
 

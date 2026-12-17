@@ -207,7 +207,7 @@ final class RunPath {
                 BlockPos n = feet.relative(d);
                 if (lava(n)) r += 12D;
                 if (lava(n.above())) r += 12D;
-                if (openSide(n)) r += 6D;
+                if (openSide(n)) r += 12D;
             }
             return r;
         }

@@ -245,7 +245,7 @@ final class RunSenses {
     // ------------------------------------------------------------------ ver criaturas
 
     /** Até onde ele vê uma criatura (no claro). */
-    static final double SEE_RANGE = 32D;
+    static final double SEE_RANGE = 48D; // (era 32: o Nether a 40 e o enderman a 28 não valiam acima de 32)
 
     /**
      * Olha as criaturas em volta: só as que estão no campo de visão (pra onde a cabeça aponta), com a linha de visão
@@ -288,7 +288,11 @@ final class RunSenses {
         int light = level.getMaxLocalRawBrightness(e.blockPosition());
         double r = 6D + 26D * light / 15D;
         if (e instanceof Spider) r = Math.max(r, 20D);
-        if (level.dimensionType().ambientLight() > 0F) r = Math.max(r, 20D);
+        // o enderman é alto e preto com os olhos roxos: de noite, no escuro, o jogador vê de longe
+        if (e instanceof net.minecraft.world.entity.monster.EnderMan) r = Math.max(r, 28D);
+        // o Nether tem a luz do ambiente (o jogador vê até a neblina, uns 40 blocos): no teste ele só via enderman a 20 e
+        // passava por eles na floresta distorcida
+        if (level.dimensionType().ambientLight() > 0F) r = Math.max(r, 40D);
         return r;
     }
 

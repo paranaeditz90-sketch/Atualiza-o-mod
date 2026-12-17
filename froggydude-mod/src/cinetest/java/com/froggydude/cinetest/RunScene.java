@@ -70,6 +70,11 @@ public final class RunScene {
      * espectador não conta) e os monstros nascem (os blazes da fortaleza).
      */
     private static final int NETHER = Integer.getInteger("froggydude.runNether", -1);
+    /**
+     * -PrunWarped=D: o teste da etapa 4 (as pérolas): ele começa no Nether a uns D blocos da floresta distorcida mais
+     * perto, com o que teria no fim da etapa 3 (as varas de blaze) e um pouco de comida.
+     */
+    private static final int WARPED = Integer.getInteger("froggydude.runWarped", -1);
     @Nullable
     private static BlockPos netherSpot;
     private static int doneAt = -1;
@@ -85,7 +90,7 @@ public final class RunScene {
         on = true;
         t = 0;
         LookoutRunner.verbose = true;
-        if (NETHER >= 0) {
+        if (NETHER >= 0 || WARPED >= 0) {
             cmd(mc, "gamemode creative");
             cmd(mc, "effect give @s minecraft:invisibility infinite 0 true");
             cmd(mc, "gamerule doMobSpawning true");
@@ -102,10 +107,10 @@ public final class RunScene {
         MinecraftServer server = mc.getSingleplayerServer();
         if (server == null) return false;
         if (t == 40) server.execute(() -> {
-            if (NETHER >= 0) toNether(server);
+            if (NETHER >= 0 || WARPED >= 0) toNether(server);
             else spawn(server);
         });
-        if (t == 80 && NETHER >= 0) server.execute(() -> spawnNether(server));
+        if (t == 80 && (NETHER >= 0 || WARPED >= 0)) server.execute(() -> spawnNether(server));
         if (MOBS_AT > 0 && t == MOBS_AT) server.execute(() -> mobs(server));
         if (SENSES && (t == 200 || t == 300 || t == 320 || t == 650 || t == 1000)) {
             int step = t;
@@ -170,6 +175,7 @@ public final class RunScene {
         LookoutRunner r = LookoutRunner.of(body);
         if (r != null && Boolean.getBoolean("froggydude.runShield")) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
         if (r != null && Boolean.getBoolean("froggydude.runKit")) kit(r);
+        if (r != null && Boolean.getBoolean("froggydude.runSmelt")) smeltKit(r);
         System.out.println("[RUN-STAT] começou em " + body.blockPosition().toShortString() + " árvore=" + (tree == null ? "-" : tree.toShortString()));
     }
 
@@ -177,6 +183,22 @@ public final class RunScene {
      * -PrunKit: o que ele tem no fim da etapa 1 (pra testar a do portal sem esperar 8 min): as ferramentas, o escudo, um
      * balde, as 4 barras de ferro que sobram (o segundo balde e o isqueiro), a mesa, a fornalha, pedra e madeira.
      */
+    /**
+     * -PrunSmelt: o ferro todo minerado e ainda por fundir (o teste da fornalha: enquanto o ferro funde ele vai buscar o
+     * sílex e cava em volta, em vez de ficar 2 min parado olhando o fogo).
+     */
+    private static void smeltKit(LookoutRunner r) {
+        net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.STONE_SWORD,
+                net.minecraft.world.item.Items.CRAFTING_TABLE, net.minecraft.world.item.Items.FURNACE, net.minecraft.world.item.Items.WOODEN_PICKAXE};
+        for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.RAW_IRON, 13));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 2));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 10));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, 6));
+        System.out.println("[RUN-STAT] kit da fornalha: " + r.inventory());
+    }
+
     private static void kit(LookoutRunner r) {
         net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.STONE_SWORD,
                 net.minecraft.world.item.Items.IRON_PICKAXE, net.minecraft.world.item.Items.IRON_SWORD, net.minecraft.world.item.Items.SHIELD,
@@ -208,6 +230,16 @@ public final class RunScene {
             return;
         }
         BlockPos fort = found.getFirst().offset(8, 0, 8);
+        if (WARPED >= 0) { // o teste das pérolas: perto da floresta distorcida (no lugar da fortaleza)
+            var forest = nl.findClosestBiome3d(h -> h.is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST), BlockPos.ZERO.atY(64),
+                    1500, 32, 64);
+            if (forest == null) {
+                CineTest.markPublic("sem floresta distorcida");
+                return;
+            }
+            fort = forest.getFirst();
+            System.out.println("[RUN-STAT] floresta distorcida em " + fort.toShortString());
+        }
         // TESTE: as peças da fortaleza (onde ficam as pontes e a gaiola do blaze: MonsterThrone), pra ler o log
         var start = nl.getChunk(found.getFirst().getX() >> 4, found.getFirst().getZ() >> 4).getStartForStructure(found.getSecond().value());
         if (start != null) {
@@ -224,7 +256,8 @@ public final class RunScene {
         }
         Vec3 dir = new Vec3(-fort.getX(), 0D, -fort.getZ());
         dir = dir.lengthSqr() < 1D ? new Vec3(1D, 0D, 0D) : dir.normalize();
-        int tx = fort.getX() + (int) Math.round(dir.x * NETHER), tz = fort.getZ() + (int) Math.round(dir.z * NETHER);
+        int dist = WARPED >= 0 ? WARPED : NETHER;
+        int tx = fort.getX() + (int) Math.round(dir.x * dist), tz = fort.getZ() + (int) Math.round(dir.z * dist);
         // -PrunNetherAt=x,y,z: começa num lugar exato (perto da gaiola do blaze: o teste da luta sem a caminhada)
         String at = System.getProperty("froggydude.runNetherAt", "");
         if (!at.isEmpty()) {
@@ -269,7 +302,13 @@ public final class RunScene {
                     net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE};
             for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
             r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
-            System.out.println("[RUN-STAT] no Nether com o kit da etapa 2: " + r.inventory());
+            if (WARPED >= 0) { // o fim da etapa 3: as varas (e a fortaleza achada) e a comida que ele juntou no caminho
+                r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BLAZE_ROD, 7));
+                r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COOKED_PORKCHOP, 3));
+                r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 4));
+                r.testDoneUpTo(4);
+            }
+            System.out.println("[RUN-STAT] no Nether com o kit da etapa " + (WARPED >= 0 ? 3 : 2) + ": " + r.inventory());
         }
         System.out.println("[RUN-STAT] começou no Nether em " + body.blockPosition().toShortString());
     }
@@ -426,11 +465,12 @@ public final class RunScene {
             LookoutRunner r = LookoutRunner.of(body);
             if (HUD && r != null && server.getTickCount() % 5 == 0) {
                 hud = new String[] {"PENSA: " + r.thought(), "PLANO: " + r.planText(), "VÊ: " + r.seen(), "OUVE: " + r.heard(),
-                        "LEMBRA: " + r.remembers()};
+                        "LEMBRA: " + r.remembers(), "CORPO: " + r.bodyStatus()};
             }
             if (server.getTickCount() % 100 == 0 && r != null) {
                 System.out.printf("[RUN-STAT] t=%d %s vida=%.0f tick=%.1fms mudos=%d | %s%n", t, body.blockPosition().toShortString(),
                         body.getHealth(), server.getAverageTickTime(), LookoutRunner.voicesMuted, r.describe());
+                if (server.getTickCount() % 500 == 0) System.out.println("[RUN-STAT] " + r.stillSummary());
             }
             if (doneAt < 0 && r != null && r.stage() > UNTIL) {
                 doneAt = t;

@@ -44,6 +44,7 @@ import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ShieldItem;
@@ -80,6 +81,7 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
@@ -177,6 +179,11 @@ public final class LookoutRunner implements RunPlan.Doer {
         try {
             r.tick();
             r.brakeAtEdge();
+            r.endStrafe();
+            if (verbose) {
+                r.accountStill();
+                r.recordTrail();
+            }
         } catch (RuntimeException ex) {
             LOGGER.error("[FroggyDude] Lookout3D jogando: erro, parando", ex);
             RUNNERS.remove(e.getUUID());
@@ -359,19 +366,26 @@ public final class LookoutRunner implements RunPlan.Doer {
     final Mob body;
     final Level level;
     final RunInventory inv = new RunInventory();
+    /** (etapa 4) A fome dele, como a do jogador (LM 17/12: "come como jogador"). */
+    final RunFood food = new RunFood();
     final RunSenses senses = new RunSenses();
     final RunMemory memory = new RunMemory();
     // prestar atenção num som: vira a cabeça pra lá por uns ticks
     private long lastAlarm = Long.MIN_VALUE, lastPlayerGlance = Long.MIN_VALUE / 2, lastGlance = Long.MIN_VALUE / 2;
     private long attendStart;
     private int attend, attendId = -1;
+    // o barulho que ele olha andando (sem parar): pra onde e por quantos ticks; o que ouviu é perigo (para pra olhar)
+    @Nullable
+    private Vec3 soundLook;
+    private int soundLookTicks;
+    private boolean attendSerious, soundLooked;
     @Nullable
     private Vec3 attendAt;
     private final RandomSource rng = RandomSource.create();
     private String thought = "acordando";
     @Nullable
     private Objective objective;
-    private int pause = 20;
+    private int pause = 5; // acabou de chegar: um instante (o speedrunner já sai correndo)
     private int age;
     private float oldStep = 1.1F;
     // o caminho
@@ -435,6 +449,21 @@ public final class LookoutRunner implements RunPlan.Doer {
     // olhar em volta
     private float scanFrom;
     private int scanTicks;
+    // a tela de fabricar que ele "abriu" (o inventário ou a mesa) e até quando ela conta como aberta: fabricando várias
+    // coisas seguidas, o jogador não fecha e abre de novo a cada uma
+    private long guiUntil = -1L;
+    @Nullable
+    private BlockPos guiTable;
+    // olhando em volta andando (ticks que faltam): a cabeça vai pros lados enquanto ele segue o caminho
+    private int glance;
+    private boolean glanceWide;
+    // TESTE (LM 17/12: "ele pensa demais parado"): por que ele está parado, tick a tick
+    private String why = "";
+    @Nullable
+    private Vec3 stillFrom;
+    private int stillRun, ticksAll, stillAll;
+    private String stillWhy = "";
+    private final Map<String, Integer> stillBy = new java.util.TreeMap<>();
     // TESTE: o que ele fez de "jogador" (o log da cena de teste mostra)
     private int hops, sneakPlaces, blocksBroken, hits;
     private boolean fighting;
@@ -446,6 +475,7 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     private void begin() {
         CompoundTag tag = body.getPersistentData().getCompound(SAVE_KEY);
+        food.load(tag.getCompound("Food"));
         if (tag.contains("Inv")) {
             inv.load(tag.getCompound("Inv"));
         } else { // começando agora: o que ele já segurava vira dele (vai pro inventário, não some)
@@ -505,6 +535,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         CompoundTag tag = new CompoundTag();
         tag.putBoolean("On", true);
         tag.put("Inv", inv.save());
+        tag.put("Food", food.save());
         tag.putString("Dim", level.dimension().location().toString());
         tag.putIntArray("Done", plan.done());
         if (table != null) tag.putLong("Table", table.asLong());
@@ -532,6 +563,50 @@ public final class LookoutRunner implements RunPlan.Doer {
         return "pensando: " + thought + " | objetivo: " + (objective == null ? "-" : objective.name())
                 + " | inventário: " + inv.summary() + " | pulos correndo=" + hops + " quebrou=" + blocksBroken
                 + " pôs agachado=" + sneakPlaces + " golpes=" + hits + " | " + perception();
+    }
+
+    /**
+     * TESTE: conta o tick em que ele não saiu do lugar (menos de 0,03 bloco de lado) e o motivo; um trecho parado de 1 s
+     * ou mais vai pro log com o que ele pensava.
+     */
+    private void accountStill() {
+        Vec3 p = body.position();
+        boolean still = stillFrom != null && Math.abs(p.x - stillFrom.x) + Math.abs(p.z - stillFrom.z) < 0.03D;
+        stillFrom = p;
+        ticksAll++;
+        if (still) {
+            stillAll++;
+            stillBy.merge(why, 1, Integer::sum);
+            if (stillRun++ == 0) stillWhy = why;
+            else if (!stillWhy.contains(why) && stillWhy.length() < 80) stillWhy += "+" + why;
+            if (stillRun == 100 || stillRun == 300) { // 5 s parado: o retrato de onde ele está (pra achar a trava)
+                RunPath.Step st = path != null && pathStep < path.steps.size() ? path.steps.get(pathStep) : null;
+                System.out.println("[RUN] " + age + " RETRATO parado " + stillRun + ": pés " + body.blockPosition().toShortString()
+                        + String.format(java.util.Locale.ROOT, " (%.2f, %.2f, %.2f) chão=%s", p.x, p.y, p.z, body.onGround())
+                        + " | passo " + (st == null ? "-" : pathStep + "/" + path.steps.size() + " " + kindName(st.kind())
+                        + " " + st.feet().toShortString()) + " stepTicks=" + stepTicks
+                        + " | quebrando " + (mining == null ? "-" : mining.toShortString() + " " + level.getBlockState(mining).getBlock()
+                        + String.format(java.util.Locale.ROOT, " %.2f", progress))
+                        + " | pegando " + (collectTicks > 0 ? collectAt : "-") + " drop=" + dropId + " pend=" + pendingPick
+                        + " | objetivo " + (objective == null ? "-" : objective.name()));
+                for (ItemEntity it : level.getEntitiesOfClass(ItemEntity.class, body.getBoundingBox().inflate(4D))) {
+                    System.out.println("[RUN]     item " + it.getId() + " " + it.getItem() + String.format(java.util.Locale.ROOT,
+                            " em (%.2f, %.2f, %.2f) chão=%s espera=%s no-alcance=%s bloco=%s", it.getX(), it.getY(), it.getZ(),
+                            it.onGround(), it.hasPickUpDelay(), inPickup(it), level.getBlockState(it.blockPosition()).getBlock()));
+                }
+            }
+        } else {
+            if (stillRun >= 20) System.out.println("[RUN] " + age + " PARADO " + stillRun + " ticks: " + stillWhy + " (" + thought + ")");
+            stillRun = 0;
+        }
+    }
+
+    /** TESTE: "parado 23% (pausa 120, som 300, olhar:HuntBlazes 400)". */
+    public String stillSummary() {
+        StringBuilder sb = new StringBuilder(String.format(java.util.Locale.ROOT, "parado %d%% de %d", ticksAll == 0 ? 0 : stillAll * 100 / ticksAll, ticksAll));
+        stillBy.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(10)
+                .forEach(e -> sb.append(", ").append(e.getKey()).append(' ').append(e.getValue()));
+        return sb.toString();
     }
 
     /** "vê: zumbi (vindo em mim, 6), vaca (9) | ouve: chiado de creeper atrás (4)". */
@@ -563,6 +638,17 @@ public final class LookoutRunner implements RunPlan.Doer {
         return inv.summary();
     }
 
+    /** "vida 236/250, fome 18/20 sat 2.0" (a tela do teste). */
+    public String bodyStatus() {
+        return String.format(java.util.Locale.ROOT, "vida %.0f/%.0f, ", body.getHealth(), body.getMaxHealth()) + food.summary();
+    }
+
+    /** TESTE: começa na etapa N (as metas das etapas antes dela ficam como feitas). */
+    public void testDoneUpTo(int stage) {
+        plan.doneUpTo(stage);
+        save();
+    }
+
     /** Põe no inventário dele (o comando / o teste); devolve o que não coube. */
     public ItemStack give(ItemStack stack) {
         ItemStack left = inv.add(stack.copy());
@@ -581,12 +667,14 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     private void tick() {
         age++;
+        hunger();
         if (verbose) watchFall();
         if (age % 100 == 0) save();
         if (sneak > 0 && --sneak == 0) body.setShiftKeyDown(false);
         if (hopWait > 0) hopWait--;
         if (attackWait > 0) attackWait--;
         // preso por um golpe do sapo (LookoutHeld põe NoAI) ou num ato do mod dele (atordoado, rindo...): espera
+        why = "ato";
         if (body.isNoAi() || !idleAct()) {
             stopMining();
             return;
@@ -609,7 +697,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         boolean midCast = objective instanceof BuildPortal bp && bp.midCast();
         // caiu na lava (o Lookout3D não queima: o mod dele é imune a fogo; o jogador morreria): antes de tudo (menos a
         // água do portal), vai pra margem (o caminho não sai de dentro da lava)
+        why = "lava";
         if (!midCast && escapeLava()) return;
+        why = "briga";
         if (!midCast && fight()) {
             fighting = true;
             if (attend > 0) {
@@ -623,8 +713,26 @@ public final class LookoutRunner implements RunPlan.Doer {
             clearPath();
             if (objective != null) think("voltando: " + objective.name());
         }
+        why = "comendo";
+        if (!midCast && eating()) return;
         if (!midCast) noticeSounds(now);
-        if (attend > 0 && !midCast) { // ouviu algo que não está vendo: para e olha pra lá (o jogador vira a câmera)
+        why = "som";
+        // ouviu algo que não está vendo: vira a cabeça pra lá sem parar (o jogador mexe a câmera andando; parar 1 s a cada
+        // barulho, no Nether barulhento, era metade do tempo parado: LM 17/12, "ele pensa demais parado"). Só o perigo
+        // (o chiado do creeper, a flecha, a explosão) faz ele parar e olhar
+        if (attend > 0 && !midCast && !attendSerious) {
+            soundLook = attendAt;
+            soundLookTicks = attend;
+            attend = 0;
+        }
+        if (soundLookTicks > 0 && --soundLookTicks == 0) {
+            // só conta como "olhei e não vi" se virou a cabeça de verdade (andando); parado (cavando, fabricando) não
+            // virou: não deixa de prestar atenção nesse bicho
+            if (soundLooked) endGlance(now);
+            else attendId = -1;
+            soundLooked = false;
+        }
+        if (attend > 0 && !midCast) { // o perigo que ele ouviu e não está vendo: para e olha pra lá
             attend--;
             stopMoving();
             stopMining();
@@ -635,24 +743,125 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             return;
         }
+        why = "pausa";
         if (pause > 0) {
             pause--;
             stopMoving();
             return;
         }
+        why = "decidir";
+        // o que ele quebrou por último ainda está no pé dele (o jogo só deixa pegar meio segundo depois de cair): o plano
+        // conta o inventário, então espera entrar antes de decidir
+        if (objective == null && waitPending()) return;
         if (objective == null) {
             objective = decide();
             think(objective.name());
         }
         if (watchdog()) return;
+        why = objective.getClass().getSimpleName();
         Boolean r = objective.tick();
+        if (mining != null && why.equals(objective.getClass().getSimpleName())) why = "cavando";
         if (r != null) {
             if (!r && verbose) System.out.println("[RUN] " + age + " não deu: " + objective.name());
             objective = null;
             clearPath();
             stopMining();
-            pause = 6 + rng.nextInt(10); // o tempo de "pensar" entre uma coisa e outra
+            // o tempo de "pensar" entre uma coisa e outra (LM 17/12: "ele pensa demais parado pra começar a fazer algo,
+            // em speedrun isso vai ser uma desvantagem"): era 0,3 a 0,8 s; o speedrunner já sabe o próximo passo. Com a
+            // tela de fabricar aberta (fez uma coisa e vai fazer a próxima), nenhuma
+            pause = guiOpen() ? 0 : 1 + rng.nextInt(3);
         }
+    }
+
+    // ------------------------------------------------------------------ (etapa 4) a fome e o comer
+
+    private float lastHealth = -1F;
+    @Nullable
+    private Vec3 lastFoodPos;
+    private boolean wasOnGround = true;
+    /** Comendo: há quantos ticks (-1 = não está comendo) e o quê. */
+    private int eatTicks = -1;
+    private ItemStack eatingWhat = ItemStack.EMPTY;
+
+    /**
+     * A fome do tick: o que ele fez (correr, pular, apanhar) gasta a comida; de barriga cheia, a vida volta (a conta do
+     * jogador, na escala dos 250 de vida dele); com a barra vazia, a fome machuca (até a metade da vida).
+     */
+    private void hunger() {
+        float hp = body.getHealth();
+        if (lastHealth >= 0F && hp < lastHealth - 0.01F) food.exhaust(0.1F); // apanhou
+        Vec3 p = body.position();
+        if (lastFoodPos != null && body.isSprinting()) {
+            double dx = p.x - lastFoodPos.x, dz = p.z - lastFoodPos.z;
+            food.exhaust((float) (0.1D * Math.sqrt(dx * dx + dz * dz)));
+        }
+        boolean ground = body.onGround();
+        if (wasOnGround && !ground && body.getDeltaMovement().y > 0.2D) food.exhaust(body.isSprinting() ? 0.2F : 0.05F);
+        wasOnGround = ground;
+        lastFoodPos = p;
+        float h = food.tick(hp, body.getMaxHealth());
+        if (h > 0F) body.heal(h);
+        else if (h < 0F) body.hurt(level.damageSources().starve(), -h);
+        lastHealth = body.getHealth();
+    }
+
+    /**
+     * Come como o jogador (LM 17/12): com fome, ou machucado e sem a barra cheia, e sem briga perto, pega a melhor comida,
+     * segura o botão (1,6 s: o braço, as migalhas e o som do jogo) e a barra sobe quando acaba. true = comendo.
+     */
+    private boolean eating() {
+        if (eatTicks >= 0) {
+            if (body.isUsingItem() && body.getUsedItemHand() == InteractionHand.MAIN_HAND && ++eatTicks < 80) {
+                stopMoving();
+                return true;
+            }
+            if (body.isUsingItem() && body.getUsedItemHand() == InteractionHand.MAIN_HAND) body.stopUsingItem();
+            eatTicks = -1; // acabou (o evento do jogo já contou) ou foi interrompido (a briga trocou a mão)
+            eatingWhat = ItemStack.EMPTY;
+            return false;
+        }
+        if (age % 10 != 0) return false;
+        ItemStack best = ItemStack.EMPTY;
+        int bestScore = 0;
+        for (ItemStack s : inv.items) {
+            int sc = RunFood.score(s);
+            if (sc > bestScore) {
+                bestScore = sc;
+                best = s;
+            }
+        }
+        if (best.isEmpty() || !food.wants(best.getFoodProperties(body), body.getHealth(), body.getMaxHealth())) return false;
+        stopMining();
+        stopMoving();
+        eatingWhat = best.copyWithCount(1);
+        body.setItemSlot(EquipmentSlot.MAINHAND, eatingWhat.copy());
+        body.startUsingItem(InteractionHand.MAIN_HAND);
+        if (!body.isUsingItem()) { // o jogo não deixou (não é de comer pra ele): deixa
+            eatingWhat = ItemStack.EMPTY;
+            return false;
+        }
+        eatTicks = 0;
+        think("comendo " + eatingWhat.getHoverName().getString() + " (" + food.summary() + ")");
+        return true;
+    }
+
+    /** O jogo terminou de comer (o evento): tira do inventário e enche a barra. */
+    private void ate(ItemStack what) {
+        if (eatTicks < 0 || !ItemStack.isSameItem(what, eatingWhat)) return;
+        FoodProperties fp = what.getFoodProperties(body);
+        inv.take(st -> ItemStack.isSameItemSameTags(st, eatingWhat), 1);
+        if (fp != null) food.ate(fp);
+        eatTicks = -1;
+        think("comi " + what.getHoverName().getString() + " (" + food.summary() + ")");
+        save();
+    }
+
+    /** O jogo terminou de usar um item na mão de um corpo que está jogando (comer). */
+    @SubscribeEvent
+    public static void onUseFinish(LivingEntityUseItemEvent.Finish event) {
+        if (RUNNERS.isEmpty() || event.getEntity().level().isClientSide) return;
+        LookoutRunner r = RUNNERS.get(event.getEntity().getUUID());
+        if (r != null && r.body == event.getEntity() && event.getItem().isEdible()) r.ate(event.getItem());
     }
 
     @Nullable
@@ -663,9 +872,21 @@ public final class LookoutRunner implements RunPlan.Doer {
      * sobe), olhando pra ela. true = saindo da lava.
      */
     private boolean escapeLava() {
-        boolean onLava = body.isInLava()
+        boolean onLava = body.isInLava() || level.getFluidState(body.blockPosition()).is(FluidTags.LAVA)
                 || level.getFluidState(BlockPos.containing(body.getX(), body.getY() - 0.3D, body.getZ())).is(FluidTags.LAVA);
+        // saiu da lava mas ainda não está em pé no chão firme: continua indo pra margem (boiando, ele "sai" da lava a cada
+        // balanço; na beirinha o primeiro passo do caminho levava ele de volta, e ele ficava nisso)
+        boolean solid = body.onGround() && !level.getBlockState(body.blockPosition().below()).getCollisionShape(level,
+                body.blockPosition().below()).isEmpty() && level.getFluidState(body.blockPosition()).isEmpty();
+        if (!onLava && shore != null && !solid && ++offLava < 40) { // (no máximo 2 s: a beirinha que nunca fica "firme")
+            moveTo(Vec3.atBottomCenterOf(shore), false);
+            if (body.horizontalCollision) body.getJumpControl().jump();
+            return true;
+        }
+        if (onLava) offLava = 0;
         if (!onLava) {
+            if (solid) raftTries = 0;
+            offLava = 0;
             if (shore != null) {
                 shore = null;
                 clearPath();
@@ -691,6 +912,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         body.getJumpControl().jump();
         if (shore == null) {
+            // sem margem perto (o mar de lava embaixo da fortaleza): põe um bloco na lava do lado e sobe nele (a
+            // "jangada"); dali o caminho normal faz ponte ou cava escada no paredão
+            if (raft()) return true;
             think("caí na lava: procurando a margem");
             return true;
         }
@@ -702,7 +926,39 @@ public final class LookoutRunner implements RunPlan.Doer {
     }
 
     private double shoreBest;
-    private int shoreStall;
+    private int shoreStall, offLava, raftTries;
+
+    /** Põe um bloco na lava do lado (na superfície, com espaço em cima) e vai pra cima dele. true = fazendo. */
+    private boolean raft() {
+        ItemStack block = throwaway();
+        if (block.isEmpty() || ++raftTries > 12) return false; // 12 tentativas sem sair: deixa (nada de tentar pra sempre)
+        BlockPos feet = body.blockPosition();
+        {
+            int dy = 0; // na altura dos pés: em cima do bloco ele fica fora da lava (um embaixo da lava deixava ele nadando)
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                BlockPos c = feet.relative(d).above(dy);
+                if (badShores.contains(c.above().asLong())) continue; // já falhou
+                boolean lava = level.getFluidState(c).is(FluidTags.LAVA);
+                boolean solidAlready = !level.getBlockState(c).getCollisionShape(level, c).isEmpty();
+                if (!(lava || solidAlready)) continue;
+                // em cima dele: ar (sem lava) e lugar pro corpo
+                if (!level.getFluidState(c.above()).isEmpty() || !level.getFluidState(c.above(2)).isEmpty()) continue;
+                if (!RunPath.passable(level, c.above(), level.getBlockState(c.above()))) continue;
+                if (!level.getBlockState(c.above(2)).isAir()) continue;
+                if (lava) {
+                    hold(block);
+                    lookAt(Vec3.atCenterOf(c), 40F);
+                    if (!place(c, block)) continue;
+                    think("caí na lava: pondo bloco pra subir");
+                }
+                shore = c.above();
+                shoreBest = Double.MAX_VALUE;
+                shoreStall = 0;
+                return true;
+            }
+        }
+        return false;
+    }
     private final Set<Long> badShores = new HashSet<>();
 
     /**
@@ -784,6 +1040,27 @@ public final class LookoutRunner implements RunPlan.Doer {
                 "%.2f,%.2f,%.2f", lastGround.x, lastGround.y, lastGround.z)) + " ato=" + (idleAct() ? "livre" : "do mod dele")
                 + " luta=" + fighting + " olhando=" + attend + " objetivo=" + (objective == null ? "-" : objective.name())
                 + " passo=" + (st == null ? "-" : kindName(st.kind()) + " " + st.feet().toShortString()) + " perto:" + sb);
+        // TESTE: os últimos ticks antes da queda (pra achar o que empurrou ele pra fora)
+        for (int i = 0; i < TRAIL; i++) {
+            String line = trail[(trailAt + i) % TRAIL];
+            if (line != null) System.out.println("[RUN]     " + line);
+        }
+    }
+
+    // TESTE: o rastro dos últimos ticks (posição, velocidade, chão, motivo, passo, pra onde a perna vai)
+    private static final int TRAIL = 16;
+    private final String[] trail = new String[TRAIL];
+    private int trailAt;
+
+    private void recordTrail() {
+        Vec3 p = body.position(), v = body.getDeltaMovement();
+        RunPath.Step st = path != null && pathStep < path.steps.size() ? path.steps.get(pathStep) : null;
+        var mc = body.getMoveControl();
+        trail[trailAt] = String.format(java.util.Locale.ROOT, "%d (%.2f,%.2f,%.2f) v(%.2f,%.2f,%.2f) chão=%s corre=%s %s passo=%s quer=%s",
+                age, p.x, p.y, p.z, v.x, v.y, v.z, body.onGround(), body.isSprinting(), why,
+                st == null ? "-" : kindName(st.kind()) + " " + st.feet().toShortString(),
+                mc.hasWanted() ? String.format(java.util.Locale.ROOT, "(%.1f,%.1f)", mc.getWantedX(), mc.getWantedZ()) : "-");
+        trailAt = (trailAt + 1) % TRAIL;
     }
 
     // ------------------------------------------------------------------ o vigia: nada de ficar empacado pra sempre
@@ -849,6 +1126,11 @@ public final class LookoutRunner implements RunPlan.Doer {
                 && senses.nearest(RunSenses.Kind.WATER, level, body.getEyePosition(),
                         p -> !gaveUp.contains(p.asLong()) && p.distManhattan(body.blockPosition()) < 16) != null) {
             return new FillBucket(false, p -> p.distManhattan(body.blockPosition()) >= 16);
+        }
+        // pouca comida e um bicho de carne perto (no mundo normal): pega (o speedrunner mata o que passa)
+        if (!inNether() && !(o instanceof Smelt) && !(o instanceof CraftInHands) && !(o instanceof CraftAtTable)
+                && foodStock() < FOOD_ENOUGH && seenMeat(level.getGameTime(), 14D) != null) {
+            return new HuntFood();
         }
         // fabricar nas mãos é ali mesmo: não precisa levar a mesa pra isso
         boolean leaving = !(o instanceof CraftInHands);
@@ -1080,6 +1362,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (target == null) return search();
             think(name());
             if (!inReach(target)) {
+                if (waitPending()) return null;
                 Boolean r = follow(target, mineGoal(target));
                 // chegou na meta mas a mão ainda não alcança: um passo pra perto (e larga se não der)
                 if (r == Boolean.FALSE || (r == Boolean.TRUE && nudgeToward(target))) {
@@ -1092,6 +1375,14 @@ public final class LookoutRunner implements RunPlan.Doer {
                 return null;
             }
             stopMoving();
+            // a ferramenta que ele tem não faz o bloco cair (a picareta de pedra quebrou: o ferro com a de madeira não
+            // cai nada): larga e pensa de novo (o plano faz a ferramenta)
+            BlockState ts = level.getBlockState(target);
+            ItemStack tt = inv.bestTool(ts);
+            if (!findOnly && ts.requiresCorrectToolForDrops() && (tt.isEmpty() || !tt.isCorrectToolForDrops(ts))) {
+                think("a ferramenta que tenho não tira " + what + ": fazendo outra");
+                return false;
+            }
             Boolean m = mine(target);
             if (m == Boolean.TRUE) {
                 if (verbose) System.out.println("[RUN] " + age + " quebrei " + what + " em " + target.toShortString());
@@ -1113,11 +1404,11 @@ public final class LookoutRunner implements RunPlan.Doer {
          */
         @Nullable
         private Boolean search() {
-            if (seek < 60) {
-                if (seek == 0) think("procurando " + what + ": olhando em volta");
-                seek++;
-                lookAround();
-                return null;
+            // olha em volta andando (antes parava 2,5 s pra olhar; a pedra e o minério nem precisam: estão embaixo)
+            if (seek < SCAN) {
+                if (seek == 0) think("procurando " + what);
+                seek = SCAN;
+                if (kind != RunSenses.Kind.STONE) glanceWhileWalking();
             }
             // minério e lava: desce até a altura certa e cava túnel; água e cascalho: túnel na caverna onde está (na
             // superfície, anda procurando)
@@ -1226,6 +1517,12 @@ public final class LookoutRunner implements RunPlan.Doer {
                 }
                 return null;
             }
+            // o rumo do túnel escolhido lá em cima não vale aqui embaixo (e vice-versa): no teste ele descia até a altura
+            // do ferro, o túnel velho mandava subir 10 blocos de torre, lá em cima "alto demais" e descia: 4 min nisso
+            if (tunnelTo != null && Math.abs(tunnelTo.getY() - body.getBlockY()) > 6) {
+                tunnelTo = null;
+                clearPath();
+            }
             if (!atDepth) {
                 if (digY == Integer.MIN_VALUE) {
                     digY = Math.max(depth, body.getBlockY() - 12);
@@ -1235,7 +1532,7 @@ public final class LookoutRunner implements RunPlan.Doer {
                 Boolean r = follow("cavar " + digY, depthGoal(digFrom, digY));
                 if (r != null) {
                     digY = Integer.MIN_VALUE;
-                    seek = 40; // olha em volta um pouco e continua descendo
+                    seek = SCAN / 2; // meia olhada (pra um lado e volta) e continua descendo
                 }
                 return null;
             }
@@ -1259,7 +1556,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (r != null) {
                 tunnelTo = null;
                 tunnels++;
-                seek = 50;
+                seek = SCAN; // no túnel não adianta olhar em volta: segue cavando
             }
             return null;
         }
@@ -1356,7 +1653,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         final String what;
         final Predicate<ItemStack> result;
         final int want;
-        int t;
+        int t, next;
 
         CraftInHands(String what, Predicate<ItemStack> result, int want) {
             this.what = what;
@@ -1378,11 +1675,16 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (ahead.lengthSqr() < 1.0E-4D) ahead = new Vec3(0D, 0D, 1D);
             lookAt(body.getEyePosition().add(ahead.normalize().scale(0.6D)).add(0D, -1.1D, 0D), 20F);
             hold(ItemStack.EMPTY);
-            if (++t < 14 || t % 6 != 0) return null;
+            // abre o inventário (0,4 s; já aberto, nada) e cada receita leva 0,2 s (clica e tira com o shift)
+            if (t == 0) next = guiOpen() ? 1 : 8;
+            if (++t < next) return null;
+            next = t + 4;
             CraftingRecipe r = RunCraft.find(level, inv, result, false);
             if (r == null) return false;
             ItemStack left = RunCraft.craft(level, inv, r);
             if (!left.isEmpty()) body.spawnAtLocation(left);
+            // (com a mesa aberta, a receita pequena sai na grade dela: a mesa continua aberta)
+            if (inv.count(result) >= want) keepGui(guiOpen() ? guiTable : null);
             return null;
         }
     }
@@ -1443,7 +1745,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         final String what;
         final Predicate<ItemStack> result;
         final int want;
-        int t;
+        int t, next;
+        boolean wasOpen;
         final Placing placing = new Placing(Items.CRAFTING_TABLE, "a mesa");
 
         CraftAtTable(String what, Predicate<ItemStack> result, int want) {
@@ -1482,15 +1785,24 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             stopMoving();
             hold(ItemStack.EMPTY);
-            lookAt(c, 40F);
-            if (!aimed(c, 15F)) return null;
-            if (++t == 4) body.swing(InteractionHand.MAIN_HAND, true); // clique direito: abre a mesa
-            if (t < 18 || t % 6 != 0) return null;
+            // a mesa já aberta (acabou de fazer outra coisa nela): segue fabricando, sem mirar nem abrir de novo
+            if (t == 0) wasOpen = guiOpen() && table.equals(guiTable);
+            boolean open = wasOpen;
+            if (t == 0 && open) next = 1;
+            if (!open || t > 0) {
+                lookAt(c, 40F);
+                if (t == 0 && !aimed(c, 15F)) return null;
+            }
+            if (t == 0 && !open) next = 10;
+            if (++t == 3 && !open) body.swing(InteractionHand.MAIN_HAND, true); // clique direito: abre a mesa
+            if (t < next) return null;
+            next = t + 4;
             CraftingRecipe r = RunCraft.find(level, inv, result, true);
             if (r == null) return false;
             ItemStack left = RunCraft.craft(level, inv, r);
             if (!left.isEmpty()) body.spawnAtLocation(left);
             think("fiz " + what);
+            if (inv.count(result) >= want) keepGui(table);
             return null;
         }
     }
@@ -1525,9 +1837,14 @@ public final class LookoutRunner implements RunPlan.Doer {
         @Override
         @Nullable
         public Boolean tick() {
-            if (collecting()) return null;
+            // a mesa/fornalha que caiu no pé dele: espera entrar no inventário (senão o plano acha que não tem e faz outra)
+            if (collecting() || waitPending()) return null;
             BlockPos at = pos();
             if (at == null || (level.isLoaded(at) && !level.getBlockState(at).is(block))) {
+                forget();
+                return true;
+            }
+            if (isFurnace && pickLeft() <= 0) { // quebrada na mão a fornalha não cai: deixa lá
                 forget();
                 return true;
             }
@@ -1557,7 +1874,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         final String what;
         final Predicate<ItemStack> input, output;
         final int want;
-        int t;
+        int t, sides;
+        @Nullable
+        BlockPos side;
+        @Nullable
+        Objective sideJob;
+        long readyAt;
+        int sideTries;
         final Placing placing = new Placing(Items.FURNACE, "a fornalha");
 
         Smelt(String what, Predicate<ItemStack> input, Predicate<ItemStack> output, int want) {
@@ -1578,13 +1901,29 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (collecting()) return null;
             if (inv.count(output) >= want) return true;
             if (furnace != null && level.isLoaded(furnace) && !level.getBlockState(furnace).is(Blocks.FURNACE)) furnace = null;
-            if (furnace != null && body.distanceToSqr(Vec3.atCenterOf(furnace)) > 20D * 20D && inv.count(Items.FURNACE) > 0) {
+            if (sideJob == null && furnace != null && body.distanceToSqr(Vec3.atCenterOf(furnace)) > 20D * 20D
+                    && inv.count(Items.FURNACE) > 0) { // (adiantando outra coisa, a fornalha com o ferro continua a dele)
                 furnace = null;
             }
             if (furnace == null) {
                 Boolean p = placing.tick();
                 if (p == Boolean.TRUE) furnace = placing.placed;
                 return p == Boolean.FALSE ? Boolean.FALSE : null;
+            }
+            // o ferro fundindo: adianta outra coisa por perto (o sílex) e volta quando deve estar pronto
+            if (sideJob != null) {
+                long now = level.getGameTime();
+                boolean far = body.distanceToSqr(Vec3.atCenterOf(furnace)) > 18D * 18D;
+                boolean worn = pickLeft() < 12; // a picareta acabando: guarda pra pegar a fornalha e pro que vem
+                Boolean r = now >= readyAt || far || worn ? Boolean.FALSE : sideJob.tick();
+                if (r == null) return null;
+                think(r ? "pronto (" + sideJob.name() + "): voltando pra fornalha"
+                        : (worn ? "a picareta está acabando" : far ? "longe demais da fornalha" : "o ferro deve estar pronto")
+                        + ": voltando pra fornalha");
+                sideJob = null;
+                clearPath();
+                stopMining();
+                t = 0;
             }
             if (!inReach(furnace)) {
                 Boolean r = follow(furnace, mineGoal(furnace));
@@ -1595,17 +1934,25 @@ public final class LookoutRunner implements RunPlan.Doer {
                 return null;
             }
             stopMoving();
+            // esperando o ferro fundir (10 s cada barra): cava a pedra em volta, sem sair do lugar (LM 17/12: "ele pensa
+            // demais parado"); a pedra ainda serve de bloco pra ponte no Nether. Quebrou uma, volta e olha a fornalha
+            if (side != null) {
+                think("fundindo " + what + ": cavando a pedra em volta enquanto espera");
+                Boolean m = mine(side);
+                if (m == Boolean.TRUE) collect(side);
+                if (m != null) {
+                    side = null;
+                    t = 0;
+                }
+                return null;
+            }
             hold(ItemStack.EMPTY);
             Vec3 c = Vec3.atCenterOf(furnace);
+            lookAt(c, 40F);
+            if (!aimed(c, 15F)) return null;
             t++;
-            if (t % 40 < 25) { // olha a fornalha (e de vez em quando em volta, esperando)
-                lookAt(c, 40F);
-                if (!aimed(c, 15F)) return null;
-            } else {
-                lookAround();
-            }
-            if (t == 6) body.swing(InteractionHand.MAIN_HAND, true); // clique direito: abre
-            if (t < 12 || t % 10 != 0) return null;
+            if (t == 4) body.swing(InteractionHand.MAIN_HAND, true); // clique direito: abre
+            if (t < 8 || t % 10 != 8) return null;
             if (!(level.getBlockEntity(furnace) instanceof AbstractFurnaceBlockEntity f)) return false;
             ItemStack done = f.getItem(2); // tira o que ficou pronto
             if (!done.isEmpty() && done.getItem() != Items.AIR && output.test(done)) {
@@ -1631,8 +1978,53 @@ public final class LookoutRunner implements RunPlan.Doer {
                 }
             }
             fuel(f);
+            // tudo na fornalha e uns 30 s ou mais pela frente: vai adiantar outra coisa (uma vez por fornada)
+            int cooking = f.getItem(0).getCount();
+            boolean allIn = want - inv.count(output) - cooking - f.getItem(2).getCount() <= 0;
+            if (sideTries < 3 && allIn && cooking >= 3 && pickLeft() >= 40) {
+                sideTries++;
+                sideJob = plan.sideJob();
+                if (sideJob != null) {
+                    readyAt = level.getGameTime() + cooking * 200L - 20L;
+                    think("o ferro fundindo (uns " + cooking * 10 + " s): enquanto isso, " + sideJob.name());
+                    return null;
+                }
+            }
             think("esperando a fornalha: " + name());
+            // o que ficou pronto ele já tirou; o resto ainda está fundindo: cava um bloco em volta enquanto isso
+            // (até uns 30 blocos por fornada: abre um buraco em volta, às vezes acha minério)
+            if (f.getItem(2).isEmpty() && !f.getItem(0).isEmpty() && sides < 30 && pickLeft() >= 20) {
+                side = sideBlock();
+                if (side != null) sides++;
+            }
             return null;
+        }
+
+        /** Um bloco de pedra (ou minério) que a mão alcança daqui, na altura do corpo, que não é a fornalha nem a mesa. */
+        @Nullable
+        private BlockPos sideBlock() {
+            BlockPos feet = body.blockPosition();
+            Vec3 eye = body.getEyePosition();
+            BlockPos best = null;
+            double bestD = Double.MAX_VALUE;
+            for (BlockPos q : BlockPos.betweenClosed(feet.offset(-3, 0, -3), feet.offset(3, 1, 3))) {
+                if (q.equals(furnace) || q.equals(table) || gaveUp.contains(q.asLong())) continue;
+                RunSenses.Kind k = RunSenses.classify(level.getBlockState(q));
+                if (k != RunSenses.Kind.STONE && k != RunSenses.Kind.IRON && k != RunSenses.Kind.COAL) continue;
+                double d = eye.distanceTo(Vec3.atCenterOf(q)) - (k == RunSenses.Kind.STONE ? 0D : 3D); // minério antes
+                if (d + (k == RunSenses.Kind.STONE ? 0D : 3D) > REACH - 0.4D || d >= bestD) continue;
+                boolean wet = false; // água do lado: abrir alaga o lugar (a lava o mine() já recusa)
+                for (Direction dir : Direction.values()) {
+                    if (!level.getFluidState(q.relative(dir)).isEmpty()) {
+                        wet = true;
+                        break;
+                    }
+                }
+                if (wet || level.getBlockState(q.above()).getBlock() instanceof net.minecraft.world.level.block.FallingBlock) continue;
+                best = q.immutable();
+                bestD = d;
+            }
+            return best;
         }
 
         /** Combustível pro que está lá dentro, se o espaço do combustível está vazio: carvão (8 cada), senão tábua/tronco. */
@@ -2192,6 +2584,401 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
     }
 
+    // ------------------------------------------------------------------ (etapa 4) juntar comida
+
+    /** Os bichos que dão carne (o speedrunner mata o que passa perto: vaca, porco, ovelha, galinha, coelho). */
+    private static boolean meatAnimal(Entity e) {
+        return e instanceof net.minecraft.world.entity.animal.Cow || e instanceof net.minecraft.world.entity.animal.Pig
+                || e instanceof net.minecraft.world.entity.animal.Sheep || e instanceof net.minecraft.world.entity.animal.Rabbit;
+        // (a galinha não: a carne crua dela dá fome, ele nem pegaria)
+    }
+
+    /** O que ele tem de comida (a soma do quanto cada uma enche a barra). */
+    private int foodStock() {
+        int n = 0;
+        for (ItemStack s : inv.items) {
+            FoodProperties fp = s.isEdible() ? s.getFoodProperties(body) : null;
+            if (fp != null && RunFood.score(s) > 0) n += fp.getNutrition() * s.getCount();
+        }
+        return n;
+    }
+
+    /** O bicho de carne que ele está vendo, perto (até max blocos), o mais perto (filhote não). */
+    @Nullable
+    private net.minecraft.world.entity.animal.Animal seenMeat(long now, double max) {
+        net.minecraft.world.entity.animal.Animal best = null;
+        double bestD = max * max;
+        for (RunMemory.Creature c : memory.recent(now, 60)) {
+            if (!c.animal || !c.seenWithin(now, 60) || !(level.getEntity(c.id) instanceof net.minecraft.world.entity.animal.Animal a)
+                    || !a.isAlive() || a.isBaby() || !meatAnimal(a)) continue;
+            Long ig = ignoreFoe.get(a.getId());
+            if (ig != null && ig > now) continue;
+            double d = body.distanceToSqr(a);
+            if (d < bestD) {
+                best = a;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Comida (LM 17/12: "come como jogador"): com pouca comida no inventário, o bicho que passa perto vira almoço (o
+     * speedrunner não sai caçando longe; mata o que aparece). Vai até ele, bate quando a espada recarregou (o bicho foge
+     * correndo depois do primeiro golpe), pega a carne que cai.
+     */
+    private final class HuntFood implements Objective {
+        int preyId = -1, t;
+
+        @Override
+        public String name() {
+            return "pegando comida";
+        }
+
+        @Override
+        public void giveUp() {
+            if (preyId >= 0) ignoreFoe.put(preyId, level.getGameTime() + 600L);
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            if (collecting()) return null;
+            if (fetchDrop(st -> st.isEdible() && RunFood.score(st) > 0, "a carne") == null) return null;
+            long now = level.getGameTime();
+            net.minecraft.world.entity.animal.Animal a = preyId >= 0 && level.getEntity(preyId) instanceof net.minecraft.world.entity.animal.Animal p
+                    && p.isAlive() ? p : null;
+            if (a == null) {
+                if (preyId >= 0) return true; // matou e pegou (um bicho por vez: o próximo, se passar perto, outra hora)
+                a = seenMeat(now, 20D);
+                if (a == null) return true;
+                preyId = a.getId();
+                t = 0;
+                think("pegando comida: " + RunSenses.nameOf(a));
+            }
+            if (++t > 500) { // 25 s atrás do mesmo bicho: deixa
+                ignoreFoe.put(a.getId(), now + 600L);
+                return false;
+            }
+            ItemStack weapon = inv.bestWeapon();
+            hold(weapon);
+            double d = body.distanceTo(a);
+            lookAt(a.getBoundingBox().getCenter(), 60F);
+            if (d > 2.7D) {
+                approach(a, d > 4D);
+                return null;
+            }
+            if (attackWait == 0) strike(a, weapon);
+            else body.setSprinting(false);
+            return null;
+        }
+    }
+
+    /** Com menos que isso de comida (a soma do quanto cada uma enche), ele pega o bicho que passa perto. */
+    private static final int FOOD_ENOUGH = 16;
+
+    // ------------------------------------------------------------------ etapa 4: as pérolas do Ender
+
+    @Override
+    public Objective huntEndermen(int want) {
+        return new HuntEndermen(want);
+    }
+
+    /** O enderman que ele escolheu caçar (o {@link #pickFoe} trata como briga, mesmo sem o enderman vir nele). */
+    @Nullable
+    private Mob prey;
+    // a floresta distorcida (o "instinto"): onde, e se já procurou
+    @Nullable
+    private BlockPos warped;
+    private boolean warpedLooked;
+
+    /**
+     * A floresta distorcida do Nether mais perto (é azul: o speedrunner reconhece de longe e sabe que os enderman nascem
+     * lá aos montes). Busca pelo bioma do jogo (o do comando /locate biome), sem gerar o mundo: milissegundos.
+     */
+    @Nullable
+    private BlockPos warpedForest() {
+        if (warpedLooked || !(level instanceof ServerLevel sl) || !inNether()) return warped;
+        warpedLooked = true;
+        long t0 = System.nanoTime();
+        try {
+            var found = sl.findClosestBiome3d(h -> h.is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST), body.blockPosition(),
+                    768, 32, 64);
+            if (found != null) warped = found.getFirst().atY(body.getBlockY());
+        } catch (RuntimeException e) {
+            LOGGER.warn("[FroggyDude] Lookout3D jogando: não deu pra sentir a floresta distorcida", e);
+        }
+        if (verbose) System.out.println("[RUN] " + age + " a floresta distorcida (de verdade) fica em "
+                + (warped == null ? "lugar nenhum perto" : warped.toShortString())
+                + String.format(java.util.Locale.ROOT, " (busca: %.1f ms)", (System.nanoTime() - t0) / 1.0E6D));
+        return warped;
+    }
+
+    private boolean inWarped(BlockPos p) {
+        return level.getBiome(p).is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST);
+    }
+
+    /** O enderman que ele ouviu (o "vwoop" e o grunhido se ouvem atrás da árvore) nos últimos 10 s, o mais perto. */
+    @Nullable
+    private RunMemory.Creature heardEnderman(long now) {
+        RunMemory.Creature best = null;
+        double bestD = 40D * 40D;
+        for (RunMemory.Creature c : memory.recent(now, 200)) {
+            if (!c.heardWithin(now, 200) || c.pos == null || !(level.getEntity(c.id) instanceof EnderMan e) || !e.isAlive()) continue;
+            Long ig = ignoreFoe.get(c.id);
+            if (ig != null && ig > now) continue;
+            double d = body.position().distanceToSqr(c.pos);
+            if (d < bestD) {
+                best = c;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /** O enderman que ele está vendo (ou viu agora há pouco), o mais perto. */
+    @Nullable
+    private EnderMan seenEnderman(long now) {
+        EnderMan best = null;
+        double bestD = 48D * 48D;
+        for (RunMemory.Creature c : memory.recent(now, 100)) {
+            if (!c.seenWithin(now, 100) || !(level.getEntity(c.id) instanceof EnderMan e) || !e.isAlive()) continue;
+            Long ig = ignoreFoe.get(e.getId());
+            if (ig != null && ig > now) continue;
+            double d = body.distanceToSqr(e);
+            if (d < bestD) {
+                best = e;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Anda pra longe em trechos de 32 blocos (o caminho de uma vez só não acha: longe demais pro A*), mirando o lugar e
+     * desviando 45, 90, 135 graus quando um trecho não dá (parede, lago de lava), olhando em volta andando a cada 3.
+     */
+    private final class Trek {
+        final BlockPos to;
+        @Nullable
+        BlockPos leg;
+        int legs, legFails;
+
+        Trek(BlockPos to) {
+            this.to = to.immutable();
+        }
+
+        /** null = andando; TRUE = chegou (a menos de near blocos de lado); FALSE = não tem como. */
+        @Nullable
+        Boolean tick(double near) {
+            double dx = to.getX() + 0.5D - body.getX(), dz = to.getZ() + 0.5D - body.getZ();
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist < near) return Boolean.TRUE;
+            if (leg == null) {
+                float yaw = yawTo(dx, dz);
+                if (legFails > 0) yaw += (legFails % 2 == 1 ? 1F : -1F) * 45F * ((legFails + 1) / 2);
+                yaw += (rng.nextFloat() - 0.5F) * 10F;
+                double len = Math.min(32D, dist);
+                Vec3 d = Vec3.directionFromRotation(0F, yaw);
+                leg = legFails == 0 && dist <= 32D ? to : BlockPos.containing(body.getX() + d.x * len, body.getY(), body.getZ() + d.z * len);
+            }
+            travelling = true;
+            Boolean r;
+            try {
+                r = follow("trecho " + leg.asLong(), xzGoal(leg, 3D));
+            } finally {
+                travelling = false;
+            }
+            if (r != null) {
+                legFails = r == Boolean.FALSE ? legFails + 1 : 0;
+                leg = null;
+                if (legFails > 8) return Boolean.FALSE;
+                if (++legs % 3 == 0) glanceWhileWalking();
+            }
+            return null;
+        }
+    }
+
+    /**
+     * (etapa 4, LM 17/12: "a reta final") Caça enderman até ter as pérolas (cada um solta 0 ou 1). No Nether vai pra
+     * floresta distorcida (o instinto diz o rumo; ela é azul, dá pra ver de longe); lá anda olhando em volta e vai pra cima
+     * do enderman que vê. A briga é no {@link #fight()}: bate quando a espada recarregou e, entre um golpe e outro, fica de
+     * escudo levantado (o enderman bate forte). Enderman não foge da espada (só da flecha).
+     */
+    private final class HuntEndermen implements Objective {
+        final int want;
+        @Nullable
+        Trek trek;
+        @Nullable
+        BlockPos roam;
+        int roams, heardId = -1, stare, staredAt = -1, waitStare, lowWait;
+        boolean told;
+
+        HuntEndermen(int want) {
+            this.want = want;
+        }
+
+        @Override
+        public String name() {
+            return "caçando enderman (pérolas " + inv.count(Items.ENDER_PEARL) + "/" + want + ")";
+        }
+
+        @Override
+        public void giveUp() {
+            roam = null;
+            trek = null;
+            prey = null;
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            if (collecting()) return null;
+            if (inv.count(Items.ENDER_PEARL) >= want) {
+                prey = null;
+                think("tenho as " + want + " pérolas do Ender");
+                return true;
+            }
+            if (fetchDrop(st -> st.is(Items.ENDER_PEARL), "a pérola do Ender") == null) return null;
+            long now = level.getGameTime();
+            if (verbose && age % 400 == 0) { // TESTE: quantos enderman existem perto (nascendo pouco ou ele não vendo?)
+                var all = level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(64D, 32D, 64D));
+                int near = 0, seen = 0;
+                Vec3 eye = body.getEyePosition();
+                for (EnderMan en : all) {
+                    if (body.distanceTo(en) < 40D) {
+                        near++;
+                        Vec3 c = en.position().add(0D, en.getBbHeight() * 0.6D, 0D);
+                        boolean view = RunSenses.inView(eye, body.getYHeadRot(), body.getXRot(), c);
+                        boolean clear = level.clip(new ClipContext(eye, en.getEyePosition(), ClipContext.Block.VISUAL,
+                                ClipContext.Fluid.NONE, body)).getType() == HitResult.Type.MISS;
+                        System.out.println(String.format(java.util.Locale.ROOT, "[RUN]     enderman a %.0f (dy %.0f) na-vista=%s livre=%s",
+                                body.distanceTo(en), en.getY() - body.getY(), view, clear));
+                    }
+                    RunMemory.Creature c = memory.get(en.getId());
+                    if (c != null && c.seenWithin(now, 400)) seen++;
+                }
+                System.out.println("[RUN] " + age + " enderman: " + all.size() + " até 64 blocos, " + near + " até 40, vistos " + seen
+                        + " | bioma aqui: " + level.getBiome(body.blockPosition()).unwrapKey().map(k -> k.location().getPath()).orElse("?"));
+            }
+            // vida baixa e comida no inventário: não puxa outra briga; come antes (o comer só começa sem briga perto)
+            if (body.getHealth() >= body.getMaxHealth() * 0.45F) lowWait = 0;
+            // (6 s sem conseguir comer: a briga perto, a comida que o corpo não come: segue caçando de escudo)
+            if (body.getHealth() < body.getMaxHealth() * 0.45F && foodStock() > 0 && food.food() < 20 && ++lowWait < 120) {
+                prey = null;
+                stopMoving();
+                think("vida baixa (" + Math.round(body.getHealth()) + "): comendo antes de caçar mais");
+                return null;
+            }
+            EnderMan e = seenEnderman(now);
+            if (e != null) {
+                prey = e;
+                // o truque do speedrunner: encara o enderman (meio segundo olhando a cabeça dele) e ele fica bravo e vem
+                // (o jogo faz isso só com jogador; o Lookout3D aqui joga como jogador). Depois de encarar, espera ele vir
+                // de escudo na mão; o fight() cuida quando ele chega
+                double d = body.distanceTo(e);
+                if (e.getTarget() != body && d > 5D && d < 40D && staredAt != e.getId() && body.hasLineOfSight(e)) {
+                    stopMoving();
+                    lookAt(e.getEyePosition(), 40F);
+                    if (aimed(e.getEyePosition(), 8F) && ++stare >= 10) {
+                        e.setBeingStaredAt(); // o grito do enderman encarado (o som do jogo)
+                        e.setTarget(body);
+                        staredAt = e.getId();
+                        stare = 0;
+                        waitStare = 0;
+                        think("encarei o enderman: ele vem");
+                    } else {
+                        think("encarando o enderman");
+                    }
+                    return null;
+                }
+                if (e.getTarget() == body && waitStare++ < 50) { // bravo, vindo: espera um pouco olhando pra ele (2,5 s; não veio, vai)
+                    stopMoving();
+                    lookAt(e.getEyePosition(), 30F);
+                    return null;
+                }
+                // visto há pouco (sumiu atrás do fungo), ou não veio: vai até onde ele está
+                think(e.getY() < body.getY() - 5D ? "vi um enderman lá embaixo: descendo atrás dele" : "vi um enderman: indo até ele");
+                travelling = body.distanceTo(e) > 12D;
+                Boolean r;
+                try {
+                    r = follow("enderman " + e.getId(), nearGoal(e.blockPosition(), 2.5D));
+                } finally {
+                    travelling = false;
+                }
+                if (r == Boolean.FALSE) ignoreFoe.put(e.getId(), now + 400L);
+                if (r != null) clearPath(); // ele anda: o próximo caminho sai de onde ele está agora
+                return null;
+            }
+            prey = null;
+            // ouviu um: vai pro lado do barulho (o mesmo até chegar)
+            RunMemory.Creature heard = heardId >= 0 ? memory.get(heardId) : null;
+            if (heard == null || !heard.heardWithin(now, 200) || !(level.getEntity(heard.id) instanceof EnderMan he) || !he.isAlive()) {
+                heard = heardEnderman(now);
+                heardId = heard == null ? -1 : heard.id;
+            }
+            if (heard != null && heard.pos != null) {
+                BlockPos at = BlockPos.containing(heard.pos);
+                // (LM 17/12: "desce atrás pelo som") o Nether é em andares: os enderman ficavam 20 a 30 blocos abaixo dele
+                // (o teste contou 2 a 4 a menos de 40 blocos e ele não via nenhum). Ouviu lá embaixo: desce até o andar do
+                // barulho (o caminho longo, cavando escada se precisar)
+                boolean below = heard.pos.y < body.getY() - 5D;
+                think(below ? "ouvi um enderman lá embaixo: descendo atrás dele" : "ouvi um enderman: indo pro lado do barulho");
+                travelling = true;
+                Boolean r;
+                try {
+                    r = follow("ouvi enderman " + heard.id, nearGoal(at, 5D));
+                } finally {
+                    travelling = false;
+                }
+                if (r != null) {
+                    // chegou onde ouviu e não viu (atrás do fungo, no alto) ou não tem caminho: esse fica pra depois (senão
+                    // ele "chegava" ali de novo a cada tick, parado); olha pra lá andando
+                    ignoreFoe.put(heard.id, now + (r == Boolean.FALSE ? 400L : 200L));
+                    heardId = -1;
+                    clearPath();
+                    glanceWhileWalking();
+                }
+                return null;
+            }
+            // procura: no Nether, a floresta distorcida; no mundo normal, anda (de noite eles aparecem)
+            BlockPos forest = inNether() ? warpedForest() : null;
+            if (forest != null && !inWarped(body.blockPosition()) && roams == 0) {
+                if (trek == null) {
+                    trek = new Trek(forest);
+                    double dx = forest.getX() - body.getX(), dz = forest.getZ() - body.getZ();
+                    think("instinto: a floresta azul (distorcida) fica pro " + compass(yawTo(dx, dz)) + ", uns "
+                            + Math.max(10, Math.round(Math.sqrt(dx * dx + dz * dz) / 10D) * 10) + " blocos");
+                    glanceWhileWalking();
+                }
+                Boolean r = trek.tick(6D);
+                if (r != null) { // chegou na beira dela (ou não chega lá): procura dali, sem recomeçar a viagem
+                    trek = null;
+                    roams = 1;
+                }
+                return null;
+            }
+            trek = null;
+            if (!told) {
+                told = true;
+                think(inNether() && forest != null ? "cheguei na floresta distorcida: procurando enderman" : "procurando enderman");
+            }
+            if (roam == null) { // um trecho pra um lado (dentro da floresta, se der), olhando em volta andando
+                for (int k = 0; k < 8 && roam == null; k++) {
+                    float yaw = rng.nextFloat() * 360F;
+                    Vec3 d = Vec3.directionFromRotation(0F, yaw);
+                    BlockPos p = BlockPos.containing(body.getX() + d.x * 20D, body.getY(), body.getZ() + d.z * 20D);
+                    if (forest == null || inWarped(p) || k == 7) roam = p;
+                }
+                glanceWhileWalking();
+                roams++;
+            }
+            Boolean r = follow("rondando " + roam.asLong(), xzGoal(roam, 3D));
+            if (r != null) roam = null;
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------------ etapa 3: a fortaleza do Nether e os blazes
 
     /**
@@ -2406,11 +3193,10 @@ public final class LookoutRunner implements RunPlan.Doer {
                 return null;
             }
             // olha em volta no começo e a cada 2 trechos (a fortaleza aparece de longe, do outro lado do lago de lava)
-            if (seek < 60) {
+            if (seek < SCAN) { // olha em volta andando pro próximo trecho
                 if (seek == 0) think("olhando em volta procurando a fortaleza");
-                seek++;
-                lookAround();
-                return null;
+                seek = SCAN;
+                glanceWhileWalking();
             }
             if (felt == null && misses == 0) {
                 BlockPos h = fortressHint();
@@ -2482,7 +3268,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         /** O trecho de agora é "andar pra lá" (só x/z: a parte da fortaleza que ele ainda não viu), não um chão visto. */
         boolean walkFlat;
         final Set<Long> visited = new HashSet<>();
-        int seek, waited, nothingNew, heardId = -1;
+        int seek, waited, nothingNew, heardId = -1, legs;
         @Nullable
         BlockPos atSpawner;
         @Nullable
@@ -2574,12 +3360,11 @@ public final class LookoutRunner implements RunPlan.Doer {
                 }
                 return null;
             }
-            // anda pela fortaleza: um chão de tijolo que ainda não visitou, e olha em volta em cada parada
-            if (seek < 40) {
+            // anda pela fortaleza: um chão de tijolo que ainda não visitou, e olha em volta a cada duas paradas
+            if (seek < SCAN) { // olha em volta andando pro próximo trecho
                 if (seek == 0) think("olhando em volta procurando blaze");
-                seek++;
-                lookAround();
-                return null;
+                seek = SCAN;
+                glanceWhileWalking();
             }
             if (walkTo == null) {
                 walkTo = fortressFloor(visited);
@@ -2616,7 +3401,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (r != null) {
                 if (r == Boolean.FALSE) gaveUp.add(walkTo.asLong());
                 walkTo = null;
-                seek = 0;
+                seek = ++legs % 2 == 0 ? 0 : SCAN; // olha em volta a cada dois trechos, não em toda parada
             }
             return null;
         }
@@ -2843,6 +3628,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         skipAhead();
         RunPath.Step st = path.steps.get(pathStep);
+        // fora do caminho (o empurrão da briga, o golpe, a queda): pensa de novo daqui; ir reto pro próximo ponto cortava
+        // o vazio e ele caía da ponte
+        if (offPath(st)) {
+            path = null;
+            stopMoving();
+            return ++replans > 6 ? Boolean.FALSE : null;
+        }
         Boolean r = doStep(st);
         if (mining != null) stepTicks = 0; // quebrando o que está no caminho: não é travar
         if (r == Boolean.TRUE) {
@@ -2868,6 +3660,28 @@ public final class LookoutRunner implements RunPlan.Doer {
         return null;
     }
 
+    /** Longe dos dois pontos do passo (de onde sai e pra onde vai): saiu do caminho. */
+    private boolean offPath(RunPath.Step st) {
+        if (!body.onGround() || body.isInWater()) return false; // no ar do pulo, nadando: ainda não dá pra saber
+        Vec3 p = body.position();
+        Vec3 a = Vec3.atBottomCenterOf(st.from()), b = Vec3.atBottomCenterOf(st.feet());
+        double da = Math.sqrt(sqr(p.x - a.x) + sqr(p.z - a.z)), db = Math.sqrt(sqr(p.x - b.x) + sqr(p.z - b.z));
+        boolean far = Math.min(da, db) > 1.6D && (st.kind() != RunPath.WALK || !onWalkLine());
+        boolean fell = p.y < Math.min(a.y, b.y) - 2.5D;
+        return far || fell;
+    }
+
+    /** Andando reto pra um ponto mais à frente (o atalho da reta), ele passa longe do passo de agora: está na reta? */
+    private boolean onWalkLine() {
+        if (path == null) return false;
+        int far = Math.min(path.steps.size() - 1, pathStep + 6);
+        BlockPos feet = body.blockPosition();
+        for (int k = pathStep; k <= far; k++) {
+            if (path.steps.get(k).feet().distManhattan(feet) <= 1) return true;
+        }
+        return false;
+    }
+
     /** Travou sem chegar mais perto: um pulo (se está no chão) e um passinho pro lado, como o jogador faz. */
     private void wiggle(RunPath.Step st) {
         if (stepTicks == 30 && body.onGround() && headroom()) body.getJumpControl().jump();
@@ -2875,7 +3689,24 @@ public final class LookoutRunner implements RunPlan.Doer {
         // o passinho pro lado (e um pouco pra frente) só se tem chão lá: na beira da ponte, o lado é o vazio
         float yaw = body.getYRot() * Mth.DEG_TO_RAD;
         Vec3 to = body.position().add(Mth.cos(yaw) * side * 1.3D - Mth.sin(yaw) * 0.5D, 0D, Mth.sin(yaw) * side * 1.3D + Mth.cos(yaw) * 0.5D);
-        if (safeSpot(to)) body.getMoveControl().strafe(0.4F, side);
+        if (safeSpot(to)) {
+            body.getMoveControl().strafe(0.4F, side);
+            strafed = true;
+        }
+    }
+
+    /** Pediu o passinho de lado neste tick (o {@link #endStrafe} não apaga). */
+    private boolean strafed;
+
+    /**
+     * O "pro lado" só vale no tick em que ele pede. O jogo, no comando de andar (MoveControl, MOVE_TO), zera só o "pra
+     * frente": o "pro lado" do passinho (o strafe, quando ele trava) ficava e sumia 2% por tick. Por uns segundos depois
+     * de destravar ele escorregava de lado, até pra fora da ponte, mesmo freado na beira (achado no rastro de uma queda:
+     * velocidade zerada e ele andando 6 cm por tick pro buraco).
+     */
+    void endStrafe() {
+        if (!strafed) body.setXxa(0F);
+        strafed = false;
     }
 
     /** O que tinha em volta quando travou (pro log do teste: achar a causa de verdade). */
@@ -2917,7 +3748,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         // andando: vai reto até o nó mais longe que dá pra alcançar em linha reta (o jogador não anda em zigue-zague
         // de quadradinho em quadradinho; segura o W olhando pra onde vai)
         Vec3 goTo = target;
-        if (s.kind() == RunPath.WALK) {
+        boolean tight = s.kind() == RunPath.WALK && (edge(body.blockPosition()) || edge(to));
+        if (s.kind() == RunPath.WALK && !tight) { // no estreito: de bloco em bloco (a reta comprida cortava a quina)
             int far = straightReach();
             if (far > pathStep) goTo = Vec3.atBottomCenterOf(path.steps.get(far).feet());
         }
@@ -2926,10 +3758,18 @@ public final class LookoutRunner implements RunPlan.Doer {
         // a reta termina na beira (a ponte da fortaleza, o barranco): chega andando, sem o embalo da corrida e do pulo
         // (o embalo levava ele um bloco além do fim da reta)
         boolean edge = run > 1.0E-3D && !safeSpot(goTo.add(runX / run * 1.1D, 0D, runZ / run * 1.1D));
+        // lugar estreito (a ponte de 1 bloco que ele mesmo fez, a mureta): vazio do lado = anda, sem correr nem pular
+        // (correndo e pulando ele escorregava de lado e caía no mar de lava)
+        boolean narrow = tight;
         // corre nas retas (e continua correndo no ar do pulo); pára de correr se bateu em algo, como o jogador
-        boolean sprint = s.kind() == RunPath.WALK && !body.isInWater() && !body.horizontalCollision
+        boolean sprint = s.kind() == RunPath.WALK && !body.isInWater() && !body.horizontalCollision && !narrow
                 && (run >= (edge ? 4.5D : 2.5D) || (body.isSprinting() && !body.onGround()));
-        moveTo(goTo, sprint);
+        if (narrow) { // devagar no estreito (menos embalo pro lado)
+            body.setSprinting(false);
+            body.getMoveControl().setWantedPosition(goTo.x, goTo.y, goTo.z, WALK * 0.6D);
+        } else {
+            moveTo(goTo, sprint);
+        }
         lookAhead(goTo, s.kind());
         double dx = body.getX() - target.x, dz = body.getZ() - target.z;
         double flat = dx * dx + dz * dz;
@@ -3147,8 +3987,17 @@ public final class LookoutRunner implements RunPlan.Doer {
     private int nudges;
 
     private void moveTo(Vec3 p, boolean sprint) {
-        body.setSprinting(sprint);
-        body.getMoveControl().setWantedPosition(p.x, p.y, p.z, sprint ? SPRINT : WALK);
+        boolean run = sprint && food.canSprint(); // com a barra de comida em 6 ou menos, o jogador não corre
+        body.setSprinting(run);
+        double speed = run ? SPRINT : WALK;
+        // nadando (lava, água): o jogo move a criatura com a velocidade dela como "força do botão" (uns 0,3) e o jogador
+        // com o botão inteiro (1): na lava ele ia 4 vezes mais devagar que o jogador (0,2 bloco/s; o jogador, 0,8). Aqui,
+        // o botão inteiro, como o jogador
+        if (body.isInLava() || body.isInWater()) {
+            double attr = body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            if (attr > 1.0E-3D) speed = Math.max(speed, 0.98D / attr);
+        }
+        body.getMoveControl().setWantedPosition(p.x, p.y, p.z, speed);
     }
 
     private void stopMoving() {
@@ -3177,20 +4026,79 @@ public final class LookoutRunner implements RunPlan.Doer {
             default -> -0.6D;
         };
         Vec3 eye = body.getEyePosition();
+        if (soundLookTicks > 0 && soundLook != null) { // virou a cabeça pro barulho (andando)
+            lookAt(soundLook, 35F);
+            soundLooked = true;
+            return;
+        }
+        if (glance > 0) { // olhando em volta andando: a cabeça vai pra um lado, pro outro e volta pra frente
+            float t = (SCAN - glance) / (float) SCAN;
+            float off = (glanceWide ? 70F : 45F) * Mth.sin(t * Mth.TWO_PI) * Mth.DEG_TO_RAD;
+            glance--;
+            double ca = Math.cos(off), sa = Math.sin(off);
+            double rx = dx * ca - dz * sa, rz = dx * sa + dz * ca;
+            // nos lados, olha também pra baixo (o Nether é em andares: o enderman lá embaixo, o caminho da beira)
+            double down = 0.2D + 2.5D * Math.abs(Mth.sin(t * Mth.TWO_PI));
+            lookAt(new Vec3(eye.x + rx / len * 6D, eye.y - down, eye.z + rz / len * 6D), 30F);
+            return;
+        }
         lookAt(new Vec3(eye.x + dx / len * 4D, eye.y + drop, eye.z + dz / len * 4D), 20F);
     }
 
+    /** Quantos usos ainda tem a melhor picareta dele (0 = nenhuma). */
+    private int pickLeft() {
+        int best = 0;
+        for (ItemStack st : inv.items) {
+            if (st.getItem() instanceof net.minecraft.world.item.PickaxeItem) best = Math.max(best, st.getMaxDamage() - st.getDamageValue());
+        }
+        return best;
+    }
+
+    /** A tela de fabricar ainda está aberta (fez uma coisa agora há pouco e não saiu do lugar). */
+    private boolean guiOpen() {
+        return age <= guiUntil;
+    }
+
+    /** Acabou de fabricar: a tela fica aberta mais um pouco (o próximo passo do plano pode ser fabricar de novo). */
+    private void keepGui(@Nullable BlockPos atTable) {
+        guiUntil = age + 6;
+        guiTable = atTable == null ? null : atTable.immutable();
+    }
+
+    /**
+     * Olha em volta andando (LM 17/12: "ele pensa demais parado"): em vez de parar pra olhar, segue o caminho e vira a
+     * cabeça pra um lado e pro outro (o jogador mexe a câmera e continua segurando o W). Quem usa: o {@link #lookAhead}.
+     */
+    private void glanceWhileWalking() {
+        if (glance > 0) return;
+        glance = SCAN;
+        glanceWide = ++scans % 3 == 0;
+    }
+
+    /**
+     * Olha em volta como o jogador (LM 17/12: "ele dá umas voltinhas... pula, olha em volta daí começa de novo"): antes
+     * ele girava a cabeça 360 graus em 3 s a cada parada. Agora vira a cabeça pra um lado (uns 80 graus), passa pro outro
+     * e volta pra frente, devagar no começo e no fim; uma vez a cada três a olhada é larga e pega o que está atrás.
+     */
     private void lookAround() {
         stopMoving();
+        why = "olhar:" + why;
         if (scanTicks <= 0) {
             scanFrom = body.getYHeadRot();
-            scanTicks = 60;
+            scanTicks = SCAN;
+            scanWide = ++scans % 3 == 0;
         }
-        float yaw = scanFrom + (60 - scanTicks) * 6F;
+        float t = (SCAN - scanTicks) / (float) SCAN;
+        float yaw = scanFrom + (scanWide ? 150F : 80F) * Mth.sin(t * Mth.TWO_PI);
         scanTicks--;
         Vec3 dir = Vec3.directionFromRotation(8F, yaw);
         lookAt(body.getEyePosition().add(dir.scale(8D)), 30F);
     }
+
+    /** Uma olhada em volta (ticks). */
+    private static final int SCAN = 50;
+    private int scans;
+    private boolean scanWide;
 
     /**
      * Vira a cabeça pra lá: de lado na velocidade dada (o giro do jogador); pra cima/baixo chega na hora, porque o
@@ -3422,6 +4330,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         mining = null;
         progress = 0F;
         blocksBroken++;
+        food.exhaust(0.005F);
         for (Direction d : Direction.values()) senses.notice(level, pos.relative(d));
         nudges = 0;
         return pos.equals(target) ? Boolean.TRUE : null;
@@ -3540,6 +4449,28 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     private static final int COLLECT_TICKS = 140;
 
+    /** O item que caiu no pé dele e que o jogo ainda não deixa pegar (ele não sai de perto antes). */
+    private int pendingPick = -1;
+
+    /** O item está no alcance de pegar (o mesmo do jogador: 1 bloco em volta, meio bloco pra cima e pra baixo). */
+    private boolean inPickup(ItemEntity it) {
+        return body.getBoundingBox().inflate(1.0D, 0.5D, 1.0D).intersects(it.getBoundingBox());
+    }
+
+    /**
+     * Vai sair andando mas o item que caiu no pé dele ainda não pode ser pego: espera esse pouquinho (senão ele larga o
+     * bloco pra trás). true = esperando.
+     */
+    private boolean waitPending() {
+        if (pendingPick < 0) return false;
+        if (level.getEntity(pendingPick) instanceof ItemEntity it && it.isAlive() && inPickup(it) && it.hasPickUpDelay()) {
+            stopMoving();
+            return true;
+        }
+        pendingPick = -1;
+        return false;
+    }
+
     private void collect(BlockPos at) {
         collectAt = at.immutable();
         collectTicks = COLLECT_TICKS;
@@ -3552,14 +4483,26 @@ public final class LookoutRunner implements RunPlan.Doer {
     private boolean collecting() {
         if (collectTicks <= 0 || collectAt == null) return false;
         collectTicks--;
-        ItemEntity best = null;
+        ItemEntity best = null, atFeet = null;
         double bestD = Double.MAX_VALUE;
         for (ItemEntity it : level.getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(collectAt).inflate(6D))) {
+            if (!it.isAlive()) continue;
+            if (inPickup(it)) { // no pé: o jogo pega sozinho
+                atFeet = it;
+                continue;
+            }
             double d = it.distanceToSqr(body);
-            if (it.isAlive() && d < bestD && d < 14D * 14D) {
+            if (d < bestD && d < 14D * 14D) {
                 best = it;
                 bestD = d;
             }
+        }
+        // tudo o que caiu já está no pé dele: o jogo pega quando puder (meio segundo depois de cair); ele segue pro
+        // próximo bloco em vez de ficar parado esperando (LM 17/12: "ele pensa demais parado")
+        if (best == null && atFeet != null) {
+            pendingPick = atFeet.getId();
+            collectTicks = 0;
+            return false;
         }
         if (best == null) {
             if (collectTicks < COLLECT_TICKS - 15) {
@@ -3605,7 +4548,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         lookAt(ip.add(0D, 0.2D, 0D), 25F);
         double fdx = ip.x - body.getX(), fdz = ip.z - body.getZ();
-        if (Math.sqrt(fdx * fdx + fdz * fdz) < 3D && Math.abs(ip.y - body.getY()) < 0.45D) {
+        // perto e no mesmo nível: reto, se a linha (na altura do joelho e da cabeça) está livre. O tronco que caiu do
+        // outro lado da árvore: reto ele empurrava a árvore 15 s parado; aí vai pelo caminho, contornando
+        if (Math.sqrt(fdx * fdx + fdz * fdz) < 3D && Math.abs(ip.y - body.getY()) < 0.45D && lineFree(ip)) {
             moveTo(ip, false);
             return null;
         }
@@ -3614,25 +4559,41 @@ public final class LookoutRunner implements RunPlan.Doer {
         return r;
     }
 
+    /** Andando reto até lá não bate em nada (na altura do joelho e do peito). */
+    private boolean lineFree(Vec3 to) {
+        for (double h : new double[] {0.4D, 1.3D}) {
+            Vec3 from = body.position().add(0D, h, 0D);
+            Vec3 end = new Vec3(to.x, body.getY() + h, to.z);
+            if (level.clip(new ClipContext(from, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, body)).getType()
+                    != HitResult.Type.MISS) return false;
+        }
+        return true;
+    }
+
     /**
      * O que ele quebrou e ficou no chão (caiu no buraco do tronco, rolou no barranco, parou na copa): o jogador volta e
      * pega antes de quebrar outro. null = indo buscar; true = não tem nada largado por perto (ou desistiu dele).
      */
     @Nullable
     private Boolean fetchDrop(Predicate<ItemStack> what, String label) {
+        if (waitPending()) return null; // o que caiu no pé ainda não pode ser pego: espera esse pouquinho
         ItemEntity it = dropId >= 0 && level.getEntity(dropId) instanceof ItemEntity e && e.isAlive() ? e : null;
         if (it == null) {
             dropId = -1;
             double bestD = 12D * 12D;
             for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, body.getBoundingBox().inflate(12D, 6D, 12D))) {
                 if (!e.isAlive() || !what.test(e.getItem()) || lostDrops.contains(e.getId())) continue;
+                if (inPickup(e) && e.hasPickUpDelay()) { // já está no pé: o jogo pega sozinho; espera (não sai andando)
+                    pendingPick = e.getId();
+                    continue;
+                }
                 double d = e.distanceToSqr(body);
                 if (d < bestD) {
                     bestD = d;
                     it = e;
                 }
             }
-            if (it == null) return true;
+            if (it == null) return waitPending() ? null : Boolean.TRUE;
             if (lostDrops.size() > 64) lostDrops.clear();
             dropId = it.getId();
             dropTicks = 0;
@@ -3735,7 +4696,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             double d = body.distanceTo(m);
             boolean coming = m.getTarget() == body || (recent && m == hurtBy);
-            if (m instanceof EnderMan && !coming) continue; // enderman: não olha, não mexe
+            if (m instanceof EnderMan && !coming && m != prey) continue; // enderman: não olha, não mexe (menos o que ele caça)
             if ((m instanceof ZombifiedPiglin || m instanceof AbstractPiglin) && !coming) continue; // neutros: deixa quieto
             boolean fuse = m instanceof Creeper && fuseKnown(c, m, now);
             // só briga com o que está vendo: o que só ouviu atrás da parede ele olha (noticeSounds), não sai batendo na
@@ -3747,7 +4708,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (ignored != null && ignored > now && d > 3D && !fuse) continue;
             // colado nele: só o que ataca (o cubo de magma e o ghast não ligam pra ele)
             boolean close = d < 3.5D && (coming || hunts(m, !level.isDay()));
-            if (!(m instanceof Creeper && d < 8D || fuse && d < 10D || coming && d < 14D || close)) continue;
+            if (!(m instanceof Creeper && d < 8D || fuse && d < 10D || coming && d < 14D || close || m == prey && d < 16D)) continue;
             if (d < bestD) {
                 best = m;
                 bestD = d;
@@ -3797,6 +4758,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             attendStart = now;
             attendAt = h.pos().add(0D, c != null ? 1.2D : 0.5D, 0D);
             attend = h.kind() == RunMemory.SoundKind.FUSE ? 12 : 20;
+            attendSerious = serious;
             think("ouvi " + h.what() + " " + RunMemory.side(body.position(), body.getYHeadRot(), h.pos()) + ": olhando o que é");
             return;
         }
@@ -3819,7 +4781,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         ItemStack shield = inv.first(s -> s.getItem() instanceof ShieldItem);
         holdOff(shield);
         if (foe == null) {
-            if (body.isUsingItem()) body.stopUsingItem();
+            // baixa o escudo (a mão esquerda); comendo (a direita), segue comendo
+            if (body.isUsingItem() && body.getUsedItemHand() == InteractionHand.OFF_HAND) body.stopUsingItem();
             return false;
         }
         stopMining();
@@ -3866,6 +4829,8 @@ public final class LookoutRunner implements RunPlan.Doer {
             return true;
         }
         if (m instanceof AbstractSkeleton && m.isUsingItem() && !shield.isEmpty() && d > 3D) raiseShield();
+        // o enderman bate forte (7): entre um golpe e outro, perto dele, escudo levantado (o jogador faz assim)
+        else if (m instanceof EnderMan && !shield.isEmpty() && d < 4D && attackWait > 3) raiseShield();
         else if (body.isUsingItem()) body.stopUsingItem();
         if (d > 2.9D) {
             if (creeper && d < 4.5D) {
@@ -3909,8 +4874,12 @@ public final class LookoutRunner implements RunPlan.Doer {
         if (foeFloor == null || foeFloor.distSqr(at) > 4D) foeFloor = at;
         int before = pathStep;
         Boolean r = follow("monstro " + m.getId() + " " + foeFloor.asLong(), nearGoal(foeFloor, 1.5D));
-        if (r == Boolean.FALSE) chase(m.position(), false);
-        else if (pathStep > before) foeStall = Math.min(foeStall, 60); // contornando: andar no caminho também é chegar
+        if (r == Boolean.FALSE) {
+            chase(m.position(), false);
+            // nem caminho tem (o esqueleto do outro lado do buraco): deixa de lado em 2 s, não em 10 (LM 17/12: "ele
+            // pensa demais parado"; no teste ele ficava 12 s parado "indo pra cima" de quem não dava pra alcançar)
+            foeStall = Math.max(foeStall, 160);
+        } else if (pathStep > before) foeStall = Math.min(foeStall, 60); // contornando: andar no caminho também é chegar
     }
 
     /** O golpe: abaixa o escudo, o braço, o dano da arma (correndo, o golpe empurra) e a recarga da arma. */
@@ -3919,6 +4888,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         body.swing(InteractionHand.MAIN_HAND, true);
         body.doHurtTarget(m);
         hits++;
+        food.exhaust(0.1F); // bater dá fome
         float yaw = body.getYRot() * Mth.DEG_TO_RAD;
         if (body.isSprinting() || m instanceof Creeper) m.knockback(0.5D, Mth.sin(yaw), -Mth.cos(yaw)); // o golpe correndo empurra
         attackWait = RunCombat.cooldownOf(weapon);
@@ -4067,7 +5037,10 @@ public final class LookoutRunner implements RunPlan.Doer {
         body.setYBodyRot(yaw);
         body.setSprinting(false);
         float r = yaw * Mth.DEG_TO_RAD; // atrás: só se tem chão (na beira, fica e aguenta)
-        if (safeSpot(body.position().add(Mth.sin(r) * 1.1D, 0D, -Mth.cos(r) * 1.1D))) body.getMoveControl().strafe(-0.6F, 0F);
+        if (safeSpot(body.position().add(Mth.sin(r) * 1.1D, 0D, -Mth.cos(r) * 1.1D))) {
+            body.getMoveControl().strafe(-0.6F, 0F);
+            strafed = true;
+        }
     }
 
     /** Foge correndo e pulando, pro lado contrário. */

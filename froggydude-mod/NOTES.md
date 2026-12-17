@@ -1,4 +1,4 @@
-# Froggydude - v0.7.109: o Lookout3D no Nether: acha a fortaleza pelo instinto e caça blaze até ter as varas (sobre a v0.7.108)
+# Froggydude - v0.7.110: o Lookout3D pensa menos parado, come como jogador e começa a etapa 4 (as pérolas) (sobre a v0.7.109)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,56 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.109):
+O que testar agora (v0.7.110):
+- **Menos tempo parado** (LM 17/12: "Ele pensa demais parado pra começar a fazer algo, em Speedrun, isso vai ser uma
+  desvantagem"). Medido no teste (o mesmo mundo, antes e depois):
+  - A pausa de "pensar" entre uma coisa e outra era de 0,3 a 0,8 s; agora é de 0,05 a 0,15 s, e zero quando ele vai
+    fabricar outra coisa em seguida.
+  - Fabricando várias coisas seguidas, ele não "abre o inventário" de novo a cada uma, e as tábuas do começo saem todas
+    de uma vez (mesa, picareta e gravetos). Da última madeira até começar a cavar: **20 s antes, 8 s agora**.
+  - Olhar em volta: andando (a cabeça vai pros lados e, nos lados, olha pra baixo), não parado. Pra achar pedra ele nem
+    olha: cava direto (pedra é embaixo).
+  - Barulho: ele vira a cabeça pro som andando, sem parar. Só para pra olhar o chiado do creeper, a flecha e a explosão.
+    No Nether, que é barulhento, parar 1 s a cada som era metade do tempo parado.
+  - O que cai no pé dele, o jogo pega sozinho: ele segue pro próximo bloco em vez de esperar.
+  - **Fornalha:** enquanto o ferro funde (13 barras = 2 min 10 s), ele vai atrás do sílex por perto (o do isqueiro da
+    etapa 2) e volta quando o ferro deve estar pronto; ou cava a pedra em volta da fornalha. Com a picareta acabando, ele
+    para e guarda ela pra depois. Sem picareta nenhuma e com pedra no bolso, faz logo a de pedra (não a de madeira).
+  - Monstro que não dá pra alcançar (do outro lado do buraco): ele deixa de lado em 2 s, não em 10.
+  - Item que caiu do outro lado da árvore: ele vai pelo caminho, contornando (reto ele empurrava a árvore 15 s parado).
+  - **A picareta que quebrou** (bug antigo, achado no teste): de tanto cavar, a de pedra quebrava e ele minerava ferro com
+    a de madeira (que não tira nada) pra sempre. Agora, pra minerar, conta a picareta que ele tem na mão de verdade; sem
+    a certa, faz outra de pedra (pedra no bolso ele tem de sobra).
+  - **O túnel que subia e descia** (bug antigo, achado no teste): o rumo do túnel escolhido 10 blocos acima continuava
+    valendo lá embaixo; ele descia até a altura do ferro, subia de torre pro túnel velho, achava que estava alto e
+    descia de novo (4 min nisso). Agora o rumo velho é largado quando ele muda de altura.
+  - No teste: picareta de madeira aos 32 s de jogo (antes 55 s); começa a procurar ferro aos 74 s (antes 121 s).
+- **Nadar como jogador:** na lava e na água ele ia 4 vezes mais devagar que o jogador (o jogo usa a velocidade da
+  criatura como a "força do botão"; o jogador aperta inteiro). Agora ele nada como o jogador.
+- **Quedas: o passinho de lado que sobrava.** Quando travava, ele dava um passinho de lado, e esse "lado" ficava
+  apertado por segundos (o jogo só zera o "pra frente"): ele escorregava de lado mesmo freado na beira, até pra fora da
+  ponte. Achado no rastro de uma queda (o teste agora grava os últimos 16 ticks antes de cada queda). Agora o lado só
+  vale no tick em que ele pede.
+- **Come como jogador** (escolha do LM: "Come como jogador"):
+  - A barra de fome é igual à do jogador, com os 250 de vida dele no lugar dos 20. Correr, pular, bater e apanhar dão
+    fome. De barriga cheia a vida volta devagar (12,5 a cada 4 s, como 1 coração do jogador; mais rápido com saturação).
+    Com a fome em 6 ou menos ele não corre. Com a barra vazia, a fome machuca até a metade da vida.
+  - Ele come com fome, ou machucado e sem a barra cheia, sem briga perto: a comida na mão, o braço, as migalhas e o som
+    do jogo (1,6 s). No teste: "comendo Apple (fome 16/20)" e a barra voltou pra 20.
+  - No mundo normal, com pouca comida no inventário, ele mata a vaca, o porco, a ovelha ou o coelho que passa perto
+    (um por vez) e pega a carne. Galinha não: a carne crua dela dá fome.
+- **Etapa 4, começo: as pérolas e os olhos do Ender** (em andamento):
+  - Com as varas de blaze, ele "sente" pra que lado fica a floresta azul (a distorcida, onde os enderman nascem) e vai.
+  - Lá: vê um enderman e **encara** meio segundo (o truque do jogador: o enderman fica bravo e vem até ele); luta de
+    escudo levantado entre um golpe e outro; pega a pérola. Ouviu um enderman lá embaixo: desce atrás.
+  - Com 12 pérolas, ele faz o pó de blaze e os 12 olhos de uma vez.
+  - **Ainda lento no mundo do teste:** a floresta azul mais perto é pequena, cheia de penhasco e grudada na fortaleza
+    (ele vive brigando com blaze e esqueleto wither); foram 1 ou 2 pérolas em 7 min. É o próximo a melhorar, antes de
+    voltar pelo portal, das camas e da fortaleza do End.
+- **No celular:** ver se o jogo engasga no Nether: ele agora vê criaturas até 48 blocos (antes 32), e no Nether até
+  40 blocos mesmo no escuro (antes só 20).
+
+O que tinha pra testar na v0.7.109:
 - **Etapa 3: a fortaleza do Nether e as varas de blaze** (LM 16/12: "Desde ir até o nether até achar a fortaleza...";
   escolha do LM: "Instinto de speedrunner"):
   - Chegando no Nether, ele olha em volta e "sente" pra que lado fica a fortaleza mais perto. O pensamento diz, por
