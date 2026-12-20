@@ -234,6 +234,14 @@ public final class LookoutRunner implements RunPlan.Doer {
      */
     @SubscribeEvent
     public static void onDrops(LivingDropsEvent event) {
+        if (verbose && !RUNNERS.isEmpty() && event.getEntity() instanceof EnderMan en && event.getSource().getEntity() != null) {
+            LookoutRunner k = RUNNERS.get(event.getSource().getEntity().getUUID());
+            if (k != null) { // TESTE: quantos enderman ele mata e quantas pérolas caem (o ritmo das pérolas)
+                int n = 0;
+                for (ItemEntity it : event.getDrops()) if (it.getItem().is(Items.ENDER_PEARL)) n += it.getItem().getCount();
+                System.out.println("[RUN] " + k.age + " matei um enderman: soltou " + n + " pérola(s)");
+            }
+        }
         if (RUNNERS.isEmpty() || !(event.getEntity() instanceof Blaze dead) || event.isRecentlyHit()) return;
         if (!(dead.level() instanceof ServerLevel sl)) return;
         Entity killer = event.getSource().getEntity();
@@ -1039,7 +1047,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         System.out.println("[RUN] " + age + " caindo! de " + (lastGround == null ? "?" : String.format(java.util.Locale.ROOT,
                 "%.2f,%.2f,%.2f", lastGround.x, lastGround.y, lastGround.z)) + " ato=" + (idleAct() ? "livre" : "do mod dele")
                 + " luta=" + fighting + " olhando=" + attend + " objetivo=" + (objective == null ? "-" : objective.name())
-                + " passo=" + (st == null ? "-" : kindName(st.kind()) + " " + st.feet().toShortString()) + " perto:" + sb);
+                + " passo=" + (st == null ? "-" : kindName(st.kind()) + " " + st.feet().toShortString()) + " perto:" + sb
+                + " | último bloco quebrado: " + (lastBroke == null ? "-" : lastBroke.toShortString() + " há " + (age - lastBrokeAge)
+                + " ticks (" + lastBrokeWhy + ")"));
         // TESTE: os últimos ticks antes da queda (pra achar o que empurrou ele pra fora)
         for (int i = 0; i < TRAIL; i++) {
             String line = trail[(trailAt + i) % TRAIL];
@@ -1047,6 +1057,11 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
     }
 
+    // TESTE: o último bloco que ele quebrou (o chão que some debaixo dele?)
+    @Nullable
+    private BlockPos lastBroke;
+    private int lastBrokeAge;
+    private String lastBrokeWhy = "";
     // TESTE: o rastro dos últimos ticks (posição, velocidade, chão, motivo, passo, pra onde a perna vai)
     private static final int TRAIL = 16;
     private final String[] trail = new String[TRAIL];
@@ -1574,6 +1589,10 @@ public final class LookoutRunner implements RunPlan.Doer {
             stuckTicks = 0;
             return true;
         }
+    }
+
+    private static long cell16(BlockPos p) {
+        return ((long) (p.getX() >> 4) << 32) ^ ((p.getZ() >> 4) & 0xffffffffL);
     }
 
     private static long cell(BlockPos p) {
@@ -2684,6 +2703,21 @@ public final class LookoutRunner implements RunPlan.Doer {
         return new HuntEndermen(want);
     }
 
+    /** As casas de 16x16 da floresta por onde ele já passou varrendo (fica no cérebro: a caça que recomeça continua). */
+    private final Set<Long> swept = new HashSet<>();
+    /** Já chegou numa floresta distorcida boa (a caça que recomeça não viaja de novo). */
+    private boolean forestReached;
+
+    /** Está numa floresta distorcida de verdade (não um pedacinho): 6 dos 9 pontos em volta, de 16 em 16, são dela. */
+    private boolean goodForestHere() {
+        if (!inWarped(body.blockPosition())) return false;
+        int n = 0;
+        for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) if (inWarped(body.blockPosition().offset(i * 16, 0, j * 16))) n++;
+        }
+        return n >= 6;
+    }
+
     /** O enderman que ele escolheu caçar (o {@link #pickFoe} trata como briga, mesmo sem o enderman vir nele). */
     @Nullable
     private Mob prey;
@@ -2702,9 +2736,18 @@ public final class LookoutRunner implements RunPlan.Doer {
         warpedLooked = true;
         long t0 = System.nanoTime();
         try {
-            var found = sl.findClosestBiome3d(h -> h.is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST), body.blockPosition(),
-                    768, 32, 64);
-            if (found != null) warped = found.getFirst().atY(body.getBlockY());
+            // (LM 17/12: "pérolas mais rápidas") a mais perto era pequena, cheia de penhasco e colada na fortaleza: ele
+            // vivia brigando com blaze e esqueleto e saía 1 pérola em 7 min. O speedrunner escolhe uma floresta grande e
+            // longe da fortaleza: aqui, as florestas em volta (o bioma de 24 em 24 blocos, em dois andares), a maior
+            // pela distância, longe da fortaleza
+            BlockPos fort = fortressHint != null ? fortressHint
+                    : sl.getServer().getWorldData().worldGenOptions().generateStructures() ? nearestFortress(sl, body.blockPosition()) : null;
+            warped = bestWarpedForest(sl, body.blockPosition(), fort);
+            if (warped == null) {
+                var found = sl.findClosestBiome3d(h -> h.is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST),
+                        body.blockPosition(), 768, 32, 64);
+                if (found != null) warped = found.getFirst().atY(body.getBlockY());
+            }
         } catch (RuntimeException e) {
             LOGGER.warn("[FroggyDude] Lookout3D jogando: não deu pra sentir a floresta distorcida", e);
         }
@@ -2714,8 +2757,137 @@ public final class LookoutRunner implements RunPlan.Doer {
         return warped;
     }
 
+    /**
+     * A melhor floresta distorcida em volta (até 384 blocos): o bioma do jogo amostrado de 24 em 24 blocos (no Nether ele
+     * não muda com a altura), as manchas juntas (vizinhas), nota = tamanho / (1 + distância / 150), e a mancha com
+     * o meio a menos de 80 blocos da fortaleza vale um quarto. Devolve o ponto da mancha mais perto do meio dela.
+     */
+    @Nullable
+    static BlockPos bestWarpedForest(ServerLevel sl, BlockPos from, @Nullable BlockPos fortress) {
+        final int step = 24, r = 16; // 33 x 33 pontos
+        var source = sl.getChunkSource().getGenerator().getBiomeSource();
+        var sampler = sl.getChunkSource().randomState().sampler();
+        int n = 2 * r + 1;
+        int[] yOf = new int[n * n];
+        boolean[] warpedAt = new boolean[n * n];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                int x = from.getX() + (i - r) * step, z = from.getZ() + (j - r) * step;
+                // (no Nether o bioma não muda com a altura: uma amostra basta; a altura guardada é a dele)
+                if (source.getNoiseBiome(x >> 2, from.getY() >> 2, z >> 2, sampler).is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST)) {
+                    warpedAt[i * n + j] = true;
+                    yOf[i * n + j] = from.getY();
+                }
+            }
+        }
+        boolean[] seen = new boolean[n * n];
+        BlockPos best = null;
+        double bestScore = 0D;
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<>();
+        List<Integer> blob = new java.util.ArrayList<>();
+        for (int start = 0; start < n * n; start++) {
+            if (!warpedAt[start] || seen[start]) continue;
+            blob.clear();
+            queue.add(start);
+            seen[start] = true;
+            double cx = 0D, cz = 0D;
+            while (!queue.isEmpty()) {
+                int c = queue.poll();
+                blob.add(c);
+                cx += c / n;
+                cz += c % n;
+                int ci = c / n, cj = c % n;
+                int[][] nb = {{ci + 1, cj}, {ci - 1, cj}, {ci, cj + 1}, {ci, cj - 1}};
+                for (int[] q : nb) {
+                    if (q[0] < 0 || q[0] >= n || q[1] < 0 || q[1] >= n) continue;
+                    int k = q[0] * n + q[1];
+                    if (warpedAt[k] && !seen[k]) {
+                        seen[k] = true;
+                        queue.add(k);
+                    }
+                }
+            }
+            cx /= blob.size();
+            cz /= blob.size();
+            // o ponto da mancha mais perto do meio dela (o meio de uma mancha torta pode cair fora dela)
+            int core = blob.get(0);
+            double coreD = Double.MAX_VALUE;
+            for (int c : blob) {
+                double d = (c / n - cx) * (c / n - cx) + (c % n - cz) * (c % n - cz);
+                if (d < coreD) {
+                    coreD = d;
+                    core = c;
+                }
+            }
+            BlockPos at = new BlockPos(from.getX() + (core / n - r) * step, yOf[core], from.getZ() + (core % n - r) * step);
+            double dist = Math.sqrt(at.distSqr(from.atY(at.getY())));
+            double score = blob.size() / (1D + dist / 150D);
+            if (fortress != null && Math.sqrt(at.distSqr(fortress.atY(at.getY()))) < 80D) score *= 0.25D;
+            if (score > bestScore) {
+                bestScore = score;
+                best = at;
+            }
+        }
+        return best;
+    }
+
     private boolean inWarped(BlockPos p) {
         return level.getBiome(p).is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST);
+    }
+
+    /** Os enderman em volta dele que um PC com a configuração padrão teria na floresta distorcida (LM 17/12). */
+    private static final int ENDER_POP = 8;
+
+    /**
+     * (LM 17/12: "Nascer como no PC") Com a distância de simulação baixa (o celular, o teste), o jogo faz nascer bicho só
+     * nos pedaços bem perto do jogador e o limite de monstros cai junto (com 4: uns 19 no lugar de 70): na floresta
+     * distorcida ficavam 1 a 5 enderman em volta dele e as pérolas levavam 15 a 20 min. Aqui, caçando na floresta, um
+     * enderman a cada 5 s no máximo até ter 8 em 64 blocos, do jeito que o jogo faria: no bioma da floresta, a 24 a 48
+     * blocos dele, fora da vista dele e longe de jogador, num chão que passa nas regras de nascer do próprio jogo (luz,
+     * bloco, espaço). Achar, encarar e matar continua com ele.
+     */
+    private void topUpEndermen() {
+        if (!(level instanceof ServerLevel sl) || !sl.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)) return;
+        if (sl.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) return;
+        int have = level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(64D, 32D, 64D)).size();
+        if (have >= ENDER_POP) return;
+        Vec3 eye = body.getEyePosition();
+        for (int tries = 0; tries < 12; tries++) {
+            double ang = rng.nextDouble() * Math.PI * 2D, dist = 24D + rng.nextDouble() * 24D;
+            int x = Mth.floor(body.getX() + Math.cos(ang) * dist), z = Mth.floor(body.getZ() + Math.sin(ang) * dist);
+            if (!level.isLoaded(new BlockPos(x, body.getBlockY(), z))) continue;
+            // um chão perto da altura dele (o Nether é em andares: o andar dele, uns 12 pra cima ou pra baixo)
+            BlockPos spot = null;
+            for (int dy = 0; dy <= 12 && spot == null; dy++) {
+                for (int sign : new int[] {1, -1}) {
+                    BlockPos p = new BlockPos(x, body.getBlockY() + dy * sign, z);
+                    if (!net.minecraft.world.entity.SpawnPlacements.checkSpawnRules(net.minecraft.world.entity.EntityType.ENDERMAN, sl,
+                            net.minecraft.world.entity.MobSpawnType.NATURAL, p, sl.getRandom())) continue;
+                    if (!sl.noCollision(net.minecraft.world.entity.EntityType.ENDERMAN.getAABB(p.getX() + 0.5D, p.getY(), p.getZ() + 0.5D))) continue;
+                    if (!level.getBlockState(p.below()).isFaceSturdy(level, p.below(), Direction.UP)) continue;
+                    spot = p;
+                    break;
+                }
+            }
+            if (spot == null || !inWarped(spot) || !sl.isPositionEntityTicking(spot)) continue; // (pedaço parado: congelado)
+            Vec3 at = Vec3.atBottomCenterOf(spot);
+            if (sl.getNearestPlayer(at.x, at.y, at.z, 24D, false) != null) continue; // perto de jogador o jogo não faz nascer
+            // fora da vista dele (nascer na frente dele não é o jogo; atrás da árvore, sim)
+            if (RunSenses.inView(eye, body.getYHeadRot(), body.getXRot(), at.add(0D, 1.5D, 0D))
+                    && level.clip(new ClipContext(eye, at.add(0D, 1.5D, 0D), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, body))
+                    .getType() == HitResult.Type.MISS) continue;
+            EnderMan e = net.minecraft.world.entity.EntityType.ENDERMAN.create(sl);
+            if (e == null) return;
+            e.moveTo(at.x, at.y, at.z, rng.nextFloat() * 360F, 0F);
+            if (!e.checkSpawnObstruction(sl)) {
+                e.discard();
+                continue;
+            }
+            e.finalizeSpawn(sl, sl.getCurrentDifficultyAt(spot), net.minecraft.world.entity.MobSpawnType.NATURAL, null, null);
+            sl.addFreshEntity(e);
+            if (verbose) System.out.println("[RUN] " + age + " nasceu um enderman (como no PC) em " + spot.toShortString() + " (tinha " + have + ")");
+            return;
+        }
     }
 
     /** O enderman que ele ouviu (o "vwoop" e o grunhido se ouvem atrás da árvore) nos últimos 10 s, o mais perto. */
@@ -2812,6 +2984,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         @Nullable
         BlockPos roam;
         int roams, heardId = -1, stare, staredAt = -1, waitStare, lowWait;
+        float roamYaw;
+        @Nullable
+        Float lastRoamYaw;
         boolean told;
 
         HuntEndermen(int want) {
@@ -2841,6 +3016,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             if (fetchDrop(st -> st.is(Items.ENDER_PEARL), "a pérola do Ender") == null) return null;
             long now = level.getGameTime();
+            if (age % 100 == 0 && inNether() && inWarped(body.blockPosition())) topUpEndermen();
             if (verbose && age % 400 == 0) { // TESTE: quantos enderman existem perto (nascendo pouco ou ele não vendo?)
                 var all = level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(64D, 32D, 64D));
                 int near = 0, seen = 0;
@@ -2850,8 +3026,7 @@ public final class LookoutRunner implements RunPlan.Doer {
                         near++;
                         Vec3 c = en.position().add(0D, en.getBbHeight() * 0.6D, 0D);
                         boolean view = RunSenses.inView(eye, body.getYHeadRot(), body.getXRot(), c);
-                        boolean clear = level.clip(new ClipContext(eye, en.getEyePosition(), ClipContext.Block.VISUAL,
-                                ClipContext.Fluid.NONE, body)).getType() == HitResult.Type.MISS;
+                        boolean clear = RunSenses.visible(level, eye, en, c, body);
                         System.out.println(String.format(java.util.Locale.ROOT, "[RUN]     enderman a %.0f (dy %.0f) na-vista=%s livre=%s",
                                 body.distanceTo(en), en.getY() - body.getY(), view, clear));
                     }
@@ -2943,7 +3118,12 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             // procura: no Nether, a floresta distorcida; no mundo normal, anda (de noite eles aparecem)
             BlockPos forest = inNether() ? warpedForest() : null;
-            if (forest != null && !inWarped(body.blockPosition()) && roams == 0) {
+            // vai até a floresta escolhida (não para no pedacinho de floresta do caminho). Não vai se já chegou numa (a caça que
+            // recomeça não volta pro meio dela) nem se já está numa floresta boa (a maior lá longe não vale largar essa)
+            double toForest = forest == null ? 0D : Math.sqrt(forest.distSqr(body.blockPosition().atY(forest.getY())));
+            if (forest != null && !forestReached && (toForest <= 24D || goodForestHere())) forestReached = true;
+            if (forestReached) roams = Math.max(roams, 1);
+            if (forest != null && toForest > 24D && roams == 0) {
                 if (trek == null) {
                     trek = new Trek(forest);
                     double dx = forest.getX() - body.getX(), dz = forest.getZ() - body.getZ();
@@ -2955,6 +3135,7 @@ public final class LookoutRunner implements RunPlan.Doer {
                 if (r != null) { // chegou na beira dela (ou não chega lá): procura dali, sem recomeçar a viagem
                     trek = null;
                     roams = 1;
+                    forestReached = true;
                 }
                 return null;
             }
@@ -2963,18 +3144,39 @@ public final class LookoutRunner implements RunPlan.Doer {
                 told = true;
                 think(inNether() && forest != null ? "cheguei na floresta distorcida: procurando enderman" : "procurando enderman");
             }
-            if (roam == null) { // um trecho pra um lado (dentro da floresta, se der), olhando em volta andando
-                for (int k = 0; k < 8 && roam == null; k++) {
-                    float yaw = rng.nextFloat() * 360F;
+            if (roam == null) {
+                // varre a floresta como o jogador: um trecho de 28 blocos pro lado que ele ainda não viu (a casa de 16x16
+                // por onde passou vale menos), dentro da floresta, sem voltar pelo mesmo caminho; olha em volta andando.
+                // (Sorteando 20 blocos pra um lado qualquer ele voltava muito pelo mesmo lugar: no teste, 10 a 13 enderman
+                // a até 64 blocos e 2 min sem achar nenhum)
+                swept.add(cell16(body.blockPosition()));
+                double best = -1E9D;
+                for (int k = 0; k < 12; k++) {
+                    float yaw = k * 30F + rng.nextFloat() * 10F;
                     Vec3 d = Vec3.directionFromRotation(0F, yaw);
-                    BlockPos p = BlockPos.containing(body.getX() + d.x * 20D, body.getY(), body.getZ() + d.z * 20D);
-                    if (forest == null || inWarped(p) || k == 7) roam = p;
+                    BlockPos p = BlockPos.containing(body.getX() + d.x * 28D, body.getY(), body.getZ() + d.z * 28D);
+                    double score = rng.nextDouble() * 2D;
+                    if (forest != null && !inWarped(p)) score -= 20D;
+                    if (swept.contains(cell16(p))) score -= 8D;
+                    BlockPos mid = BlockPos.containing(body.getX() + d.x * 14D, body.getY(), body.getZ() + d.z * 14D);
+                    if (swept.contains(cell16(mid))) score -= 4D;
+                    if (lastRoamYaw != null && Math.abs(Mth.wrapDegrees(yaw - lastRoamYaw - 180F)) < 40F) score -= 6D; // não volta
+                    if (score > best) {
+                        best = score;
+                        roam = p;
+                        roamYaw = yaw;
+                    }
                 }
+                lastRoamYaw = roamYaw;
                 glanceWhileWalking();
                 roams++;
             }
             Boolean r = follow("rondando " + roam.asLong(), xzGoal(roam, 3D));
-            if (r != null) roam = null;
+            if (r != null) {
+                swept.add(cell16(roam));
+                roam = null;
+            }
+            if (age % 40 == 0) swept.add(cell16(body.blockPosition()));
             return null;
         }
     }
@@ -4026,6 +4228,11 @@ public final class LookoutRunner implements RunPlan.Doer {
             default -> -0.6D;
         };
         Vec3 eye = body.getEyePosition();
+        if (threatTicks > 0 && threatLook != null) { // de escudo pro blaze que vai atirar (andando)
+            threatTicks--;
+            lookAt(threatLook, 45F);
+            return;
+        }
         if (soundLookTicks > 0 && soundLook != null) { // virou a cabeça pro barulho (andando)
             lookAt(soundLook, 35F);
             soundLooked = true;
@@ -4331,6 +4538,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         progress = 0F;
         blocksBroken++;
         food.exhaust(0.005F);
+        lastBroke = pos.immutable();
+        lastBrokeAge = age;
+        lastBrokeWhy = why + " " + (objective == null ? "-" : objective.getClass().getSimpleName());
         for (Direction d : Direction.values()) senses.notice(level, pos.relative(d));
         nudges = 0;
         return pos.equals(target) ? Boolean.TRUE : null;
@@ -4697,6 +4907,9 @@ public final class LookoutRunner implements RunPlan.Doer {
             double d = body.distanceTo(m);
             boolean coming = m.getTarget() == body || (recent && m == hurtBy);
             if (m instanceof EnderMan && !coming && m != prey) continue; // enderman: não olha, não mexe (menos o que ele caça)
+            // blaze fora da caça de vara: o speedrunner não para pra brigar com o que voa longe (no teste: 1 min e meio
+            // brigando com blaze, já com as varas); segue andando e aguenta a bola de fogo. Colado nele, bate
+            if (m instanceof Blaze && !(objective instanceof HuntBlazes) && d > 3.5D) continue;
             if ((m instanceof ZombifiedPiglin || m instanceof AbstractPiglin) && !coming) continue; // neutros: deixa quieto
             boolean fuse = m instanceof Creeper && fuseKnown(c, m, now);
             // só briga com o que está vendo: o que só ouviu atrás da parede ele olha (noticeSounds), não sai batendo na
@@ -4715,7 +4928,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
         }
         if (best == null && recent && hurtBy instanceof Mob hm && hm.isAlive() && body.distanceTo(hm) < 16D
-                && !(hm instanceof FroggydudeEntity)) {
+                && !(hm instanceof FroggydudeEntity) && !(hm instanceof Blaze && !(objective instanceof HuntBlazes) && body.distanceTo(hm) > 3.5D)) {
             best = hm;
         }
         return best;
@@ -4781,6 +4994,15 @@ public final class LookoutRunner implements RunPlan.Doer {
         ItemStack shield = inv.first(s -> s.getItem() instanceof ShieldItem);
         holdOff(shield);
         if (foe == null) {
+            // o blaze que ele não persegue (fora da caça de vara) mas que vai atirar nele: escudo levantado, virado pra ele,
+            // e segue andando (o jogador faz assim; sem isso ele tomava bola de fogo atrás de bola de fogo)
+            Blaze shooter = shield.isEmpty() ? null : threateningBlaze();
+            if (shooter != null) {
+                raiseShield();
+                threatLook = shooter.getBoundingBox().getCenter();
+                threatTicks = 3;
+                return false;
+            }
             // baixa o escudo (a mão esquerda); comendo (a direita), segue comendo
             if (body.isUsingItem() && body.getUsedItemHand() == InteractionHand.OFF_HAND) body.stopUsingItem();
             return false;
@@ -5025,6 +5247,28 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         return false; // mais de 3 blocos de queda: a beira
     }
+
+    /** O blaze a até 24 blocos que está mirando nele (ou acabou de acertar) e vai atirar (ele "acende"). */
+    @Nullable
+    private Blaze threateningBlaze() {
+        LivingEntity hurtBy = body.getLastHurtByMob();
+        boolean recent = body.tickCount - body.getLastHurtByMobTimestamp() < 60;
+        Blaze best = null;
+        double bestD = 24D * 24D;
+        for (Blaze b : level.getEntitiesOfClass(Blaze.class, body.getBoundingBox().inflate(24D))) {
+            if (!b.isAlive() || !b.isOnFire() || !(b.getTarget() == body || recent && hurtBy == b)) continue;
+            double d = b.distanceToSqr(body);
+            if (d < bestD) {
+                best = b;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    @Nullable
+    private Vec3 threatLook;
+    private int threatTicks;
 
     private void raiseShield() {
         if (body.getOffhandItem().getItem() instanceof ShieldItem && !body.isUsingItem()) body.startUsingItem(InteractionHand.OFF_HAND);

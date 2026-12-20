@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (17/12): o Lookout3D jogando até as varas de blaze e começando as pérolas (0.7.110)
+## Agora (17/12): o Lookout3D jogando até as varas de blaze e caçando as pérolas (0.7.111)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.110; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.111; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -152,6 +152,27 @@ commitar"):
 - Medido: etapa 1 em ~6 min numa rodada (picareta de madeira 32-35 s, ferro procurado 74-82 s); noutra, o túnel achou
   pouco ferro (5 de 13 em 10 min): achar ferro (e precisar de 13) é o próximo gargalo da etapa 1. Pérolas no mundo do
   teste: 1-2 em 7 min (floresta pequena, penhascos, colada na fortaleza): falta melhorar.
+
+**0.7.111** (LM 17/12: "Um lookout3d fazendo Speedrun de verdade. Rápido"; "Pérolas mais rápidas"; "Nascer como no PC"):
+- `RunPlan`: GOALS sem IRON_PICK/IRON_SWORD (STAGE2 5, STAGE3 10, STAGE4 12), `IRON_TOTAL` 8 (as Things ficam, pelas
+  ordinais salvas).
+- `bestWarpedForest`: bioma do jogo (`getNoiseBiome`) em grade de 24 blocos, raio 384 (no Nether o bioma não muda com a
+  altura: uma amostra), manchas por vizinhança, nota tamanho/(1+dist/150), um quarto perto (<80) da fortaleza; volta o
+  ponto da mancha mais perto do meio dela (2-15 ms). A viagem vai até 24 blocos desse ponto; não viaja se já está numa
+  floresta boa (`goodForestHere`: 6 de 9 pontos de 16 em 16) ou se já chegou (`forestReached`, no cérebro, com o `swept`).
+- `topUpEndermen` (a cada 100 ticks, caçando na floresta): até 8 enderman em 64 blocos, 1 por vez, 24-48 blocos dele,
+  `SpawnPlacements.checkSpawnRules` NATURAL, `noCollision`, chão firme, bioma da floresta, sem jogador a 24, fora da
+  vista dele; `finalizeSpawn` NATURAL. Medido: a distância de simulação 4 deixava 1-5 enderman (limite de monstros
+  ~19); com isso, 7-13.
+- `RunSenses.visible`: além da cabeça e do meio, o alto, a perna e os dois lados (o enderman entre os fungos).
+- Ronda varrendo (`swept`, casas 16x16; 12 rumos de 28 blocos, sem voltar, dentro da floresta).
+- `pickFoe`: blaze a mais de 3,5 fora do `HuntBlazes` não é briga (nem o que acabou de acertar ele); o que mira nele e
+  "acende" (`threateningBlaze`) faz ele levantar o escudo virado pra ele andando (`threatLook` no `lookAhead`).
+- `topUpEndermen` só em pedaço que roda entidade (`isPositionEntityTicking`: no celular, o pedaço carregado e parado
+  deixaria enderman congelado ocupando a vaga).
+- Log de teste: "matei um enderman: soltou N pérola(s)", último bloco quebrado no "caindo!".
+- Medido: um enderman a cada ~27 s (8 mortos, 2 pérolas: azar; a chance é 1/2). Achado: o enderman pega o nylium
+  debaixo dele (queda pro mar de lava; ele nada até a margem).
 
 **Próximo (LM 17/12: "começa a desenvolver a reta final (the end até a derrota do dragon). E em seguida um manhunt"):**
 - Uma etapa por vez, com vídeo de cada (escolha do LM). Etapa 4: pérolas caçando enderman (floresta warped do Nether se

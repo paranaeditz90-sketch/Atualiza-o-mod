@@ -1,4 +1,4 @@
-# Froggydude - v0.7.110: o Lookout3D pensa menos parado, come como jogador e começa a etapa 4 (as pérolas) (sobre a v0.7.109)
+# Froggydude - v0.7.111: o Lookout3D mais speedrunner: menos ferro, pérolas mais rápidas (sobre a v0.7.110)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,30 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.110):
+O que testar agora (v0.7.111) (LM 17/12: "o que quero é: Um lookout3d fazendo Speedrun de verdade. Rápido. Porque o
+FroggyDude mod não espera"):
+- **Menos ferro:** ele não faz mais a picareta nem a espada de ferro (o speedrunner não faz: a de pedra dá conta, e
+  quando quebra ele faz outra). São 8 barras no lugar de 13 (os dois baldes, o escudo e o isqueiro): menos túnel e
+  50 s a menos de fornalha.
+- **Pérolas mais rápidas** (escolha do LM: "Pérolas mais rápidas" e "Nascer como no PC"):
+  - Ele escolhe a floresta azul: não a mais perto, mas a maior pela distância e longe da fortaleza. Se ele já está numa
+    floresta azul boa, fica nela; se a caça recomeça, continua de onde estava (não volta pro meio).
+  - Varre a floresta pro lado que ainda não viu, em trechos de 28 blocos (antes sorteava e voltava pelo mesmo lugar).
+  - Os olhos dele veem um pedaço do bicho (a perna, o ombro, o alto da cabeça) entre os fungos, não só a cabeça e o
+    meio do corpo.
+  - **Enderman como no PC:** com a distância de simulação baixa (o celular), o jogo faz nascer bem menos bicho. Com ele
+    caçando na floresta azul, o mod completa até 8 enderman em volta dele (como um PC padrão teria): um a cada 5 s no
+    máximo, longe dele (24 a 48 blocos), fora da vista dele, longe de jogador e só onde o jogo deixaria nascer. Achar,
+    encarar e matar continua com ele.
+  - Fora da caça de vara, blaze voando longe não é briga: ele segue andando, de escudo levantado virado pro blaze quando
+    ele vai atirar (no teste ficava 1 min e meio brigando com blaze, já com as varas).
+  - No teste: um enderman a cada ~27 s; com a pérola caindo metade das vezes, as 12 levam uns 12 min (antes, 1 pérola a
+    cada 4-6 min).
+- **No celular:** a escolha da floresta roda uma vez (2 a 15 ms no PC; ver se engasga).
+- Uma coisa do jogo que pode aparecer: o enderman pega o bloco do chão da floresta (o nylium) e, se for o bloco embaixo
+  do Lookout3D, ele cai (no teste caiu no mar de lava e nadou até a margem).
+
+O que tinha pra testar na v0.7.110:
 - **Menos tempo parado** (LM 17/12: "Ele pensa demais parado pra começar a fazer algo, em Speedrun, isso vai ser uma
   desvantagem"). Medido no teste (o mesmo mundo, antes e depois):
   - A pausa de "pensar" entre uma coisa e outra era de 0,3 a 0,8 s; agora é de 0,05 a 0,15 s, e zero quando ele vai

@@ -32,10 +32,10 @@ import java.util.function.Predicate;
  * pra cada uso. O caminho (da meta até o passo) aparece no pensamento ("plano: picareta de ferro > barra de ferro 3 >
  * ferro bruto 3").
  *
- * <p>As metas vão até a etapa 3: o ferro (picareta, balde, espada, escudo), o portal de balde (o segundo balde, o
- * isqueiro, o balde de água, o portal aceso com lava + água, e entrar no Nether) e a fortaleza do Nether (achar pelo
- * instinto e caçar blaze até ter as varas). As próximas (as pérolas, a fortaleza do End, o dragão) entram aqui como
- * coisas novas na árvore.</p>
+ * <p>As metas vão até a etapa 4: o ferro (balde e escudo; sem picareta e espada de ferro, como o speedrunner), o portal
+ * de balde (o segundo balde, o isqueiro, o balde de água, o portal aceso com lava + água, e entrar no Nether), a fortaleza
+ * do Nether (achar pelo instinto e caçar blaze até ter as varas) e as pérolas e os olhos do Ender. As próximas (a
+ * fortaleza do End, o dragão) entram aqui como coisas novas na árvore.</p>
  */
 final class RunPlan {
 
@@ -83,13 +83,16 @@ final class RunPlan {
      * As metas, em ordem: a etapa 1 (o começo de uma speedrun até o ferro), a 2 (o portal de balde e entrar no Nether) e
      * a 3 (a fortaleza do Nether e as varas de blaze).
      */
-    static final Thing[] GOALS = {Thing.WOOD_PICK, Thing.STONE_PICK, Thing.STONE_SWORD, Thing.IRON_PICK, Thing.BUCKET,
-            Thing.IRON_SWORD, Thing.SHIELD,
+    static final Thing[] GOALS = {Thing.WOOD_PICK, Thing.STONE_PICK, Thing.STONE_SWORD, Thing.BUCKET, Thing.SHIELD,
             Thing.BUCKET2, Thing.FLINT_STEEL, Thing.WATER_BUCKET, Thing.PORTAL, Thing.NETHER,
             Thing.FORTRESS, Thing.BLAZE_ROD,
             Thing.PEARL, Thing.EYE};
-    /** Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde; a 3, na fortaleza; a 4, nas pérolas). */
-    private static final int STAGE2 = 7, STAGE3 = 12, STAGE4 = 14;
+    /**
+     * Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde; a 3, na fortaleza; a 4, nas pérolas).
+     * (v0.7.111, LM 17/12: "Um lookout3d fazendo Speedrun de verdade. Rápido") sem a picareta e a espada de ferro: o
+     * speedrunner não faz (a de pedra dá conta, e quebrou ele faz outra); são 5 barras a menos pra minerar e fundir.
+     */
+    private static final int STAGE2 = 5, STAGE3 = 10, STAGE4 = 12;
     /** As varas de blaze que a etapa junta (12 olhos do Ender = 12 pós; 7 varas dão 14, com sobra). */
     static final int RODS = 7;
     /**
@@ -99,10 +102,10 @@ final class RunPlan {
     static final int EYES = 12;
 
     /**
-     * Barras de ferro que as duas etapas usam (picareta 3, dois baldes 6, espada 2, escudo 1, isqueiro 1): funde tudo de
-     * uma vez, como o speedrunner (não volta na fornalha).
+     * Barras de ferro que as duas etapas usam (dois baldes 6, escudo 1, isqueiro 1): funde tudo de uma vez, como o
+     * speedrunner (não volta na fornalha). Era 13, com a picareta e a espada de ferro.
      */
-    static final int IRON_TOTAL = 13;
+    static final int IRON_TOTAL = 8;
     /**
      * O jogador junta material de uma vez, não um pouco pra cada coisa: troncos pra etapa (6 = 24 tábuas: mesa,
      * gravetos, escudo, combustível) e pedra (13 = picareta, espada e fornalha, com sobra).

@@ -264,7 +264,7 @@ final class RunSenses {
             if (d > 1.8D) {
                 if (!inView(eye, yaw, pitch, c) && !inView(eye, yaw, pitch, e.getEyePosition())) continue;
                 if (d > sightRange(level, e)) continue;
-                if (!clear(level, eye, e.getEyePosition(), body) && !clear(level, eye, c, body)) continue;
+                if (!visible(level, eye, e, c, body)) continue;
             }
             mem.saw(e, now, doing(e, body));
         }
@@ -294,6 +294,22 @@ final class RunSenses {
         // passava por eles na floresta distorcida
         if (level.dimensionType().ambientLight() > 0F) r = Math.max(r, 40D);
         return r;
+    }
+
+    /**
+     * Dá pra ver um pedaço dela? O jogador vê o enderman pela perna ou pelo ombro, no vão entre dois fungos: além da
+     * cabeça e do meio do corpo, o alto, a perna e os dois lados (no teste ele não via nenhum dos 2 a 4 enderman a menos
+     * de 40 blocos na floresta distorcida: a linha até a cabeça e até o meio passava pelo fungo).
+     */
+    static boolean visible(Level level, Vec3 eye, LivingEntity e, Vec3 mid, Entity self) {
+        if (clear(level, eye, e.getEyePosition(), self) || clear(level, eye, mid, self)) return true;
+        double h = e.getBbHeight(), w = e.getBbWidth() * 0.45D;
+        Vec3 base = e.position();
+        Vec3 side = new Vec3(mid.z - eye.z, 0D, eye.x - mid.x);
+        side = side.lengthSqr() < 1.0E-6D ? Vec3.ZERO : side.normalize().scale(w);
+        Vec3[] pts = {base.add(0D, h * 0.95D, 0D), base.add(0D, h * 0.2D, 0D), mid.add(side), mid.subtract(side)};
+        for (Vec3 p : pts) if (clear(level, eye, p, self)) return true;
+        return false;
     }
 
     private static boolean clear(Level level, Vec3 from, Vec3 to, Entity self) {
