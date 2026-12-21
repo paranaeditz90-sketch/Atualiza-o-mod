@@ -62,6 +62,11 @@ final class RunPath {
         default boolean avoid(BlockPos feet) {
             return false;
         }
+
+        /** De quantos blocos ele pode cair (sem cavar: o buraco, o barranco). O jogador, 3 (mais machuca). */
+        default int maxDrop() {
+            return 3;
+        }
     }
 
     final List<Step> steps;
@@ -301,7 +306,7 @@ final class RunPath {
                 }
                 // cair 2 ou 3 (sem cavar: só se o buraco já está lá)
                 if (!standable(b0.below()) && passable(b0) && passable(b0.above())) {
-                    for (int k = 1; k <= 3; k++) {
+                    for (int k = 1; k <= costs.maxDrop(); k++) {
                         BlockPos t = b0.below(k);
                         if (!passable(t)) break;
                         if (k >= 2 && standable(t.below()) && !submerged(t)) {
@@ -323,7 +328,7 @@ final class RunPath {
                         double risk = lavaRisk(under);
                         if (risk < INF) out.add(under.immutable(), DOWN, STEP + 1D + c + risk);
                     } else if (passable(under.below())) {
-                        for (int k = 2; k <= 4; k++) {
+                        for (int k = 2; k <= Math.max(4, costs.maxDrop() + 1); k++) {
                             BlockPos t = a.below(k);
                             if (!passable(t)) break;
                             if (standable(t.below()) && !submerged(t)) {

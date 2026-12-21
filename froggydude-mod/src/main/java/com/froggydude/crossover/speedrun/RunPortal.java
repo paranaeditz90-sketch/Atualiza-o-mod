@@ -92,6 +92,23 @@ final class RunPortal {
             return p.relative(front);
         }
 
+        /**
+         * Os lugares onde a água pode ir pra lava de p virar obsidiana, o de costume primeiro: em cima e dos lados (embaixo
+         * não vale, a regra do jogo), fora da moldura (no vão do meio pode: a água ele pega de volta). Na caverna o de
+         * costume pode ser pedra com lava do lado, que ele não cava: ele largava a moldura com 9 de 10.
+         */
+        List<BlockPos> waterSpots(BlockPos p) {
+            List<BlockPos> out = new ArrayList<>();
+            out.add(waterFor(p));
+            for (BlockPos q : new BlockPos[] {p.relative(front), p.relative(front.getOpposite()), p.above(), p.relative(along),
+                    p.relative(along.getOpposite())}) {
+                if (out.contains(q)) continue;
+                if (contains(q) && !inside().contains(q)) continue; // outro bloco da moldura (ou canto)
+                out.add(q);
+            }
+            return out;
+        }
+
         long key() {
             return origin.asLong() * 31L + along.ordinal() * 7L + front.ordinal();
         }
@@ -186,7 +203,9 @@ final class RunPortal {
             if (st.getDestroySpeed(level, p) < 0F || st.hasBlockEntity()) return Double.MAX_VALUE;
             dig++;
         }
-        double cost = dig * 3D + Math.sqrt(lava.distSqr(s.at(1, 0))) + Math.sqrt(near.distSqr(stand)) * 0.4D;
+        // a distância de onde ele fica até a lava conta 2,5 vezes: são 10 idas e voltas (uma por obsidiana); cavar um bloco
+        // a mais é uma vez só (no teste, o lugar ficou a 11 blocos da lagoa e cada obsidiana levava 10 s de caminhada)
+        double cost = dig * 3D + Math.sqrt(lava.distSqr(stand)) * 2.5D + Math.sqrt(near.distSqr(stand)) * 0.4D;
         if (cost >= limit) return Double.MAX_VALUE;
         // nada de lava nem água perto da moldura (de -2 a +2 em volta, a frente inteira até onde ele fica)
         for (int c = -2; c <= 5; c++) {

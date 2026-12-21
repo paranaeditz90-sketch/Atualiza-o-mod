@@ -593,7 +593,35 @@ public final class LookoutRunner implements RunPlan.Doer {
      * TESTE: conta o tick em que ele não saiu do lugar (menos de 0,03 bloco de lado) e o motivo; um trecho parado de 1 s
      * ou mais vai pro log com o que ele pensava.
      */
+    // TESTE: a velocidade andando pelo caminho, de 5 em 5 s
+    private int spdTicks, spdSprint, spdGround, spdSteps;
+    private double spdDist;
+    @Nullable
+    private Vec3 spdFrom;
+
+    private void accountSpeed() {
+        Vec3 p = body.position();
+        if (path != null && spdFrom != null) {
+            spdTicks++;
+            spdDist += Math.sqrt(sqr(p.x - spdFrom.x) + sqr(p.z - spdFrom.z));
+            if (body.isSprinting()) spdSprint++;
+            if (body.onGround()) spdGround++;
+        }
+        spdFrom = p;
+        if (age % 100 == 0) {
+            if (spdTicks >= 60) {
+                System.out.println("[RUN] " + age + String.format(java.util.Locale.ROOT,
+                        " ANDAR: %.1f blocos/s (correndo %d%%, no chão %d%%, %d ticks de caminho; velocidade do corpo %.3f)",
+                        spdDist / spdTicks * 20D, spdSprint * 100 / spdTicks, spdGround * 100 / spdTicks, spdTicks,
+                        body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)));
+            }
+            spdTicks = spdSprint = spdGround = spdSteps = 0;
+            spdDist = 0D;
+        }
+    }
+
     private void accountStill() {
+        accountSpeed();
         Vec3 p = body.position();
         boolean still = stillFrom != null && Math.abs(p.x - stillFrom.x) + Math.abs(p.z - stillFrom.z) < 0.03D;
         stillFrom = p;
@@ -1599,7 +1627,9 @@ public final class LookoutRunner implements RunPlan.Doer {
             // trocando entre subir e andar a cada 6 ticks, parado no mesmo lugar)
             // (andando pra explorar ele termina o trecho: o caminho pode passar por um buraco, e lá embaixo ele
             // achava que estava debaixo da terra e subia de novo, sem fim)
-            if ((kind == RunSenses.Kind.LOG || kind == RunSenses.Kind.WATER) && explore == null
+            // (viajando pro rio do instinto, não: debaixo de um barranco alto ele "estava embaixo da terra", subia de torre
+            // até o topo do morro, a viagem descia de novo pro barranco, e assim 3 vezes: a água levou 66 s)
+            if ((kind == RunSenses.Kind.LOG || (kind == RunSenses.Kind.WATER && waterTrek == null)) && explore == null
                     && (digY != Integer.MIN_VALUE || (underground() && climbFails < 2))) {
                 int top = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                         body.getBlockX(), body.getBlockZ());
@@ -1641,8 +1671,10 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             // (o cascalho também: a margem do rio e do lago costuma ter; mas se ele já sabe de água aqui, ou já encheu o
             // balde, a viagem pro rio do instinto podia ser de 500 blocos: fica na margem que conhece)
+            // (viajando, segue mesmo se entrou numa caverna ou debaixo do barranco: a viagem cava; parada ali, ela ficava
+            // sem andar e sem deixar ele subir)
             if ((kind == RunSenses.Kind.WATER || (kind == RunSenses.Kind.GRAVEL && !knows(RunSenses.Kind.WATER)
-                    && inv.count(Items.WATER_BUCKET) == 0)) && !underground()) {
+                    && inv.count(Items.WATER_BUCKET) == 0)) && (!underground() || waterTrek != null)) {
                 BlockPos hint = waterInstinct();
                 if (hint != null) {
                     if (waterTrek == null || !waterTrek.to.equals(hint)) {
@@ -2460,6 +2492,33 @@ public final class LookoutRunner implements RunPlan.Doer {
         private BlockPos casting;
         private int phase, t, lightTries, fails, waits, standFails;
         private boolean nearStand;
+        /** Onde vai a água do bloco que ele está fazendo agora. */
+        @Nullable
+        private BlockPos castWater, castFor;
+
+        /**
+         * O primeiro lugar da água que está livre (ar, água); nenhum: o primeiro que dá pra cavar (sem lava do lado: o
+         * mine() não abre bloco encostado na lava); nenhum também: o de costume (e larga o lugar se não der).
+         */
+        private BlockPos waterSpot(RunPortal.Site s, BlockPos p) {
+            List<BlockPos> spots = s.waterSpots(p);
+            for (BlockPos q : spots) {
+                BlockState st = level.getBlockState(q);
+                if (st.canBeReplaced() && !st.getFluidState().is(FluidTags.LAVA)) return q;
+            }
+            next:
+            for (BlockPos q : spots) {
+                if (level.getBlockState(q).getDestroySpeed(level, q) < 0F) continue;
+                for (Direction d : Direction.values()) {
+                    if (level.getFluidState(q.relative(d)).is(FluidTags.LAVA)) continue next;
+                }
+                return q;
+            }
+            return spots.get(0);
+        }
+
+        /** Os cantos que não couberam (opcionais: o portal acende sem eles). */
+        private final Set<Long> skipCorners = new HashSet<>();
 
         @Override
         public String name() {
@@ -2610,7 +2669,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             for (BlockPos p : s.order()) {
                 BlockState st = level.getBlockState(p);
                 if (s.corner(p)) {
-                    if (!st.canBeReplaced()) continue;
+                    if (!st.canBeReplaced() || skipCorners.contains(p.asLong())) continue;
                     ItemStack block = throwaway();
                     if (block.isEmpty()) continue; // sem bloco: o portal acende sem os cantos (eles só ajudam a apoiar)
                     if (!work(p)) return null;
@@ -2621,7 +2680,9 @@ public final class LookoutRunner implements RunPlan.Doer {
                     lookAt(aim, 40F);
                     if (!aimed(aim, 15F) || ++t < 5) return null;
                     t = 0;
-                    if (!place(p, block)) dropSite("não coube o canto em " + p.toShortString());
+                    // não coube (lava escorrendo ali, um item, ele mesmo): o canto é opcional, segue sem ele (largando o
+                    // lugar por isso ele largou 3 lugares seguidos e a lagoa toda no teste)
+                    if (!place(p, block)) skipCorners.add(p.asLong());
                     return null;
                 }
                 if (st.is(Blocks.OBSIDIAN)) continue;
@@ -2710,7 +2771,13 @@ public final class LookoutRunner implements RunPlan.Doer {
                 casting = null;
                 return null;
             }
-            BlockPos w = s.waterFor(p);
+            // onde vai a água: o primeiro lugar livre (o de costume pode ser pedra com lava do lado); escolhido antes da lava,
+            // fica o mesmo até pegar a água de volta
+            if (phase == 0 || castWater == null || !p.equals(castFor)) {
+                castWater = waterSpot(s, p);
+                castFor = p.immutable();
+            }
+            BlockPos w = castWater;
             if (phase == 0 && inv.count(Items.LAVA_BUCKET) == 0) {
                 if (inv.count(Items.BUCKET) == 0) return false;
                 fetch = new FillBucket(true, q -> s.contains(q));
@@ -4401,6 +4468,10 @@ public final class LookoutRunner implements RunPlan.Doer {
      * null = andando; true = chegou; false = não tem como.
      */
     @Nullable
+    /** De onde o caminho foi pensado nos últimos 10 s (quantas vezes do mesmo bloco). */
+    private final java.util.Map<Long, Integer> loopStarts = new java.util.HashMap<>();
+    private long loopSince;
+
     private Boolean follow(Object key, RunPath.Goal goal) {
         BlockPos feet = body.blockPosition();
         if (!key.equals(pathKey)) {
@@ -4409,6 +4480,19 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         if (path == null) {
             if (goal.done(feet)) return true;
+            // andando em círculo: o caminho de novo do mesmo bloco 6 vezes em 10 s (sobe de torre e o caminho seguinte desce,
+            // ou dois caminhos que se desfazem): conta como "não deu", e quem pediu tenta outra coisa (no teste ele ficou
+            // 2 min subindo e descendo do lado da moldura do portal)
+            if (level.getGameTime() - loopSince > 200L) {
+                loopStarts.clear();
+                loopSince = level.getGameTime();
+            }
+            // (na briga o bicho anda: não é círculo; conta por objetivo e bloco)
+            if (!fighting && loopStarts.merge(feet.asLong() * 31L + key.hashCode(), 1, Integer::sum) >= 6) {
+                loopStarts.clear();
+                if (verbose) System.out.println("[RUN] " + age + " andando em círculo em " + feet.toShortString() + ": desisto desse caminho");
+                return Boolean.FALSE;
+            }
             path = travelling ? RunPath.find(level, feet, goal, costs, 8000, 1.5D) : RunPath.find(level, feet, goal, costs, 5000);
             pathStep = 0;
             stepTicks = 0;
@@ -4440,6 +4524,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         Boolean r = doStep(st);
         if (mining != null) stepTicks = 0; // quebrando o que está no caminho: não é travar
+        if (st.kind() == RunPath.DROP && !body.onGround()) stepTicks = 0; // caindo do barranco (até 20): também não
         if (r == Boolean.TRUE) {
             pathStep++;
             stepTicks = 0;
@@ -4551,7 +4636,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         // andando: vai reto até o nó mais longe que dá pra alcançar em linha reta (o jogador não anda em zigue-zague
         // de quadradinho em quadradinho; segura o W olhando pra onde vai)
         Vec3 goTo = target;
-        boolean tight = s.kind() == RunPath.WALK && (edge(body.blockPosition()) || edge(to));
+        boolean tight = (s.kind() == RunPath.WALK || s.kind() == RunPath.UP || s.kind() == RunPath.DOWN)
+                && (edge(body.blockPosition()) || edge(to));
         if (s.kind() == RunPath.WALK && !tight) { // no estreito: de bloco em bloco (a reta comprida cortava a quina)
             int far = straightReach();
             if (far > pathStep) goTo = Vec3.atBottomCenterOf(path.steps.get(far).feet());
@@ -4564,9 +4650,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         // lugar estreito (a ponte de 1 bloco que ele mesmo fez, a mureta): vazio do lado = anda, sem correr nem pular
         // (correndo e pulando ele escorregava de lado e caía no mar de lava)
         boolean narrow = tight;
-        // corre nas retas (e continua correndo no ar do pulo); pára de correr se bateu em algo, como o jogador
-        boolean sprint = s.kind() == RunPath.WALK && !body.isInWater() && !body.horizontalCollision && !narrow
-                && (run >= (edge ? 4.5D : 2.5D) || (body.isSprinting() && !body.onGround()));
+        // corre nas retas e no morro (o degrau de subir ou descer 1, sem nada pra cavar, não quebra a corrida: o jogador
+        // corre pulando o morro; só corria no plano e no morro andava a 2 blocos/s) e continua correndo no ar do pulo;
+        // pára de correr se bateu em algo andando no plano, como o jogador (no degrau a batida é o pulo subindo)
+        boolean flowKind = s.kind() == RunPath.WALK || s.kind() == RunPath.UP || s.kind() == RunPath.DOWN;
+        double ahead = flowKind ? runAhead() : 0D;
+        boolean sprint = flowKind && !body.isInWater() && !narrow && (s.kind() != RunPath.WALK || !body.horizontalCollision)
+                && (Math.max(run, ahead) >= (edge ? 4.5D : 2.5D) || (body.isSprinting() && !body.onGround()));
         if (narrow) { // devagar no estreito (menos embalo pro lado)
             body.setSprinting(false);
             body.getMoveControl().setWantedPosition(goTo.x, goTo.y, goTo.z, WALK * 0.6D);
@@ -4576,7 +4666,10 @@ public final class LookoutRunner implements RunPlan.Doer {
         lookAhead(goTo, s.kind());
         double dx = body.getX() - target.x, dz = body.getZ() - target.z;
         double flat = dx * dx + dz * dz;
-        if (s.kind() == RunPath.UP && flat < 1.4D && body.onGround()) body.getJumpControl().jump();
+        // o degrau: correndo, pula mais cedo (o embalo leva ele pra cima sem bater na quina e frear)
+        // (só se ainda está embaixo: já em cima, ele pulava de novo a cada vez que tocava o chão e "travava" no degrau)
+        if (s.kind() == RunPath.UP && flat < (body.isSprinting() ? 2.6D : 1.4D) && body.onGround()
+                && body.getY() < to.getY() - 0.3D) body.getJumpControl().jump();
         // na água, saindo pra margem: segura o espaço (nada pra cima) até o corpo passar da beira; boiando baixo, ele
         // batia na margem sem o impulso de subir e "travava" (no teste, várias vezes na beira do lago)
         if (s.kind() == RunPath.UP && flat < 2.2D && body.isInWater()) body.getJumpControl().jump();
@@ -4589,13 +4682,43 @@ public final class LookoutRunner implements RunPlan.Doer {
         // boiando ele fica mais alto que o bloco da água (até ~0,7): na água a altura conta com folga
         boolean levelOk = body.isInWater() ? Math.abs(body.getY() - to.getY()) < 1.0D
                 : Math.abs(body.getY() - to.getY()) < 0.6D && body.onGround();
-        if (flat < (s.kind() == RunPath.WALK ? 0.3D : 0.12D) && levelOk) return true;
+        // chegou: no meio de degraus seguidos sem nada pra cavar, perto do meio do bloco já vale (exigindo o meio exato
+        // ele freava em cada degrau); antes de cavar, da torre, da ponte e no fim do caminho, o meio exato
+        boolean flowing = !narrow && path != null && pathStep + 1 < path.steps.size() && flowStep(path.steps.get(pathStep + 1));
+        if (flat < (s.kind() == RunPath.WALK || flowing ? 0.3D : 0.12D) && levelOk) return true;
+        // de pé no bloco certo, na altura certa (subiu o degrau e parou na beira dele): chegou
+        if ((s.kind() == RunPath.UP || s.kind() == RunPath.DOWN) && levelOk && flat < 0.5D && body.blockPosition().equals(to)) return true;
         // sem chegar mais perto por muito tempo = travou
         if (flat < stepBest - 0.01F) {
             stepBest = (float) flat;
             stepTicks = Math.min(stepTicks, 20);
         }
         return null;
+    }
+
+    /** Quanto do caminho daqui pra frente (até 4 passos) dá pra fazer embalado: andar, subir ou descer 1, sem cavar nem água. */
+    private double runAhead() {
+        if (path == null) return 0D;
+        double len = 0D;
+        Vec3 prev = body.position();
+        for (int k = pathStep, end = Math.min(path.steps.size(), pathStep + 4); k < end; k++) {
+            RunPath.Step s = path.steps.get(k);
+            if (!flowStep(s) || edge(s.feet())) break; // (o estreito, a beira: ali ele chega andando)
+            Vec3 c = Vec3.atBottomCenterOf(s.feet());
+            len += Math.sqrt(sqr(c.x - prev.x) + sqr(c.z - prev.z));
+            prev = c;
+        }
+        return len;
+    }
+
+    /** Um passo de andar, subir ou descer 1 sem nada pra cavar e fora da água (dá pra fazer correndo). */
+    private boolean flowStep(RunPath.Step s) {
+        if (s.kind() != RunPath.WALK && s.kind() != RunPath.UP && s.kind() != RunPath.DOWN) return false;
+        if (!level.getFluidState(s.feet()).isEmpty()) return false;
+        for (BlockPos b : toClear(s)) {
+            if (!RunPath.passable(level, b, level.getBlockState(b))) return false;
+        }
+        return true;
     }
 
     private static String kindName(int k) {
@@ -4800,6 +4923,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         // com o botão inteiro (1): na lava ele ia 4 vezes mais devagar que o jogador (0,2 bloco/s; o jogador, 0,8). Aqui,
         // o botão inteiro, como o jogador
         if (body.isInLava() || body.isInWater()) {
+            double attr = body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            if (attr > 1.0E-3D) speed = Math.max(speed, 0.98D / attr);
+        } else if (run && !body.onGround()) {
+            // no ar (o pulo da corrida, o degrau, a queda) é a mesma coisa: o jogo empurra a criatura com 0,02 x "força do
+            // botão" (uns 0,36) e o jogador com 0,02 x 1. No ar ele quase não se mexia e perdia o embalo a cada pulo: no
+            // morro, onde vive no ar, andava a 2-4 blocos/s. Aqui, o botão inteiro no ar, como o jogador (no chão, igual);
+            // só correndo (na beira, na ponte e andando ele chega sem embalo, como antes)
             double attr = body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
             if (attr > 1.0E-3D) speed = Math.max(speed, 0.98D / attr);
         }
@@ -5017,6 +5147,16 @@ public final class LookoutRunner implements RunPlan.Doer {
             return throwawayCount();
         }
 
+        /**
+         * O corpo do Lookout3D não toma dano de queda (do mod dele, como não queimar na lava): ele pula do barranco de
+         * até 20 blocos, como o speedrunner que cai com o balde d'água. No teste ele ouvia a lava de um barranco 20 blocos
+         * acima, numa caverna enorme, e não tinha caminho pra descer (cair, só 3).
+         */
+        @Override
+        public int maxDrop() {
+            return 20;
+        }
+
         @Override
         public boolean avoid(BlockPos feet) {
             Long until = avoidUntil.get(feet.asLong());
@@ -5121,6 +5261,19 @@ public final class LookoutRunner implements RunPlan.Doer {
         int eff = tool.getEnchantmentLevel(Enchantments.BLOCK_EFFICIENCY);
         if (eff > 0 && speed > 1F) speed += eff * eff + 1;
         boolean harvest = !st.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(st));
+        // cavando na água (a que ele derramou pro portal, o rio): sem chão o jogo divide por 5, cabeça na água por mais 5
+        // (no teste: 15 s e 85 s numa pedra de meio segundo). O mod do Lookout3D faz ele boiar (pula sem parar na água);
+        // na água rasa ele agacha e afunda, como o shift do jogador, e cava de pé no fundo; na funda, nada pra cima
+        if (body.isInWater() && !body.onGround()) {
+            // rasa: o bloco embaixo dos pés não é água (boiando na funda, em cima também é ar: não serve pra saber)
+            if (!level.getFluidState(body.blockPosition().below()).is(FluidTags.WATER)) {
+                Vec3 v = body.getDeltaMovement();
+                body.setDeltaMovement(v.x, Math.min(v.y, -0.12D), v.z);
+                sneak(4);
+            } else {
+                body.getJumpControl().jump();
+            }
+        }
         if (!body.onGround()) speed /= 5F;
         if (body.isEyeInFluid(FluidTags.WATER)) speed /= 5F;
         progress += hardness == 0F ? 1F : speed / hardness / (harvest ? 30F : 100F);

@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (20/12): o Lookout3D jogando até as varas de blaze e caçando as pérolas, etapa 2 rápida (0.7.112)
+## Agora (21/12): o Lookout3D jogando até as varas de blaze e caçando as pérolas, etapa 2 em ~3 min (0.7.113)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.112; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.113; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -209,6 +209,31 @@ commitar"):
   lagoa inteira largada (resolvido). Falta: andar no morro (~2 blocos/s); o portal na caverna apertada (cai na lava,
   "não dá pra cavar" com lava do lado; numa rodada ficou subindo e descendo de torre do lado da moldura em 7/10); sair
   da água às vezes; testar a etapa 1+2 juntas (depois da fornalha ele está embaixo da terra).
+
+**0.7.113** (LM 21/12: "Pode commitar, e arruma esses pontos a melhorar"):
+- Andar: `moveTo` no ar usa o botão inteiro (0,98/atributo, como na água e na lava: o jogo empurra a criatura no ar
+  com 0,02 x zza e o jogador com 0,02 x 1); corre também nos passos de subir/descer sem nada pra cavar (`runAhead`,
+  `flowStep`); pula o degrau mais cedo correndo (2,6) e só se ainda está embaixo; chega no degrau a 0,55 no meio de
+  degraus seguidos, e de pé no bloco certo conta. Medido (teste A/B, a andada até o rio): de 600-800 ticks pra
+  520-540, uns 4 blocos/s (correndo 90-100%); sem os pulinhos dá o mesmo (ficaram: "corre pulando"). Medidor de
+  teste `ANDAR:` a cada 5 s (blocos/s, % correndo, % no chão).
+- `follow`: caminho pensado 5 vezes do mesmo bloco em 10 s (fora da briga) = FALSE ("andando em círculo").
+- Viagem pro rio: sem o "subir pra superfície" enquanto `waterTrek` (debaixo do barranco ele subia de torre e voltava).
+- Portal: canto que não cabe é pulado (`skipCorners`; era "largar o lugar"); a água vai no primeiro lugar livre
+  (`Site.waterSpots`: em cima e dos lados, fora da moldura; `castWater` fixo até pegar de volta); cavando na água
+  na água rasa afunda (empurra pra baixo e agacha: o FloatGoal do mod dele faz ele boiar, e boiando ele cava /5), na
+  funda nada pra cima; sem lugar livre pra água, cava o primeiro sem lava do lado.
+- `Costs.maxDrop` 20 pro Lookout3D (sem dano de queda): ele ouvia a lava de um barranco 20 blocos acima numa caverna
+  enorme e não tinha como descer (cair, só 3); o jogador fica com 3.
+- `RunPortal.score`: a distância do lugar onde ele fica até a lava pesa 2,5 por bloco (eram 1 por bloco, medida da
+  moldura) contra 3 por bloco cavado: são 10 idas e voltas. Na m8 (lagoa ao céu aberto) o lugar ficou a 11 blocos e
+  cada obsidiana levava ~200 ticks (etapa 2 em 5 min 5 s); na m9 as 10 obsidianas saíram em 16 s (etapa 2 em 2 min 13 s).
+- Medido: etapa 2 em 2 min 3 s (m6), 2 min 13 s (m9), 2 min 35 s (m1, sem nenhuma trava), 3 min 8 s (m3); 4 min 51 s
+  antes da água rasa (m5). Etapa 1+2 do zero: 7 min 0 s (m7; sílex no "enquanto funde", lava ouvida de passagem cavando o ferro).
+- Revisão (/code-review, 7 corrigidos): `castWater` guardado com o bloco (`castFor`); a viagem pro rio segue embaixo
+  da terra (senão ficava parada sem subir); o círculo conta por objetivo+bloco e só no 6º; degrau no estreito/beira sem
+  correr (`tight` e `runAhead` param na beira); água rasa = sem água embaixo dos pés; caindo não conta travar; o
+  empurrão no ar só correndo. Conferido no jar do LookOut3D: `causeFallDamage` devolve false (sem dano de queda).
 
 **Próximo (LM 17/12: "começa a desenvolver a reta final (the end até a derrota do dragon). E em seguida um manhunt"):**
 - Uma etapa por vez, com vídeo de cada (escolha do LM). Etapa 4: pérolas caçando enderman (floresta warped do Nether se

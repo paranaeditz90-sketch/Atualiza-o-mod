@@ -1,4 +1,4 @@
-# Froggydude - v0.7.112: o Lookout3D faz a etapa 2 (o portal do Nether) rápido (sobre a v0.7.111)
+# Froggydude - v0.7.113: o Lookout3D corre no morro e não anda em círculo (sobre a v0.7.112)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,40 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.112) (LM 17/12: "Etapa 2 rápida"; "o que quero é: Um lookout3d fazendo Speedrun de verdade.
+O que testar agora (v0.7.113) (LM 21/12: "arruma esses pontos a melhorar"):
+- **Correr no morro:** ele andava a uns 2 blocos/s no morro; agora uns 4 (medido no teste, a mesma andada até o rio:
+  de 600-800 ticks pra 520-540). Três coisas:
+  - **No ar, o empurrão do jogador:** o jogo empurra a criatura no ar com só um terço do que empurra o jogador; no
+    pulo da corrida e no degrau ele perdia o embalo. Agora no ar é igual ao jogador (como já era na água e na lava).
+  - **Corre também nos degraus** (subir ou descer 1 bloco sem nada pra cavar) e pula o degrau mais cedo correndo, sem
+    frear na quina.
+  - **Não freia em cada degrau:** no meio de uma subida, chegar perto do meio do bloco já vale.
+- **Andando em círculo:** se ele pensa o caminho de novo do mesmo bloco 5 vezes em 10 s (sobe de torre e o caminho
+  seguinte desce, e assim sem fim), desiste daquele caminho e tenta outra coisa (fora da briga). No teste ele ficou 2
+  min subindo e descendo do lado da moldura do portal.
+- **Viagem pro rio:** debaixo de um barranco alto ele achava que estava embaixo da terra e subia de torre até o topo do
+  morro, descia de novo e repetia; agora, viajando pro rio do instinto, ele segue a viagem.
+- **Pular o degrau uma vez só:** já em cima do degrau, ele pulava de novo cada vez que tocava o chão e "travava".
+- **Portal na caverna mais firme:**
+  - O canto que não cabe (lava escorrendo, um item) ele pula: o canto é opcional (antes largava o lugar).
+  - A água pra virar obsidiana vai no primeiro lugar livre em volta (em cima ou do lado); se nenhum está livre, ele cava
+    o primeiro que dá (sem lava do lado). Antes largava a moldura com 8 ou 9 de 10 por causa do teto da caverna.
+  - Cavando em água rasa ele agacha e afunda pra ficar de pé no fundo (o mod do Lookout3D faz ele boiar, e boiando ele
+    cavava 25 vezes mais devagar: 85 s numa pedra).
+- **Pular do barranco:** o corpo do Lookout3D não toma dano de queda (do mod dele, como não queimar na lava): ele pula
+  de até 20 blocos (o jogador, 3). Ele ouvia a lava de um barranco 20 blocos acima numa caverna enorme e não tinha
+  como descer.
+- **Portal colado na lava:** ele escolhia um lugar a uns 11 blocos da lagoa e andava isso a cada obsidiana (10 s cada,
+  quase 2 min só de vai e volta). Agora a distância até a lava pesa mais que cavar um bloco a mais: no teste seguinte
+  as 10 obsidianas saíram em 16 s.
+- **Medido:**
+  - Etapa 2 (começando com o que a etapa 1 dá): **2 min 3 s**, 2 min 13 s, 2 min 35 s e 3 min 8 s (antes 4 a 4,5
+    min). Uma rodada antes do "portal colado na lava" deu 5 min 5 s (a lagoa ao céu aberto, portal longe dela).
+  - **Do zero até o Nether (etapa 1 + 2 juntas): 7 min 0 s.** Picareta de pedra em 78 s, fornalha em 3 min 26 s, o
+    sílex enquanto o ferro fundia (o isqueiro saiu junto com os baldes), água em 6 min, e a lava ele já tinha ouvido
+    cavando o ferro: foi direto fazer o portal.
+
+O que tinha pra testar na v0.7.112 (LM 17/12: "Etapa 2 rápida"; "o que quero é: Um lookout3d fazendo Speedrun de verdade.
 Rápido"):
 - **A etapa 2 (água, sílex, lava, portal) em uns 4 min e meio**, medido no teste (o mesmo mundo, começando na
   superfície com o que a etapa 1 dá): as 4 últimas rodadas chegaram no Nether em 4 min 7 s, 4 min 26 s, 4 min 35 s e
