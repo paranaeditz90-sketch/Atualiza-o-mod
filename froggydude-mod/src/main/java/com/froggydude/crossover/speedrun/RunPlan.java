@@ -149,6 +149,12 @@ final class RunPlan {
         /** O portal que ele fez está aceso (nesta dimensão). */
         boolean portalLit();
 
+        /** A moldura de obsidiana do portal está pronta (só falta acender). */
+        boolean portalFramed();
+
+        /** Procurou cascalho seco na superfície e não achou (a margem daqui é toda funda): deixa o sílex pra caverna. */
+        boolean gravelHopeless();
+
         boolean inNether();
 
         /** Está na fortaleza do Nether (viu os tijolos dela aqui perto). */
@@ -434,7 +440,21 @@ final class RunPlan {
             case FLINT: // cascalho: quebra até cair um sílex (o cascalho que cai ele põe no chão e quebra de novo)
                 return doer.gather(RunSenses.Kind.GRAVEL, "sílex", item(t), want);
             case FLINT_STEEL:
-                if ((o = produce(Thing.IRON, 1)) != null || (o = produce(Thing.FLINT, 1)) != null) return o;
+                if ((o = produce(Thing.IRON, 1)) != null) return o;
+                // sem sílex e sem cascalho à vista: a água primeiro (o speedrunner acha o cascalho na margem do rio e do lago,
+                // onde enche o balde; cavando túnel às cegas atrás de cascalho ele levou mais de 3 min no teste)
+                if (doer.items().count(item(Thing.FLINT)) == 0 && !doer.knows(RunSenses.Kind.GRAVEL) && !doer.inNether()
+                        && !owned(Thing.WATER_BUCKET) && doer.items().count(exact(Items.BUCKET)) > 0
+                        && (o = produce(Thing.WATER_BUCKET, 1)) != null) {
+                    return o;
+                }
+                // a margem daqui não tem cascalho seco: o isqueiro fica pra depois (a lava e a moldura primeiro; na caverna
+                // indo pra lava tem cascalho, e ele volta pra cá assim que vê um, ou quando a moldura ficar pronta)
+                if (doer.items().count(item(Thing.FLINT)) == 0 && !doer.knows(RunSenses.Kind.GRAVEL) && doer.gravelHopeless()
+                        && !doer.portalFramed()) {
+                    return null;
+                }
+                if ((o = produce(Thing.FLINT, 1)) != null) return o;
                 return doer.craftHands("o isqueiro", item(t), 1);
             case WATER_BUCKET:
                 if (doer.items().count(exact(Items.BUCKET)) == 0 && (o = produce(Thing.BUCKET, 1)) != null) return o;

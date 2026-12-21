@@ -431,6 +431,22 @@ public final class LookoutRunner implements RunPlan.Doer {
     private ResourceKey<Level> portalDim;
     @Nullable
     private RunPortal.Site site;
+    /**
+     * Os lugares de portal que não deram, e até quando (tempo do jogo): o que nunca serve (obsidiana no meio, não acende)
+     * pra sempre; o resto (não chega, bicho na frente, água parada) por 2 min. Valem entre um portal e outro: largando o
+     * portal e começando outro, ele escolhia o mesmo lugar ruim de novo, em volta, sem fim.
+     */
+    private final java.util.Map<Long, Long> portalBans = new java.util.HashMap<>();
+
+    /** A lagoa onde ele está largando lugares de portal, e quantos já largou ali. */
+    @Nullable
+    private BlockPos poolAt;
+    private int poolDrops;
+
+    private boolean portalBanned(long key) {
+        Long until = portalBans.get(key);
+        return until != null && level.getGameTime() < until;
+    }
     @Nullable
     private BlockPos pouredWater;
     // luta
@@ -695,6 +711,17 @@ public final class LookoutRunner implements RunPlan.Doer {
         senses.look(body, path != null ? 6 : 10, inNether() || level.canSeeSky(body.blockPosition().above()) ? 64D : 40D);
         if (age % 4 == 0) RunSenses.watch(body, memory, now);
         if (age % 10 == 0 && inNether()) senses.lookForSpawners(body);
+        // a lava que ele ouve de passagem (cavando o ferro, descendo): lembra, pro portal depois (sem ter que procurar)
+        // (fazendo o portal não: cada balde que ele enche some uma fonte da memória, e ele "ouvia" a lagoa de novo a cada
+        // balde)
+        if (age % 40 == 0 && !inNether() && !(objective instanceof BuildPortal) && plan.stage() <= 2
+                && !knows(RunSenses.Kind.LAVA)) {
+            BlockPos l = hearLava();
+            if (l != null) {
+                senses.notice(level, l);
+                think("ouvi lava em " + l.toShortString() + ": vou lembrar (pro portal)");
+            }
+        }
         LivingEntity hitter = body.getLastHurtByMob();
         if (hitter != null && hitter != body && body.tickCount - body.getLastHurtByMobTimestamp() <= 1) {
             memory.saw(hitter, now, "me bateu"); // apanhou: sabe de onde veio, mesmo de costas
@@ -1231,7 +1258,26 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     @Override
     public boolean knows(RunSenses.Kind kind) {
-        return senses.nearest(kind, level, body.getEyePosition(), p -> !gaveUp.contains(p.asLong())) != null;
+        return senses.nearest(kind, level, body.getEyePosition(),
+                p -> !gaveUp.contains(p.asLong()) && (kind != RunSenses.Kind.GRAVEL || dryGravel(p))) != null;
+    }
+
+    /**
+     * Cascalho seco (sem água em cima). Debaixo d'água ele quebra 5 vezes mais devagar (25 boiando: o Lookout3D nada pra
+     * cima na água) e o que cai boia e vai embora: no teste foram 2,5 min no fundo do lago e 80 s no raso da beira, contra
+     * 30 s no cascalho seco da margem. Seco e com uma face livre (o ar, a neve fina, a grama: em cima, do lado ou embaixo,
+     * no teto da caverna): o de baixo da pilha no fundo do lago não tem água em cima (tem cascalho) e também não dá. Só
+     * no mundo carregado (olhar um pedaço descarregado faria o servidor carregar ele na hora: engasgo).
+     */
+    private boolean dryGravel(BlockPos p) {
+        if (!level.isLoaded(p) || !level.isLoaded(p.above()) || !level.getFluidState(p.above()).isEmpty()) return false;
+        for (Direction d : Direction.values()) {
+            BlockPos n = p.relative(d);
+            if (!level.isLoaded(n)) continue;
+            BlockState st = level.getBlockState(n);
+            if (st.getFluidState().isEmpty() && (st.isAir() || (d != Direction.DOWN && st.canBeReplaced()))) return true;
+        }
+        return false;
     }
 
     @Override
@@ -1254,6 +1300,37 @@ public final class LookoutRunner implements RunPlan.Doer {
         return portal != null && level.dimension() == portalDim
                 && (!level.isLoaded(portal) || level.getBlockState(portal).is(Blocks.NETHER_PORTAL));
     }
+
+    @Override
+    public boolean portalFramed() {
+        if (site == null || portalLit()) return false;
+        for (BlockPos p : site.order()) { // (longe, fora do mundo carregado: não dá pra saber; conta como não pronta)
+            if (!site.corner(p) && (!level.isLoaded(p) || !level.getBlockState(p).is(Blocks.OBSIDIAN))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Quanto tempo ele andou na superfície procurando cascalho seco (pra largar e pegar na caverna): da procura de agora
+     * (zera na procura nova e ao encher o balde de água, que é outra margem; não conta enquanto a fornalha trabalha).
+     */
+    private int surfaceGravel;
+    /** Adiantando outra coisa enquanto a fornalha trabalha (o sílex do isqueiro). */
+    private boolean sideJobbing;
+
+    @Override
+    public boolean gravelHopeless() {
+        return gravelGaveUp;
+    }
+
+    /**
+     * Desistiu do cascalho seco nesta margem (a lava primeiro): só a água nova (outra margem) desfaz; a procura nova de
+     * cascalho (o que ele viu na caverna e não deu pra pegar) não.
+     */
+    private boolean gravelGaveUp;
+
+    /** 40 s procurando cascalho seco na superfície sem achar: a margem é funda; o sílex fica pra caverna. */
+    private static final int SURFACE_GRAVEL = 800;
 
     @Override
     public boolean inNether() {
@@ -1304,6 +1381,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         int digY = Integer.MIN_VALUE, digs, tunnels, climbFails;
         /** Os pedaços (8x8) do subterrâneo onde ele já foi procurando (a caverna nova vale mais). */
         final Set<Long> visited = new HashSet<>();
+        /** Os trechos (16x16) da beira da água onde ele já foi procurar cascalho. */
+        final Set<Long> shore = new HashSet<>();
         boolean caveWalk;
         int searching;
         /** O rumo da procura andando (mantém a direção, como o jogador). */
@@ -1327,6 +1406,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             this.findOnly = counted == null;
             this.counted = counted == null ? s -> false : counted;
             this.want = want;
+            if (kind == RunSenses.Kind.GRAVEL && !findOnly) surfaceGravel = 0; // (procura nova: conta do zero)
         }
 
         @Override
@@ -1366,7 +1446,8 @@ public final class LookoutRunner implements RunPlan.Doer {
                 BlockPos feet = body.blockPosition();
                 target = senses.nearest(kind, level, body.getEyePosition(),
                         p -> !gaveUp.contains(p.asLong()) && !p.equals(feet.below()) && p.getY() <= feet.getY() + 6
-                                && (kind != RunSenses.Kind.LOG || dropsToGround(p)));
+                                && (kind != RunSenses.Kind.LOG || dropsToGround(p))
+                                && (kind != RunSenses.Kind.GRAVEL || dryGravel(p)));
                 if (target != null) {
                     think("vi " + kind.label + " em " + target.toShortString() + ": indo pegar");
                     clearPath();
@@ -1419,6 +1500,88 @@ public final class LookoutRunner implements RunPlan.Doer {
          */
         @Nullable
         private Boolean search() {
+            // a lava se ouve através da pedra: ele vai atrás do som (cavando em escada só achava a que o túnel abria)
+            if (kind == RunSenses.Kind.LAVA) {
+                BlockPos l = hearLava();
+                if (l != null) {
+                    senses.notice(level, l);
+                    double dx = l.getX() + 0.5D - body.getX(), dz = l.getZ() + 0.5D - body.getZ();
+                    int dy = l.getY() - body.getBlockY();
+                    think("ouvi lava: pro " + compass(yawTo(dx, dz)) + ", uns " + Math.max(1L, Math.round(Math.sqrt(dx * dx + dz * dz)))
+                            + " blocos" + (dy < -3 ? " e " + (-dy) + " pra baixo" : dy > 3 ? " e " + dy + " pra cima" : ""));
+                    return null; // no próximo tick ele "sabe" da lava: o plano faz o portal ali
+                }
+                // o instinto: vai pra cima da lagoa (andando, que é rápido) e desce até ouvir (16 blocos)
+                BlockPos lh = lavaInstinct();
+                if (lh != null) {
+                    double dx = lh.getX() + 0.5D - body.getX(), dz = lh.getZ() + 0.5D - body.getZ();
+                    if (lavaTrek == null || !lavaTrek.to.equals(lh)) {
+                        lavaTrek = new Trek(lh);
+                        int dy = lh.getY() - body.getBlockY();
+                        think("instinto: lava pro " + compass(yawTo(dx, dz)) + ", uns "
+                                + Math.max(10L, Math.round(Math.sqrt(dx * dx + dz * dz) / 10D) * 10L) + " blocos"
+                                + (dy < -8 ? ", lá embaixo (" + lh.getY() + ")" : dy > 8 ? ", mais pra cima (" + lh.getY() + ")" : ""));
+                    }
+                    // perto (a 8 de lado; sai desse modo só a 24: o caminho de descida anda pro lado antes de descer e
+                    // tirava ele do raio, e ele voltava pra viagem, num vai e vem sem fim): vai até ficar a 10 blocos
+                    // dela, descendo ou subindo; longe: a viagem
+                    lavaClose = dx * dx + dz * dz <= (lavaClose ? 24D * 24D : 8D * 8D);
+                    Boolean r = lavaClose ? follow("ir pra lava " + lh.toShortString(), nearGoal(lh, 10D)) : lavaTrek.tick(8D);
+                    if (r == null) return null;
+                    if (r == Boolean.FALSE) { // não chega: larga essa lagoa inteira e sente de novo
+                        if (verbose) System.out.println("[RUN] " + age + " larguei a lava do instinto em " + lh.toShortString());
+                        giveUpAround(lh, 10, 4, q -> source(q, true));
+                        lavaTrek = null;
+                        lavaClose = false;
+                        return null;
+                    }
+                    // chegou a 10 e não ouviu (a lava se fechou, a conta errou): olha de perto
+                    if (lavaClose) {
+                        senses.notice(level, lh);
+                        if (!knows(RunSenses.Kind.LAVA)) gaveUp.add(lh.asLong());
+                        lavaTrek = null;
+                        lavaClose = false;
+                    }
+                    return null;
+                }
+            }
+            // o cascalho seco: o instinto diz onde (a margem, o barranco, a parede da caverna); chegando perto ele vê e pega
+            // (sem instinto: andando pela margem só achava o do fundo do lago, e no túnel às cegas levava 3 min)
+            if (kind == RunSenses.Kind.GRAVEL) {
+                BlockPos gh = gravelInstinct();
+                if (gh != null) {
+                    double dx = gh.getX() + 0.5D - body.getX(), dz = gh.getZ() + 0.5D - body.getZ();
+                    int dy = gh.getY() - body.getBlockY();
+                    if (dx * dx + dz * dz <= 6D * 6D && Math.abs(dy) <= 5) { // perto: ele vê (o tick vai pegar)
+                        senses.notice(level, gh);
+                        // o tick não pega o chão dele: larga esse (senão ele ficava parado em cima dele pra sempre)
+                        if (!knows(RunSenses.Kind.GRAVEL) || gh.equals(body.blockPosition().below())) gaveUp.add(gh.asLong());
+                        gravelTrek = null;
+                        return null;
+                    }
+                    if (gravelTrek == null || !gravelTrek.to.equals(gh)) {
+                        gravelTrek = new Trek(gh);
+                        think("instinto: cascalho pro " + compass(yawTo(dx, dz)) + ", uns "
+                                + Math.max(5L, Math.round(Math.sqrt(dx * dx + dz * dz) / 5D) * 5L) + " blocos"
+                                + (dy < -5 ? ", " + (-dy) + " pra baixo" : dy > 5 ? ", " + dy + " pra cima" : ""));
+                    }
+                    // perto (com folga, como na lava): vai até 4 blocos dele, descendo ou subindo; longe: a viagem
+                    gravelClose = dx * dx + dz * dz <= (gravelClose ? 20D * 20D : 6D * 6D);
+                    Boolean r = gravelClose ? follow("ir pro cascalho " + gh.toShortString(), nearGoal(gh, 4D)) : gravelTrek.tick(5D);
+                    if (r == Boolean.FALSE) { // não chega: larga esse (e o monte dele) e sente de novo
+                        if (verbose) System.out.println("[RUN] " + age + " larguei o cascalho do instinto em " + gh.toShortString());
+                        giveUpAround(gh, 4, 4, q -> level.getBlockState(q).is(Blocks.GRAVEL));
+                        gravelTrek = null;
+                        gravelClose = false;
+                    } else if (r == Boolean.TRUE && gravelClose) { // chegou: ele vê
+                        senses.notice(level, gh);
+                        if (!knows(RunSenses.Kind.GRAVEL)) gaveUp.add(gh.asLong());
+                        gravelTrek = null;
+                        gravelClose = false;
+                    }
+                    return null;
+                }
+            }
             // olha em volta andando (antes parava 2,5 s pra olhar; a pedra e o minério nem precisam: estão embaixo)
             if (seek < SCAN) {
                 if (seek == 0) think("procurando " + what);
@@ -1466,6 +1629,45 @@ public final class LookoutRunner implements RunPlan.Doer {
                 }
                 return null;
             }
+            // água na superfície: o instinto do speedrunner (o rio, o mar, o pântano se vê de longe; o terreno entrega) diz
+            // o rumo da mais perto. No teste ele não tinha visto água nenhuma e andou 370 blocos às cegas (quase 3 min)
+            // 40 s sem achar, contando a viagem pro rio (a margem daqui é toda funda): a lava e a moldura primeiro, o sílex
+            // na caverna do caminho (com a moldura pronta ele procura até achar)
+            if (kind == RunSenses.Kind.GRAVEL && !underground() && !sideJobbing && ++surfaceGravel > SURFACE_GRAVEL
+                    && !portalFramed() && inv.count(Items.FLINT) == 0) {
+                think("sem cascalho seco por aqui (a margem é funda): a lava primeiro, o sílex eu pego na caverna");
+                gravelGaveUp = true;
+                return false;
+            }
+            // (o cascalho também: a margem do rio e do lago costuma ter; mas se ele já sabe de água aqui, ou já encheu o
+            // balde, a viagem pro rio do instinto podia ser de 500 blocos: fica na margem que conhece)
+            if ((kind == RunSenses.Kind.WATER || (kind == RunSenses.Kind.GRAVEL && !knows(RunSenses.Kind.WATER)
+                    && inv.count(Items.WATER_BUCKET) == 0)) && !underground()) {
+                BlockPos hint = waterInstinct();
+                if (hint != null) {
+                    if (waterTrek == null || !waterTrek.to.equals(hint)) {
+                        waterTrek = new Trek(hint);
+                        double dx = hint.getX() - body.getX(), dz = hint.getZ() - body.getZ();
+                        think((kind == RunSenses.Kind.GRAVEL ? "o cascalho fica na beira do rio: " : "") + "instinto: tem água pro "
+                                + compass(yawTo(dx, dz)) + ", uns "
+                                + Math.max(10, Math.round(Math.sqrt(dx * dx + dz * dz) / 10D) * 10) + " blocos");
+                        glanceWhileWalking();
+                    }
+                    Boolean r = waterTrek.tick(8D);
+                    if (r == null) return null;
+                    waterTrek = null;
+                    waterHintDone = true; // chegou (ou não deu): procura dali andando
+                }
+            }
+            // o cascalho: anda pela beira da água que ele já viu, um trecho por vez, olhando a margem (andando à toa ele
+            // achava cascalho, mas no fundo do lago)
+            if (kind == RunSenses.Kind.GRAVEL && explore == null && !underground()) {
+                BlockPos sh = shoreAhead(shore);
+                if (sh != null) {
+                    explore = sh;
+                    think("andando pela beira da água pra achar cascalho");
+                }
+            }
             if (explore == null) {
                 // escolhe um rumo e segue nele (virando à toa a cada trecho ele andava em círculo perto de onde estava);
                 // se não deu pra chegar, vira 90 graus
@@ -1495,9 +1697,9 @@ public final class LookoutRunner implements RunPlan.Doer {
             int depth = switch (kind) {
                 case IRON -> 16;
                 case COAL -> Math.min(body.getBlockY(), 48);
-                // as cavernas com água abaixo de -10 podem ser de lava; 2,5 min sem achar: desce até perto do -54, onde
-                // as cavernas são lagos de lava
-                case LAVA -> searching > 3000 ? -48 : -25;
+                // abaixo do -54 toda caverna é lago de lava: desce direto pra perto dali (ouvindo a lava no caminho; parando
+                // no -25 ele cavava 2,5 min às cegas antes de descer mais)
+                case LAVA -> -48;
                 default -> body.getBlockY();
             };
             if (body.getBlockY() <= depth + 3) atDepth = true;
@@ -1934,7 +2136,13 @@ public final class LookoutRunner implements RunPlan.Doer {
                 long now = level.getGameTime();
                 boolean far = body.distanceToSqr(Vec3.atCenterOf(furnace)) > 18D * 18D;
                 boolean worn = pickLeft() < 12; // a picareta acabando: guarda pra pegar a fornalha e pro que vem
-                Boolean r = now >= readyAt || far || worn ? Boolean.FALSE : sideJob.tick();
+                Boolean r;
+                sideJobbing = true;
+                try {
+                    r = now >= readyAt || far || worn ? Boolean.FALSE : sideJob.tick();
+                } finally {
+                    sideJobbing = false;
+                }
                 if (r == null) return null;
                 think(r ? "pronto (" + sideJob.name() + "): voltando pra fornalha"
                         : (worn ? "a picareta está acabando" : far ? "longe demais da fornalha" : "o ferro deve estar pronto")
@@ -2160,6 +2368,23 @@ public final class LookoutRunner implements RunPlan.Doer {
             BlockPos p = senses.nearest(lava ? RunSenses.Kind.LAVA : RunSenses.Kind.WATER, level, body.getEyePosition(),
                     q -> !gaveUp.contains(q.asLong()) && source(q, lava) && !skip.test(q));
             if (p != null || !lava) return p;
+            // a lagoa onde ele está: as fontes que ele viu, ele já encheu; as outras estão ali do lado (na caverna ele vê
+            // só um pedaço: depois de 3-4 baldes ele "esquecia" a lagoa, largava o portal e recomeçava em outro lugar)
+            BlockPos feet = body.blockPosition(), near = null;
+            double nearD = Double.MAX_VALUE;
+            for (BlockPos q : BlockPos.betweenClosed(feet.offset(-8, -4, -8), feet.offset(8, 4, 8))) {
+                if (!level.isLoaded(q) || !source(q, true) || skip.test(q) || gaveUp.contains(q.asLong())
+                        || !level.getBlockState(q.above()).isAir()) continue;
+                double d = q.distSqr(feet);
+                if (d < nearD) {
+                    nearD = d;
+                    near = q.immutable();
+                }
+            }
+            if (near != null) {
+                senses.notice(level, near);
+                return near;
+            }
             // só viu lava escorrendo: a lagoa de onde ela vem está ali do lado (o jogador vê a lagoa inteira)
             BlockPos flow = senses.nearest(RunSenses.Kind.LAVA, level, body.getEyePosition(), q -> !gaveUp.contains(q.asLong()));
             if (flow == null) return null;
@@ -2213,6 +2438,10 @@ public final class LookoutRunner implements RunPlan.Doer {
                 target = null;
                 return null;
             }
+            if (!lava) { // outra margem: a procura de cascalho seco começa de novo
+                surfaceGravel = 0;
+                gravelGaveUp = false;
+            }
             think("enchi o balde de " + fluid());
             return true;
         }
@@ -2230,7 +2459,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         @Nullable
         private BlockPos casting;
         private int phase, t, lightTries, fails, waits, standFails;
-        private final Set<Long> badSites = new HashSet<>();
+        private boolean nearStand;
 
         @Override
         public String name() {
@@ -2261,12 +2490,33 @@ public final class LookoutRunner implements RunPlan.Doer {
 
         /** Larga esse lugar (não dá pra chegar, não acende) e pensa outro. */
         private void dropSite(String why) {
+            dropSite(why, false);
+        }
+
+        /** forever: o lugar nunca serve (obsidiana no vão, bloco que não cava, não acende); o resto vale de novo em 2 min. */
+        private void dropSite(String why, boolean forever) {
             if (site == null) return;
             if (verbose) System.out.println("[RUN] " + age + " larguei o lugar do portal em " + site.stand().toShortString() + " (" + why + ")");
-            badSites.add(site.key());
+            if (portalBans.size() > 256) portalBans.values().removeIf(t -> t < level.getGameTime());
+            portalBans.put(site.key(), forever ? Long.MAX_VALUE : level.getGameTime() + 2400L);
+            // 4 lugares largados na mesma lagoa (a caverna apertada: lava do lado de tudo, a água não desce): larga a
+            // lagoa inteira e o instinto escolhe outra (no teste ele testou mais de 10 lugares na mesma caverna)
+            BlockPos at = site.stand();
+            if (poolAt == null || poolAt.distSqr(at) > 16 * 16) {
+                poolAt = at.immutable();
+                poolDrops = 0;
+            }
+            if (++poolDrops >= 4) {
+                think("essa lagoa não dá portal: procurando outra");
+                giveUpPool(poolAt);
+                for (BlockPos q : senses.knownNear(RunSenses.Kind.LAVA, poolAt, 14D)) gaveUp.add(q.asLong());
+                poolAt = null;
+                poolDrops = 0;
+            }
             site = null;
             casting = null;
             standFails = 0;
+            nearStand = false;
             clearPath();
         }
 
@@ -2300,12 +2550,13 @@ public final class LookoutRunner implements RunPlan.Doer {
                     gaveUp.add(lava.asLong());
                     return false;
                 }
-                site = RunPortal.find(level, lava, body.blockPosition(), s -> badSites.contains(s.key()));
+                site = RunPortal.find(level, lava, body.blockPosition(), s -> portalBanned(s.key()));
                 if (site == null) {
                     if (verbose) System.out.println("[RUN] " + age + " sem lugar pro portal perto da lava em " + lava.toShortString());
-                    // essa lagoa não serve (apertada, água em volta): larga ela inteira; o plano procura outra
+                    // essa lagoa não serve (apertada, água em volta, não chega): larga ela inteira, também as fontes que
+                    // ele não viu (senão o instinto mandava ele de volta pra mesma caverna); o plano procura outra
                     for (BlockPos q : senses.knownNear(RunSenses.Kind.LAVA, lava, 10D)) gaveUp.add(q.asLong());
-                    gaveUp.add(lava.asLong());
+                    giveUpPool(lava);
                     return false;
                 }
                 think("vou fazer o portal aqui: na frente de " + site.stand().toShortString());
@@ -2342,10 +2593,16 @@ public final class LookoutRunner implements RunPlan.Doer {
                     BlockState st = level.getBlockState(p);
                     if (st.is(Blocks.OBSIDIAN) && (c == 0 || c == 3 || r == 0 || r == 4)) continue;
                     if (st.canBeReplaced() || !st.getFluidState().isEmpty()) continue;
+                    // obsidiana no vão (a de uma moldura que ele largou) só sai com picareta de diamante: com a de pedra
+                    // ele batia 1 min nela e empacava; larga esse lugar e pensa outro
+                    if (st.is(Blocks.OBSIDIAN) || st.is(Blocks.CRYING_OBSIDIAN) || st.getDestroySpeed(level, p) < 0F) {
+                        dropSite("obsidiana no meio em " + p.toShortString(), true);
+                        return null;
+                    }
                     if (!work(p)) return null;
                     stopMoving();
                     think("fazendo o portal: abrindo espaço");
-                    if (mine(p) == Boolean.FALSE) dropSite("não dá pra cavar " + p.toShortString());
+                    if (mine(p) == Boolean.FALSE) dropSite("não dá pra cavar " + p.toShortString(), st.getDestroySpeed(level, p) < 0F);
                     return null;
                 }
             }
@@ -2378,6 +2635,31 @@ public final class LookoutRunner implements RunPlan.Doer {
                 BlockState st = level.getBlockState(p);
                 if (st.isAir() || st.is(BlockTags.FIRE)) continue;
                 if (!st.getFluidState().isEmpty()) {
+                    // fonte de água no vão não escorre nunca (ele esperava 10 s e largava a moldura PRONTA): tira com o
+                    // balde vazio, como o jogador; sem balde vazio, tampa com um bloco (o passo 1 quebra depois)
+                    if (st.getFluidState().isSource()) {
+                        if (!work(p)) return null;
+                        stopMoving();
+                        ItemStack eb = inv.first(x -> x.is(Items.BUCKET));
+                        ItemStack block = eb.isEmpty() ? throwaway() : ItemStack.EMPTY;
+                        hold(eb.isEmpty() ? block : eb);
+                        Vec3 aim = Vec3.atCenterOf(p);
+                        lookAt(aim, 40F);
+                        if (!aimed(aim, 15F) || ++t < 4) return null;
+                        t = 0;
+                        think("fazendo o portal: tirando a água do meio");
+                        boolean ok;
+                        if (!(st.getBlock() instanceof BucketPickup)) {
+                            // a alga, a planta d'água (o balde não pega): quebra na hora, como o clique do jogador (sobra a
+                            // água, que o balde tira depois); o mine() não quebra bloco com água
+                            ok = st.getDestroySpeed(level, p) == 0F && level.destroyBlock(p, true, body);
+                            if (ok) body.swing(InteractionHand.MAIN_HAND, true);
+                        } else {
+                            ok = !eb.isEmpty() ? scoop(p, eb) : !block.isEmpty() && place(p, block);
+                        }
+                        if (!ok && (waits += 4) > 200) dropSite("água parada no meio");
+                        return null;
+                    }
                     stopMoving();
                     think("fazendo o portal: esperando a água escorrer");
                     if (++waits > 200) dropSite("água parada no meio");
@@ -2402,8 +2684,11 @@ public final class LookoutRunner implements RunPlan.Doer {
             BlockPos stand = s.stand();
             BlockPos feet = body.blockPosition();
             Boolean r;
+            // (com folga: entra no "na frente" a 3 blocos e só sai a 5; com um limite só, ele trocava de caminho a cada passo
+            // na beira, um vai e vem que nunca chegava nem contava falha pra largar o lugar)
+            nearStand = feet.distSqr(stand) <= (nearStand ? 25D : 9D);
             if (feet.equals(stand)) r = Boolean.TRUE;
-            else if (feet.distSqr(stand) > 9D) r = follow("perto do portal " + stand.asLong(), nearGoal(stand, 3D)) == Boolean.FALSE ? Boolean.FALSE : null;
+            else if (!nearStand) r = follow("perto do portal " + stand.asLong(), nearGoal(stand, 3D)) == Boolean.FALSE ? Boolean.FALSE : null;
             else r = follow("portal " + stand.asLong(), atGoal(stand));
             if (r == Boolean.FALSE) {
                 clearPath();
@@ -2439,6 +2724,14 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             if (!work(p) || !work(w)) return null;
             stopMoving();
+            // o lugar da água (na frente do bloco da moldura) é pedra: o teto ou a parede da caverna no topo do portal. Cava
+            // ANTES de derramar a lava (com lava do lado ele não cava); no teste ele largava a moldura com 8 de 10 aqui
+            BlockState wst = level.getBlockState(w);
+            if (phase == 0 && !wst.canBeReplaced() && wst.getFluidState().isEmpty()) {
+                think("fazendo o portal: abrindo o lugar da água");
+                if (mine(w) == Boolean.FALSE) dropSite("não dá pra abrir o lugar da água em " + w.toShortString());
+                return null;
+            }
             t++;
             if (phase == 0) { // a lava no lugar da moldura
                 ItemStack lb = inv.first(st -> st.is(Items.LAVA_BUCKET));
@@ -2517,7 +2810,7 @@ public final class LookoutRunner implements RunPlan.Doer {
                 return true;
             }
             if (verbose) System.out.println("[RUN] " + age + " o fogo não acendeu o portal (" + level.getBlockState(fire) + ")");
-            if (++lightTries > 3) dropSite("não acende");
+            if (++lightTries > 3) dropSite("não acende", true);
             return null;
         }
     }
@@ -2833,6 +3126,314 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     private boolean inWarped(BlockPos p) {
         return level.getBiome(p).is(net.minecraft.world.level.biome.Biomes.WARPED_FOREST);
+    }
+
+    // (etapa 2) o instinto da água: o rio/mar/pântano mais perto, de onde ele sentiu, e se já foi lá
+    @Nullable
+    private BlockPos waterHint, waterHintFrom;
+    private boolean waterHintDone;
+    @Nullable
+    private Trek waterTrek;
+
+    /**
+     * O rio, o mar, a praia ou o pântano mais perto (até 512 blocos), pelo bioma do jogo na altura do mar, de 48 em 48
+     * blocos (uns 450 pontos: milissegundos). Sente de novo se andou mais de 300 blocos desde a última vez.
+     */
+    @Nullable
+    private BlockPos waterInstinct() {
+        if (!(level instanceof ServerLevel sl) || inNether()) return null;
+        if (waterHintFrom != null && waterHintFrom.distSqr(body.blockPosition()) < 300D * 300D) return waterHintDone ? null : waterHint;
+        waterHintFrom = body.blockPosition();
+        waterHintDone = false;
+        waterHint = null;
+        long t0 = System.nanoTime();
+        try {
+            var found = sl.findClosestBiome3d(h -> h.is(net.minecraft.tags.BiomeTags.IS_RIVER) || h.is(net.minecraft.tags.BiomeTags.IS_OCEAN)
+                    || h.is(net.minecraft.tags.BiomeTags.IS_BEACH) || h.is(net.minecraft.world.level.biome.Biomes.SWAMP)
+                    || h.is(net.minecraft.world.level.biome.Biomes.MANGROVE_SWAMP), body.blockPosition().atY(62), 512, 48, 1000);
+            if (found != null) waterHint = found.getFirst().atY(body.getBlockY());
+        } catch (RuntimeException e) {
+            LOGGER.warn("[FroggyDude] Lookout3D jogando: não deu pra sentir a água", e);
+        }
+        if (verbose) System.out.println("[RUN] " + age + " a água mais perto (de verdade) fica em "
+                + (waterHint == null ? "lugar nenhum perto" : waterHint.toShortString())
+                + String.format(java.util.Locale.ROOT, " (busca: %.1f ms)", (System.nanoTime() - t0) / 1.0E6D));
+        return waterHint;
+    }
+
+    // (etapa 2) o instinto da lava: a lagoa que dá um portal, de onde ele sentiu, e a viagem até lá
+    @Nullable
+    private BlockPos lavaHint, lavaHintFrom;
+    @Nullable
+    private Trek lavaTrek;
+    private boolean lavaClose, gravelClose;
+
+    /**
+     * O instinto da lava (como o da fortaleza e o da água: o speedrunner sabe onde a lava fica, na lagoa da superfície e nas
+     * cavernas fundas perto do -55): a lagoa mais perto, até 128 blocos de lado, com pelo menos 10 fontes (o portal de
+     * balde gasta 10) e uma aberta (com ar em cima, que dá pra chegar e ouvir). "Perto" conta o caminho: na superfície
+     * andar é rápido e cavar pra baixo é lento (a lagoa rasa ganha da funda); embaixo da terra, os dois são cavar. Só nos
+     * pedaços de mundo carregados; sente de novo depois de andar 160 blocos ou se largou a lagoa. null = nenhuma.
+     */
+    @Nullable
+    private BlockPos lavaInstinct() {
+        if (inNether()) return null;
+        if (lavaHint != null && gaveUp.contains(lavaHint.asLong())) lavaHintFrom = null;
+        if (lavaHintFrom != null && lavaHintFrom.distSqr(body.blockPosition()) < 160D * 160D) return lavaHint;
+        if (lavaScan == null) lavaScan = new Scan(body.blockPosition(), underground() ? 1.1D : 4.4D);
+        stepScan(lavaScan, st -> st.getFluidState().is(FluidTags.LAVA) && st.getFluidState().isSource(),
+                p -> level.getBlockState(p.above()).isAir(), 10,
+                // a lagoa ao céu aberto vale mais: na caverna apertada o portal empaca (abrir espaço, lava escondida)
+                p -> level.canSeeSky(p.above()) ? 0D : 96D);
+        if (!lavaScan.done) return null; // ainda sentindo (uns ticks)
+        lavaHintFrom = lavaScan.c;
+        lavaHint = lavaScan.best;
+        if (verbose) System.out.println("[RUN] " + age + " a lava mais perto (instinto) fica em "
+                + (lavaHint == null ? "lugar nenhum perto" : lavaHint.toShortString()) + lavaScan.report("fontes"));
+        lavaScan = null;
+        return lavaHint;
+    }
+
+    // (etapa 2) o instinto do cascalho: o seco mais perto, de onde ele sentiu, e a viagem até lá
+    @Nullable
+    private BlockPos gravelHint, gravelHintFrom;
+    @Nullable
+    private Trek gravelTrek;
+
+    /**
+     * O instinto do cascalho (o mesmo do da lava): o cascalho seco mais perto (sem água em cima, com uma face no ar: na
+     * margem, no barranco, na parede da caverna), até 128 blocos de lado, contando o caminho. Sente de novo depois de
+     * andar 96 blocos, ou se o cascalho de antes sumiu ou ele largou. null = nenhum.
+     */
+    @Nullable
+    private BlockPos gravelInstinct() {
+        if (inNether()) return null;
+        if (gravelHint != null && (gaveUp.contains(gravelHint.asLong())
+                || (level.isLoaded(gravelHint) && !level.getBlockState(gravelHint).is(Blocks.GRAVEL)))) gravelHintFrom = null;
+        if (gravelHintFrom != null && gravelHintFrom.distSqr(body.blockPosition()) < 96D * 96D) return gravelHint;
+        if (gravelScan == null) gravelScan = new Scan(body.blockPosition(), underground() ? 1.1D : 4.4D);
+        stepScan(gravelScan, st -> st.is(Blocks.GRAVEL), this::dryGravel, 1, null);
+        if (!gravelScan.done) return null; // ainda sentindo (uns ticks)
+        gravelHintFrom = gravelScan.c;
+        gravelHint = gravelScan.best;
+        if (verbose) System.out.println("[RUN] " + age + " o cascalho seco mais perto (instinto) fica em "
+                + (gravelHint == null ? "lugar nenhum perto" : gravelHint.toShortString()) + gravelScan.report("olhados"));
+        gravelScan = null;
+        return gravelHint;
+    }
+
+    /** Uma busca do instinto em andamento (de onde, até onde já olhou, o melhor até aqui). */
+    private static final class Scan {
+        final BlockPos c;
+        final double vert;
+        int ring, sec, seen, ticks;
+        long nanos;
+        boolean done;
+        @Nullable
+        BlockPos best;
+        double bestCost = Double.MAX_VALUE;
+
+        Scan(BlockPos c, double vert) {
+            this.c = c.immutable();
+            this.vert = vert;
+        }
+
+        String report(String what) {
+            return String.format(java.util.Locale.ROOT, " (%d %s; busca: %.1f ms em %d ticks)", seen, what, nanos / 1.0E6D, ticks);
+        }
+    }
+
+    @Nullable
+    private Scan lavaScan, gravelScan;
+
+    /** Quanto a busca do instinto pode gastar por tick: no celular, a busca inteira de uma vez era um engasgo. */
+    private static final long SCAN_BUDGET_NS = 3_000_000L;
+
+    /** Os pedaços de mundo até 8 de distância (128 blocos), do mais perto pro mais longe. */
+    private static final int[][] RING8;
+
+    static {
+        java.util.List<int[]> l = new java.util.ArrayList<>();
+        for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) l.add(new int[] {dx, dz});
+        l.sort(java.util.Comparator.comparingInt(o -> o[0] * o[0] + o[1] * o[1]));
+        RING8 = l.toArray(new int[0][]);
+    }
+
+    /**
+     * A conta dos instintos: o bloco que passa no teste mais "perto" pelo caminho (de lado + altura x vert), entre os que
+     * servem (open) e que ele não largou, nos pedaços carregados até 128 blocos, do mais perto pro mais longe. cluster =
+     * quantos do tipo o pedaço 16x16x16 tem que ter (a lagoa de lava: 10). Rápido: pula o pedaço que não tem o bloco e o
+     * que, de tão longe, não ganha do melhor que já achou; e para quando gastou o tempo do tick (continua no próximo).
+     */
+    private void stepScan(Scan sc, Predicate<BlockState> kind, Predicate<BlockPos> open, int cluster,
+            @Nullable java.util.function.ToDoubleFunction<BlockPos> extra) {
+        long t0 = System.nanoTime();
+        sc.ticks++;
+        BlockPos c = sc.c;
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+        try {
+            for (; sc.ring < RING8.length; sc.ring++, sc.sec = 0) {
+                int[] o = RING8[sc.ring];
+                int cx = (c.getX() >> 4) + o[0], cz = (c.getZ() >> 4) + o[1];
+                double hx = Math.max(0, Math.max((cx << 4) - c.getX(), c.getX() - ((cx << 4) + 15)));
+                double hz = Math.max(0, Math.max((cz << 4) - c.getZ(), c.getZ() - ((cz << 4) + 15)));
+                double hmin = Math.sqrt(hx * hx + hz * hz);
+                if (hmin >= sc.bestCost) continue;
+                net.minecraft.world.level.chunk.LevelChunk ch = level.getChunkSource().getChunkNow(cx, cz);
+                if (ch == null) continue;
+                for (; sc.sec < ch.getSectionsCount(); sc.sec++) {
+                    if (System.nanoTime() - t0 > SCAN_BUDGET_NS) return; // o resto no próximo tick, deste pedaço em diante
+                    int baseY = ch.getSectionYFromSectionIndex(sc.sec) << 4;
+                    int vmin = c.getY() < baseY ? baseY - c.getY() : c.getY() > baseY + 15 ? c.getY() - baseY - 15 : 0;
+                    if (hmin + vmin * sc.vert >= sc.bestCost) continue;
+                    net.minecraft.world.level.chunk.LevelChunkSection sec = ch.getSection(sc.sec);
+                    if (sec.hasOnlyAir() || !sec.maybeHas(kind)) continue;
+                    int n = 0;
+                    BlockPos here = null;
+                    double hereCost = sc.bestCost;
+                    for (int i = 0; i < 4096; i++) {
+                        int x = i & 15, z = (i >> 4) & 15, y = i >> 8;
+                        if (!kind.test(sec.getBlockState(x, y, z))) continue;
+                        n++;
+                        q.set((cx << 4) + x, baseY + y, (cz << 4) + z);
+                        double dx = q.getX() - c.getX(), dz = q.getZ() - c.getZ();
+                        double cost = Math.sqrt(dx * dx + dz * dz) + Math.abs(q.getY() - c.getY()) * sc.vert;
+                        if (cost >= hereCost || gaveUp.contains(q.asLong()) || !open.test(q)) continue;
+                        if (extra != null && (cost += extra.applyAsDouble(q)) >= hereCost) continue;
+                        here = q.immutable();
+                        hereCost = cost;
+                    }
+                    sc.seen += n;
+                    if (n >= cluster && here != null) {
+                        sc.best = here;
+                        sc.bestCost = hereCost;
+                    }
+                }
+            }
+            sc.done = true;
+        } finally {
+            sc.nanos += System.nanoTime() - t0;
+        }
+    }
+
+    /**
+     * Larga o lugar inteiro (a lagoa de lava, o monte de cascalho) que não deu pra chegar: largando só um bloco, o
+     * instinto mandava ele pro bloco do lado, na mesma lagoa, de novo e de novo.
+     */
+    private void giveUpAround(BlockPos c, int r, int ry, Predicate<BlockPos> what) {
+        gaveUp.add(c.asLong());
+        for (BlockPos q : BlockPos.betweenClosed(c.offset(-r, -ry, -r), c.offset(r, ry, r))) {
+            if (level.isLoaded(q) && what.test(q)) gaveUp.add(q.asLong());
+        }
+    }
+
+    /**
+     * Larga a lagoa de lava inteira perto dali: segue a lava ligada (fonte ou escorrendo) a partir da mais perto (até 8
+     * blocos), até 4000 blocos de lava. Com um raio fixo a lagoa grande sobrava do outro lado, e ele voltava pra ela.
+     */
+    private void giveUpPool(BlockPos near) {
+        BlockPos start = null;
+        double best = Double.MAX_VALUE;
+        for (BlockPos q : BlockPos.betweenClosed(near.offset(-8, -6, -8), near.offset(8, 6, 8))) {
+            if (!level.isLoaded(q) || !level.getFluidState(q).is(FluidTags.LAVA)) continue;
+            double d = q.distSqr(near);
+            if (d < best) {
+                best = d;
+                start = q.immutable();
+            }
+        }
+        if (start == null) return;
+        java.util.ArrayDeque<BlockPos> open = new java.util.ArrayDeque<>();
+        Set<Long> seen = new HashSet<>();
+        open.add(start);
+        seen.add(start.asLong());
+        while (!open.isEmpty() && seen.size() < 4000) {
+            BlockPos p = open.poll();
+            gaveUp.add(p.asLong());
+            for (Direction d : Direction.values()) {
+                BlockPos n = p.relative(d);
+                if (seen.contains(n.asLong()) || !level.isLoaded(n) || !level.getFluidState(n).is(FluidTags.LAVA)) continue;
+                seen.add(n.asLong());
+                open.add(n);
+            }
+        }
+        if (verbose) System.out.println("[RUN] " + age + " larguei a lagoa de lava perto de " + near.toShortString() + " (" + seen.size() + " blocos)");
+    }
+
+    /** Quando ele prestou atenção na lava da última vez (de segundo em segundo). */
+    private int lavaEarAt = -100;
+
+    /**
+     * Ouvir a lava: o "blop" e o chiado da lava aberta (com ar em cima) o jogador ouve uns 16 blocos através da pedra (o
+     * jogo toca esse som só no cliente, por isso aqui é contado). A fonte de lava aberta mais perto até 16 blocos, que ele
+     * não largou; null = não ouve nada. Os pedaços de mundo sem lava nenhuma ele pula (é rápido).
+     */
+    @Nullable
+    private BlockPos hearLava() {
+        if (age - lavaEarAt < 20) return null;
+        lavaEarAt = age;
+        final int r = 16;
+        BlockPos c = body.blockPosition();
+        BlockPos best = null;
+        double bestD = r * r + 1D;
+        BlockPos.MutableBlockPos q = new BlockPos.MutableBlockPos();
+        for (int cx = (c.getX() - r) >> 4; cx <= (c.getX() + r) >> 4; cx++) {
+            for (int cz = (c.getZ() - r) >> 4; cz <= (c.getZ() + r) >> 4; cz++) {
+                net.minecraft.world.level.chunk.LevelChunk ch = level.getChunkSource().getChunkNow(cx, cz);
+                if (ch == null) continue;
+                for (int sy = (c.getY() - r) >> 4; sy <= (c.getY() + r) >> 4; sy++) {
+                    int idx = ch.getSectionIndexFromSectionY(sy);
+                    if (idx < 0 || idx >= ch.getSectionsCount()) continue;
+                    net.minecraft.world.level.chunk.LevelChunkSection sec = ch.getSection(idx);
+                    if (sec.hasOnlyAir() || !sec.maybeHas(s -> s.getFluidState().is(FluidTags.LAVA))) continue;
+                    int x0 = Math.max(cx << 4, c.getX() - r), x1 = Math.min((cx << 4) + 15, c.getX() + r);
+                    int y0 = Math.max(sy << 4, c.getY() - r), y1 = Math.min((sy << 4) + 15, c.getY() + r);
+                    int z0 = Math.max(cz << 4, c.getZ() - r), z1 = Math.min((cz << 4) + 15, c.getZ() + r);
+                    for (int x = x0; x <= x1; x++) {
+                        for (int y = y0; y <= y1; y++) {
+                            for (int z = z0; z <= z1; z++) {
+                                double dx = x - c.getX(), dy = y - c.getY(), dz = z - c.getZ();
+                                double d = dx * dx + dy * dy + dz * dz;
+                                if (d >= bestD) continue;
+                                net.minecraft.world.level.material.FluidState fs = sec.getFluidState(x & 15, y & 15, z & 15);
+                                if (!fs.is(FluidTags.LAVA) || !fs.isSource()) continue;
+                                q.set(x, y, z);
+                                if (gaveUp.contains(q.asLong()) || !level.getBlockState(q.move(Direction.UP)).isAir()) continue;
+                                best = new BlockPos(x, y, z);
+                                bestD = d;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * O próximo trecho da beira da água que ele lembra (a água com terra do lado, a 10-64 blocos, num pedaço 16x16 onde
+     * ainda não foi procurar), o mais perto. null = não lembra de beira nenhuma nova.
+     */
+    @Nullable
+    private BlockPos shoreAhead(Set<Long> done) {
+        BlockPos feet = body.blockPosition();
+        done.add(cell16(feet));
+        BlockPos best = null;
+        double bestD = Double.MAX_VALUE;
+        for (BlockPos w : senses.knownNear(RunSenses.Kind.WATER, feet, 64D)) {
+            double d = w.distSqr(feet);
+            if (d < 10D * 10D || d >= bestD || done.contains(cell16(w)) || !level.isLoaded(w)) continue;
+            for (Direction dir : Direction.Plane.HORIZONTAL) {
+                BlockPos n = w.relative(dir);
+                if (level.isLoaded(n) && level.getFluidState(n).isEmpty()) {
+                    best = w;
+                    bestD = d;
+                    break;
+                }
+            }
+        }
+        if (best != null) done.add(cell16(best));
+        return best;
     }
 
     /** Os enderman em volta dele que um PC com a configuração padrão teria na floresta distorcida (LM 17/12). */
@@ -3976,6 +4577,9 @@ public final class LookoutRunner implements RunPlan.Doer {
         double dx = body.getX() - target.x, dz = body.getZ() - target.z;
         double flat = dx * dx + dz * dz;
         if (s.kind() == RunPath.UP && flat < 1.4D && body.onGround()) body.getJumpControl().jump();
+        // na água, saindo pra margem: segura o espaço (nada pra cima) até o corpo passar da beira; boiando baixo, ele
+        // batia na margem sem o impulso de subir e "travava" (no teste, várias vezes na beira do lago)
+        if (s.kind() == RunPath.UP && flat < 2.2D && body.isInWater()) body.getJumpControl().jump();
         // corre pulando nas retas (o jogador acelera assim: o pulo correndo empurra pra frente)
         if (sprint && run >= (edge ? 5.5D : 2.8D) && body.onGround() && hopWait == 0 && headroom()) {
             body.getJumpControl().jump();
@@ -4646,7 +5250,9 @@ public final class LookoutRunner implements RunPlan.Doer {
             for (Direction d : new Direction[] {face, face.getClockWise(), face.getCounterClockWise(), face.getOpposite()}) {
                 BlockPos p = feet.relative(d, dist).above(dy);
                 if (bad.contains(p.asLong()) || body.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(p))) continue;
-                if (level.getBlockState(p).canBeReplaced() && RunPath.standable(level, p.below(), level.getBlockState(p.below()))
+                // (na água não: o cascalho que ele põe pra quebrar de novo soltava o item boiando, e ele esperava 7 s)
+                if (level.getBlockState(p).canBeReplaced() && level.getFluidState(p).isEmpty()
+                        && RunPath.standable(level, p.below(), level.getBlockState(p.below()))
                         && body.getEyePosition().distanceTo(Vec3.atCenterOf(p)) <= REACH) {
                     return p;
                 }

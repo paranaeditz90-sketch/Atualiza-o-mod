@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (17/12): o Lookout3D jogando até as varas de blaze e caçando as pérolas (0.7.111)
+## Agora (20/12): o Lookout3D jogando até as varas de blaze e caçando as pérolas, etapa 2 rápida (0.7.112)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.111; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.112; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -173,6 +173,42 @@ commitar"):
 - Log de teste: "matei um enderman: soltou N pérola(s)", último bloco quebrado no "caindo!".
 - Medido: um enderman a cada ~27 s (8 mortos, 2 pérolas: azar; a chance é 1/2). Achado: o enderman pega o nylium
   debaixo dele (queda pro mar de lava; ele nada até a margem).
+
+**0.7.112** (LM 17/12: "Etapa 2 rápida"; "faz o que acha bom, o que quero é: Um lookout3d fazendo Speedrun de verdade"):
+- Instintos (`LookoutRunner`): `waterInstinct` (bioma rio/mar/praia/pântano, `findClosestBiome3d` raio 512 passo 48,
+  sente de novo a 300 blocos), `gravelInstinct` e `lavaInstinct` pela conta comum `instinctScan` (pedaços carregados
+  até 8 de distância em anel, pula seção sem o bloco por `maybeHas` e a que não ganha do melhor; custo = de lado +
+  altura x 4,4 na superfície ou x 1,1 embaixo; lava: 10 fontes na seção, aberta em cima, +96 sem céu). Viagem com
+  `Trek`; perto (8, sai só a 24: o vai e vem da descida) vai com `nearGoal`.
+- `hearLava` (16 blocos, fonte com ar em cima, a cada 20 ticks) no `Gather` de lava e de passagem (etapa ≤ 2, fora do
+  `BuildPortal`). Sem instinto: desce direto pro -48 (antes -25 e 2,5 min às cegas).
+- Sílex: `dryGravel` (sem água em cima e com face no ar), `tableSpot` sem água, `shoreAhead` (anda pela beira que
+  lembra), plano: sem cascalho conhecido a água vem antes do isqueiro; `gravelHopeless` (40 s procurando na superfície)
+  adia o isqueiro até a moldura (`portalFramed`).
+- Portal: `FillBucket` de lava olha a lagoa em volta (8 blocos) quando a memória acabou; obsidiana no vão larga o lugar;
+  fonte de água no vão (passo 3) sai com o balde vazio (ou tampa com bloco); "sem lugar" larga a lagoa inteira
+  (`giveUpPool`: a lava ligada, até 4000 blocos); 4 lugares largados na mesma lagoa (`poolAt`/`poolDrops`) largam a lagoa inteira;
+  `portalBans` no cérebro (lugar ruim: pra sempre se nunca serve, obsidiana no vão, bloco que não cava, não acende; 2
+  min no resto: largando e recomeçando o portal ele testava os mesmos lugares em volta, sem fim). Na água, passo de
+  subir segura o pulo (nada pra cima).
+- Revisão: 7 achados do /code-review corrigidos (olhar cascalho em pedaço descarregado carregava o pedaço; o contador
+  dos 40 s não zerava; o cascalho do instinto embaixo do pé; largar só um bloco da lagoa inalcançável; cascalho no teto
+  da caverna; lugar de portal proibido pra sempre por motivo passageiro (virou 2 min); moldura longe contando como pronta).
+  2ª revisão: 5 corrigidos ("não dá pra cavar" pra sempre só se inquebrável; a desistência do cascalho é bandeira
+  `gravelGaveUp` que só a água nova desfaz; a viagem pro rio conta nos 40 s e não acontece se ele já sabe de água; alga
+  no vão quebra na hora; o instinto roda em pedaços de até 3 ms por tick, `Scan`/`stepScan`, continuando de onde parou).
+  Rodada 16: vai e vem na frente do portal (perto/na frente com um limite só): folga 3/5 (`nearStand`).
+  Rodada 17 (chegou, 7 min 39 s, largando 3 lagoinhas): a moldura largada com 8/10 era o lugar da água do topo dentro
+  do teto da caverna; agora ele cava esse lugar antes de derramar a lava (`cast`, fase 0).
+  Rodada 18 (código final): 4 min 26 s, na caverna que na rodada 11 dava loop (largou a lagoa, achou outra do lado).
+  Chegaram no Nether: rodadas 10, 15, 17 e 18. Visto também: no caminho pro rio ele entra numa caverna e "sobe pra
+  superfície" várias vezes (água em 66 s nessa rodada).
+- Medido (kit da etapa 1 na superfície; 15 rodadas, cada uma achando o próximo problema): a 10ª fez a
+  etapa 2 em 4 min 7 s (água 31 s, isqueiro 77 s, lava 2 min 25 s, portal 96 s). Só essa chegou ao fim. Depois dela (rodadas 11-15, a mesma caverna
+  de lava apertada quase sempre): os lugares em loop (resolvido: proibição de 2 min), a água no vão (resolvido), a
+  lagoa inteira largada (resolvido). Falta: andar no morro (~2 blocos/s); o portal na caverna apertada (cai na lava,
+  "não dá pra cavar" com lava do lado; numa rodada ficou subindo e descendo de torre do lado da moldura em 7/10); sair
+  da água às vezes; testar a etapa 1+2 juntas (depois da fornalha ele está embaixo da terra).
 
 **Próximo (LM 17/12: "começa a desenvolver a reta final (the end até a derrota do dragon). E em seguida um manhunt"):**
 - Uma etapa por vez, com vídeo de cada (escolha do LM). Etapa 4: pérolas caçando enderman (floresta warped do Nether se

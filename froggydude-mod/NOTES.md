@@ -1,4 +1,4 @@
-# Froggydude - v0.7.111: o Lookout3D mais speedrunner: menos ferro, pérolas mais rápidas (sobre a v0.7.110)
+# Froggydude - v0.7.112: o Lookout3D faz a etapa 2 (o portal do Nether) rápido (sobre a v0.7.111)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,42 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.111) (LM 17/12: "o que quero é: Um lookout3d fazendo Speedrun de verdade. Rápido. Porque o
+O que testar agora (v0.7.112) (LM 17/12: "Etapa 2 rápida"; "o que quero é: Um lookout3d fazendo Speedrun de verdade.
+Rápido"):
+- **A etapa 2 (água, sílex, lava, portal) em uns 4 min e meio**, medido no teste (o mesmo mundo, começando na
+  superfície com o que a etapa 1 dá): as 4 últimas rodadas chegaram no Nether em 4 min 7 s, 4 min 26 s, 4 min 35 s e
+  7 min 39 s (essa largou 3 lagoinhas numa caverna apertada). Na melhor: balde de água em 31 s, isqueiro em 77 s, lava
+  em 2 min 25 s. Antes: 3 a 4 min só pro sílex (túnel às cegas, ou cavando cascalho debaixo d'água) e mais de 7 min sem
+  achar lava (nem chegava no portal).
+- **Instintos de speedrunner** (como o da fortaleza: ele "sabe" pra onde ir, o resto ele faz andando, olhando e cavando):
+  - Água: o rio, o lago, o mar ou o pântano mais perto (até 512 blocos).
+  - Cascalho: o seco mais perto (na margem, no barranco, na parede da caverna), até 128 blocos, contando o caminho.
+  - Lava: a lagoa mais perto que dá um portal (10 fontes ou mais), até 128 blocos; a ao céu aberto vale mais (dentro de
+    caverna o portal é mais difícil). Na superfície ele prefere a lava rasa: andar é rápido e cavar pra baixo é lento.
+- **Ouvido da lava:** o "blop" da lava ele ouve uns 16 blocos através da pedra (o jogador também ouve). Chegando perto ele
+  ouve e vai; cavando de passagem, ele lembra da lava que ouviu pro portal depois.
+- **Sílex como speedrunner:** sem cascalho à vista, pega a água primeiro (a margem costuma ter cascalho); só cascalho
+  seco (debaixo d'água ele boia e cava 25 vezes mais devagar, e o sílex sai boiando); o cascalho que cai ele põe em chão
+  seco pra quebrar de novo. Se a margem daqui não tem, depois de 40 s ele vai pra lava e pega o sílex no caminho.
+- **Portal mais firme:** depois de 3 ou 4 baldes ele "esquecia" a lagoa (só lembrava das fontes que tinha visto),
+  largava o portal pela metade e recomeçava. Agora ele olha a lagoa onde está. Se o lugar novo tem obsidiana no meio
+  (só sai com picareta de diamante), ele larga esse lugar na hora (antes batia 30 s e empacava).
+  Uma fonte de água que sobra no meio da moldura ele tira com o balde vazio (antes esperava ela "escorrer", o que
+  fonte não faz, e largava a moldura PRONTA). Lugar que não deu fica proibido por 2 min (e pra sempre se nunca serve).
+  Se a lagoa não deixa (4 lugares largados nela: a caverna apertada, lava do lado de tudo), ele larga a lagoa e vai pra
+  outra.
+  Na caverna, o lugar onde ele derrama a água pro topo da moldura ficava dentro do teto: ele largava o portal com 8 de
+  10. Agora ele cava esse lugar antes.
+- **Saindo da água:** na margem ele segura o espaço (nada pra cima) até subir; antes ficava batendo na beira.
+- **No celular:** os instintos olham o mundo carregado aos pedaços, no máximo 3 ms por tick (a busca inteira levava de
+  2 a 30 ms no PC de uma vez). Ver se dá engasgo quando ele "sente" a lava ou o cascalho.
+- Ainda ruim (medido nos testes, fica pro "preso nos blocos"):
+  - Andar no morro: cada degrau quebra a corrida (uns 2 blocos/s).
+  - O portal dentro de caverna apertada: ele larga lugares, às vezes a lagoa toda, e vai pra outra. Numa rodada ficou
+    subindo e descendo de "torre" do lado da moldura (7 de 10) sem terminar.
+  - Sair da água pra margem ainda trava às vezes.
+
+O que tinha pra testar na v0.7.111 (LM 17/12: "o que quero é: Um lookout3d fazendo Speedrun de verdade. Rápido. Porque o
 FroggyDude mod não espera"):
 - **Menos ferro:** ele não faz mais a picareta nem a espada de ferro (o speedrunner não faz: a de pedra dá conta, e
   quando quebra ele faz outra). São 8 barras no lugar de 13 (os dois baldes, o escudo e o isqueiro): menos túnel e
