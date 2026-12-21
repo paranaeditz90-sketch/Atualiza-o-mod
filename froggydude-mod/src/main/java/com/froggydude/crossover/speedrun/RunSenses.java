@@ -288,6 +288,9 @@ final class RunSenses {
         int light = level.getMaxLocalRawBrightness(e.blockPosition());
         double r = 6D + 26D * light / 15D;
         if (e instanceof Spider) r = Math.max(r, 20D);
+        // a ovelha (branca, no campo) de dia se vê de longe: no teste das camas ele andou 3 min por planície sem ver
+        // nenhuma a mais de 32 blocos (o jogador, de dia, vê até onde o mundo aparece)
+        if (e instanceof net.minecraft.world.entity.animal.Sheep && light >= 12) r = SEE_RANGE;
         // o enderman é alto e preto com os olhos roxos: de noite, no escuro, o jogador vê de longe
         if (e instanceof net.minecraft.world.entity.monster.EnderMan) r = Math.max(r, 28D);
         // o Nether tem a luz do ambiente (o jogador vê até a neblina, uns 40 blocos): no teste ele só via enderman a 20 e

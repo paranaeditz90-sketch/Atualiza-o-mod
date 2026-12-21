@@ -1,4 +1,4 @@
-# Froggydude - v0.7.113: o Lookout3D corre no morro e não anda em círculo (sobre a v0.7.112)
+# Froggydude - v0.7.114: o Lookout3D junta as pérolas, volta do Nether e faz as camas (sobre a v0.7.113)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,32 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.113) (LM 21/12: "arruma esses pontos a melhorar"):
+O que testar agora (v0.7.114) (LM 21/12, etapa 4: pérolas mais rápidas, olhos, volta pro mundo normal e camas):
+- **Pérolas mais rápidas:** no teste havia 13 enderman a até 64 blocos e ele passou 90 s sem ver nenhum (estavam em outro
+  andar do Nether, ou atrás de morro e fungo). Agora, caçando na floresta azul:
+  - os enderman que faltam por causa da distância de simulação baixa nascem **no andar dele**, em bando de até 4 (como o
+    jogo faz nessa floresta), de preferência onde ele veria virando pra trás; no máximo 8 perto e 24 no total;
+  - o enderman que ele encara **se teleporta até ele** se está a mais de 16 blocos (o jogo faz isso com o jogador).
+- **Sorte em dobro (LM):** a ovelha que ele mata dá 2 lãs; o enderman solta pérola como se a espada tivesse Pilhagem I
+  (0 a 2). Só pro Lookout3D e só nesses dois.
+- **Volta pro mundo normal:** ele lembra do portal por onde chegou no Nether e, com os 12 olhos feitos, volta até ele e
+  atravessa. Se o portal apagou (um ghast), ele acende de novo com o isqueiro; se não sabe qual é, procura um aceso.
+- **Camas (5):** de volta com os olhos, ele junta lã de ovelha (3 da mesma cor por cama), corta 4 troncos e faz as 5 camas
+  na mesa. Tem o **instinto da ovelha** (como o da água e o da lava: sabe o rumo da mais perto no mundo carregado;
+  sem nenhuma, vai pro bioma mais perto onde nasce ovelha e segue reto).
+  Desde o começo do jogo, a ovelha que passa a menos de 16 blocos ele já mata e guarda a lã.
+- **Sair da água pra margem** (o ponto da v0.7.113 que não tinha aparecido no teste): apareceu e foi arrumado. Boiando na
+  beira ele achava que estava de pé no ar e tentava pular pra margem sem chão; cavando a margem, a quebra recomeçava do
+  zero a cada sobe e desce.
+- **Encher o balde parado em cima da água:** ele ficava 30 s olhando pra baixo sem encher. Agora enche na hora.
+- **Coisa barata que caiu fundo** (lã, carne num buraco) ele deixa: cavou 12 blocos atrás de 2 lãs num teste.
+- **Medido (no PC de teste):**
+  - 12 pérolas: **2 min 29 s** (9 enderman). Antes, 3 enderman e 1 pérola em 3 min.
+  - Começando no Nether com as varas de blaze, até pisar de volta no mundo normal com os 12 olhos: **3 min 9 s**.
+  - 5 camas: **2 min 7 s** e 2 min 41 s perto de ovelha; 3 min 57 s saindo num campo de gelo sem ovelha nenhuma.
+  - Etapa 2 (o portal) de novo, pra conferir que nada estragou: **1 min 54 s**, o melhor até agora.
+
+O que tinha pra testar na v0.7.113 (LM 21/12: "arruma esses pontos a melhorar"):
 - **Correr no morro:** ele andava a uns 2 blocos/s no morro; agora uns 4 (medido no teste, a mesma andada até o rio:
   de 600-800 ticks pra 520-540). Três coisas:
   - **No ar, o empurrão do jogador:** o jogo empurra a criatura no ar com só um terço do que empurra o jogador; no

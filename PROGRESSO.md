@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (21/12): o Lookout3D jogando até as varas de blaze e caçando as pérolas, etapa 2 em ~3 min (0.7.113)
+## Agora (21/12): o Lookout3D jogando até voltar do Nether com os 12 olhos e 5 camas (0.7.114)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.113; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.114; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -234,6 +234,39 @@ commitar"):
   da terra (senão ficava parada sem subir); o círculo conta por objetivo+bloco e só no 6º; degrau no estreito/beira sem
   correr (`tight` e `runAhead` param na beira); água rasa = sem água embaixo dos pés; caindo não conta travar; o
   empurrão no ar só correndo. Conferido no jar do LookOut3D: `causeFallDamage` devolve false (sem dano de queda).
+
+**0.7.114** (LM 21/12: "Pode sim mano" pra etapa 4: pérolas mais rápidas, olhos, volta e camas; "Dar o dobro de sorte para
+ele (ex: Matar uma ovelha ganha 2 Lãs)", escolheu "ovelha e pérola" e "5 camas"):
+- Pérolas: `topUpEndermen` a cada 60 ticks, em bando de até 4 (`enderSpot`/`spawnEnderman`), no andar dele (até 6 acima
+  ou abaixo), a 24-40 blocos; 16 tentativas onde ele veria virando pra trás (linha livre, fora da vista) e 8 em qualquer
+  lugar do andar; para com 8 em 40x8 blocos ou 24 em 64x32. Antes contava 64x32 blocos: 13 enderman em outros andares e
+  ele não via nenhum por 90 s.
+- O enderman bravo com ele vem primeiro (`angryEnderman`) e, a mais de 16 blocos, se teleporta pra perto a cada 30 ticks
+  (`enderTowardMe`, a conta do jogo, que só faz isso com jogador); espera até 120 ticks antes de ir atrás.
+- Sorte em dobro: `onLooting` (Pilhagem 1 no enderman que ele mata) e `onDrops` (cópia da lã da ovelha). Só o Lookout3D.
+- Volta: chegando por um portal ele guarda qual (`portalAround`); meta `OVERWORLD` depois dos olhos; `EnterPortal` serve
+  pros dois lados e vai em trechos (`Trek`) se está a mais de 40 blocos. Com `EYE` conquistado, `needed` só olha da etapa
+  4 pra frente (o portal aceso no mundo normal não chama ele de volta pro Nether).
+- Camas: `WOOL`/`BED` no fim do enum (as metas salvas são por ordinal), `BEDS` 5, `woolSets` (3 da mesma cor), `HuntWool`
+  (`sheepInstinct` 128 blocos, 1 vez por segundo; sem nenhuma carregada, `grassInstinct`: o bioma mais perto onde o jogo
+  faz nascer ovelha, `sheepLand`, e dali anda reto; decide entre um trecho e outro, senão ficava trocando de ideia na
+  divisa do bioma; larga a ovelha depois de 20 s sem chegar mais perto), `wantsWool` no `decide` (ovelha a 16 blocos, desde a etapa 1). Tronco: depois da etapa 1
+  só o que precisa e só árvore a menos de 64 blocos. A ovelha de dia ele vê até 48.
+- Água: `floating`/`pathStart` (boiando, o caminho sai da água, não do ar em cima dela); no `mine` afunda na água de 1
+  bloco **antes** de mirar; cavar boiando na funda custa 5x no `RunPath` (nada até uma saída sem cavar).
+- `aimed`: quase reto pra baixo ou pra cima vale o ângulo de verdade (o giro de lado é indefinido: balde travado 600 ticks).
+- `fetchDrop`: lã e carne que caíram mais de 4 blocos abaixo ficam lá.
+- Revisão (/code-review, 6 corrigidos): o enderman bravo que ele não alcança sai da fila (`ignoreFoe`); o portal de volta
+  perdido ou apagado (`recover`: acende de novo com o isqueiro, ou procura outro pelo POI do jogo, 128 e 384 blocos);
+  a ovelha largada não volta pelo instinto; chegando na do instinto ele olha em volta antes de largar; boiando no destino
+  conta como chegou; `HuntFood` larga o bicho depois de 8 s sem chegar mais perto (era 25 s fixos).
+- Teste: `-PrunWarped` começa num portal aceso e com espada de pedra (a de ferro não é mais feita); `-PrunBeds` (de volta
+  com os 12 olhos); `-PrunLostPortal=1|2` (não sabe do portal; o portal apagou); `NOENC=1` no script de gravação pula a compressão.
+- Medido: base (b0, espada de pedra) 3 enderman e 1 pérola em 3 min; sem a sorte em dobro (b2) 12 pérolas em 5 min (30
+  enderman); com ela (b3) 2 min 29 s (9 enderman) e de volta ao mundo normal em 3 min 9 s. Camas: 7 min 18 s (c1, às
+  cegas) e nenhuma em 7 min 30 s (c2); com o instinto 2 min 7 s (c6), 2 min 41 s (c5) e 3 min 57 s do ponto de volta, no
+  gelo (c7b). Balde em cima da água: 12 ticks (era 600+). Etapa 2 conferida: 1 min 54 s (m10), sem nenhuma trava.
+- Falta medir: do zero até as camas, tudo seguido (a lã de passagem na etapa 1 só foi conferida por partes).
 
 **Próximo (LM 17/12: "começa a desenvolver a reta final (the end até a derrota do dragon). E em seguida um manhunt"):**
 - Uma etapa por vez, com vídeo de cada (escolha do LM). Etapa 4: pérolas caçando enderman (floresta warped do Nether se

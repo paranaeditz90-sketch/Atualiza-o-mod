@@ -78,7 +78,7 @@ minecraft {
                 property 'froggydude.cineTest', 'true'
             }
             // (v0.7.107) o teste do Lookout3D jogando (cinetest RunScene)
-            ['runTicks', 'runMobs', 'runShield', 'runPose', 'runFar', 'runSenses', 'runHud', 'runAt', 'runKit', 'runUntil', 'runNether', 'runNetherAt', 'runWarped', 'runSmelt'].each { k ->
+            ['runTicks', 'runMobs', 'runShield', 'runPose', 'runFar', 'runSenses', 'runHud', 'runAt', 'runKit', 'runUntil', 'runNether', 'runNetherAt', 'runWarped', 'runSmelt', 'runBeds', 'runLostPortal'].each { k ->
                 if (project.hasProperty(k)) property "froggydude.${k}", project.property(k)
             }
             // Entrar com outro nome (ex.: -PplayerName=FroggyDudeMC pro easter egg, ver client.EasterEgg)

@@ -232,6 +232,11 @@ final class RunPath {
 
         /** Ticks pra deixar esse espaço livre pro corpo (0 se já está; INF se não dá). */
         double clear(BlockPos p) {
+            return clear(p, false);
+        }
+
+        /** afloat: boiando na água funda (sem chão, o jogo quebra 5 vezes mais devagar: nada até uma saída sem cavar). */
+        double clear(BlockPos p, boolean afloat) {
             BlockState st = state(p);
             if (st == null) return INF;
             if (RunPath.passable(level, p, st)) return st.getFluidState().is(FluidTags.WATER) ? 2D : 0D;
@@ -244,6 +249,7 @@ final class RunPath {
             }
             double t = costs.breakTicks(p, st);
             if (t >= INF) return INF;
+            if (afloat) t *= 5D;
             // abrir a parede de um lago alaga o túnel (e ele boia sem conseguir descer): evita quando dá (o custo de uns
             // 3 s a mais por bloco; muito mais que isso a busca desistia antes de achar caminho perto da água)
             if (wet) t += 60D;
@@ -269,12 +275,13 @@ final class RunPath {
                 return;
             }
             boolean floor = arrivedBy == PILLAR || arrivedBy == BRIDGE || standable(a.below());
+            boolean afloat = inWater && !floor;
             for (Direction dir : Direction.Plane.HORIZONTAL) {
                 BlockPos b0 = a.relative(dir);
                 // reto (na água, nadando na superfície)
                 boolean ground = standable(b0.below());
                 if ((ground || water(b0)) && !submerged(b0)) {
-                    double c = clear(b0) + clear(b0.above()) + lavaRisk(b0);
+                    double c = clear(b0, afloat) + clear(b0.above(), afloat) + lavaRisk(b0);
                     if (c < INF) out.add(b0.immutable(), WALK, STEP + c + (water(b0) ? 4D : 0D));
                 }
                 // a ponte: sem chão na frente (buraco, lava, água), agachado na beira põe um bloco e anda
@@ -290,7 +297,7 @@ final class RunPath {
                 BlockState step = state(b0);
                 if (step != null && !RunPath.passable(level, b0, step) && RunPath.standable(level, b0, step)) {
                     BlockPos b1 = b0.above();
-                    double c = clear(a.above(2)) + clear(b1) + clear(b1.above()) + lavaRisk(b1);
+                    double c = clear(a.above(2), afloat) + clear(b1, afloat) + clear(b1.above(), afloat) + lavaRisk(b1);
                     if (c < INF) out.add(b1.immutable(), UP, STEP + 2D + c);
                 } else if (inWater && water(b0.above()) && !submerged(b0.above())) {
                     out.add(b0.above().immutable(), UP, STEP + 6D);

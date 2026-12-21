@@ -155,6 +155,7 @@ public final class RunScene {
         if (!at.isEmpty()) { // x,z (no chão de cima) ou x,y,z (num lugar exato: a caverna do teste do portal)
             String[] xz = at.split(",");
             int x = Integer.parseInt(xz[0].trim()), z = Integer.parseInt(xz[xz.length - 1].trim());
+            for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) lv.getChunk((x >> 4) + i, (z >> 4) + j); // longe do começo: gera antes (a altura vinha -64 e ele caía no vazio)
             int y = xz.length >= 3 ? Integer.parseInt(xz[1].trim()) : lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             float yaw = (float) (Mth.atan2(center.getZ() - z, center.getX() - x) * Mth.RAD_TO_DEG) - 90F;
             body.moveTo(x + 0.5D, y, z + 0.5D, yaw + 70F, 0F);
@@ -176,6 +177,7 @@ public final class RunScene {
         if (r != null && Boolean.getBoolean("froggydude.runShield")) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
         if (r != null && Boolean.getBoolean("froggydude.runKit")) kit(r);
         if (r != null && Boolean.getBoolean("froggydude.runSmelt")) smeltKit(r);
+        if (r != null && Boolean.getBoolean("froggydude.runBeds")) bedsKit(r);
         System.out.println("[RUN-STAT] começou em " + body.blockPosition().toShortString() + " árvore=" + (tree == null ? "-" : tree.toShortString()));
     }
 
@@ -197,6 +199,22 @@ public final class RunScene {
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 10));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, 6));
         System.out.println("[RUN-STAT] kit da fornalha: " + r.inventory());
+    }
+
+    /**
+     * -PrunBeds: de volta do Nether com os 12 olhos (o fim da etapa 4 até a volta): o teste das camas (as ovelhas, a lã em
+     * dobro, as tábuas e a mesa).
+     */
+    private static void bedsKit(LookoutRunner r) {
+        net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_SWORD, net.minecraft.world.item.Items.SHIELD,
+                net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.FLINT_AND_STEEL,
+                net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE};
+        for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 12));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 4));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
+        r.testDoneUpTo(4);
+        System.out.println("[RUN-STAT] kit da volta do Nether (12 olhos): " + r.inventory());
     }
 
     private static void kit(LookoutRunner r) {
@@ -288,7 +306,13 @@ public final class RunScene {
             CineTest.markPublic("sem o lookout3d");
             return;
         }
-        body.moveTo(netherSpot.getX() + 0.5D, netherSpot.getY(), netherSpot.getZ() + 0.5D, 37F, 0F);
+        BlockPos at = netherSpot;
+        if (WARPED >= 0) { // a etapa 4 volta pelo portal por onde chegou: ele começa em cima de um aceso, como quem chegou
+            var made = nl.getPortalForcer().createPortal(netherSpot, net.minecraft.core.Direction.Axis.X);
+            if (made.isPresent()) at = made.get().minCorner;
+            body.setPortalCooldown(); // (como quem chega: senão o portal leva ele de volta na hora)
+        }
+        body.moveTo(at.getX() + 0.5D, at.getY(), at.getZ() + 0.5D, 37F, 0F);
         body.setPersistenceRequired();
         nl.addFreshEntity(body);
         bodyId = body.getId();
@@ -296,7 +320,8 @@ public final class RunScene {
         LookoutRunner.start(body);
         LookoutRunner r = LookoutRunner.of(body);
         if (r != null) {
-            net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.IRON_PICKAXE, net.minecraft.world.item.Items.IRON_SWORD,
+            // (0.7.111: o speedrunner não faz picareta nem espada de ferro) a espada é a de pedra, como na corrida de verdade
+            net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_SWORD,
                     net.minecraft.world.item.Items.SHIELD, net.minecraft.world.item.Items.STONE_PICKAXE,
                     net.minecraft.world.item.Items.FLINT_AND_STEEL, net.minecraft.world.item.Items.BUCKET,
                     net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE};
@@ -307,6 +332,16 @@ public final class RunScene {
                 r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COOKED_PORKCHOP, 3));
                 r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 4));
                 r.testDoneUpTo(4);
+                // -PrunLostPortal: já com os 12 olhos; 1 = não sabe por qual portal chegou (o mundo salvo numa versão antiga);
+                // 2 = o portal dele apagou (o ghast): tem que achar ou acender de novo
+                int lost = Integer.getInteger("froggydude.runLostPortal", 0);
+                if (lost > 0) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 12));
+                if (lost != 1) r.testArrivedBy(body.blockPosition());
+                if (lost == 2) {
+                    for (BlockPos q : BlockPos.betweenClosed(at.offset(-3, -1, -3), at.offset(3, 4, 3))) {
+                        if (nl.getBlockState(q).is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL)) nl.removeBlock(q, false);
+                    }
+                }
             }
             System.out.println("[RUN-STAT] no Nether com o kit da etapa " + (WARPED >= 0 ? 3 : 2) + ": " + r.inventory());
         }

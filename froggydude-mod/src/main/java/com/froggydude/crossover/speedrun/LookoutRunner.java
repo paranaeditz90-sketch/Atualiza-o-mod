@@ -81,6 +81,7 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.event.entity.living.LootingLevelEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.level.BlockEvent;
@@ -91,6 +92,7 @@ import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -228,6 +230,19 @@ public final class LookoutRunner implements RunPlan.Doer {
     }
 
     /**
+     * (LM 21/12: "Dar o dobro de sorte para ele (ex: Matar uma ovelha ganha 2 Lãs)"; escolheu "ovelha e pérola") A sorte
+     * em dobro do Lookout3D, só nisso: o enderman que ele mata solta pérola como se a espada tivesse Pilhagem I (0 a 2, em
+     * média 1; o jogo dá 0 ou 1, em média meia). A ovelha está em {@link #onDrops}.
+     */
+    @SubscribeEvent
+    public static void onLooting(LootingLevelEvent event) {
+        if (RUNNERS.isEmpty() || !(event.getEntity() instanceof EnderMan) || event.getDamageSource() == null) return;
+        Entity killer = event.getDamageSource().getEntity();
+        LookoutRunner r = killer == null ? null : RUNNERS.get(killer.getUUID());
+        if (r != null && r.body == killer) event.setLootingLevel(Math.max(event.getLootingLevel(), 1));
+    }
+
+    /**
      * (etapa 3) A vara do blaze só cai quando quem mata é jogador (a regra do jogo, pra fazenda de blaze não dar vara).
      * O Lookout3D aqui joga como o jogador: o blaze que morre pela mão dele solta o que soltaria pro jogador (a tabela do
      * próprio jogo, 0 ou 1 vara). Só isso: nada de experiência nem de conquista no nome de ninguém.
@@ -240,6 +255,22 @@ public final class LookoutRunner implements RunPlan.Doer {
                 int n = 0;
                 for (ItemEntity it : event.getDrops()) if (it.getItem().is(Items.ENDER_PEARL)) n += it.getItem().getCount();
                 System.out.println("[RUN] " + k.age + " matei um enderman: soltou " + n + " pérola(s)");
+            }
+        }
+        // (LM 21/12) a sorte em dobro: a ovelha que ele mata solta o dobro de lã (2 no lugar de 1; a tosquiada não tem lã)
+        if (!RUNNERS.isEmpty() && event.getEntity() instanceof net.minecraft.world.entity.animal.Sheep sheep
+                && event.getSource().getEntity() != null) {
+            LookoutRunner k = RUNNERS.get(event.getSource().getEntity().getUUID());
+            if (k != null && k.body == event.getSource().getEntity()) {
+                List<ItemEntity> extra = new ArrayList<>();
+                for (ItemEntity it : event.getDrops()) {
+                    if (!it.getItem().is(ItemTags.WOOL)) continue;
+                    ItemEntity copy = new ItemEntity(sheep.level(), it.getX(), it.getY(), it.getZ(), it.getItem().copy());
+                    copy.setDefaultPickUpDelay();
+                    extra.add(copy);
+                }
+                event.getDrops().addAll(extra);
+                if (verbose && !extra.isEmpty()) System.out.println("[RUN] " + k.age + " matei uma ovelha: " + (extra.size() * 2) + " lã(s)");
             }
         }
         if (RUNNERS.isEmpty() || !(event.getEntity() instanceof Blaze dead) || event.isRecentlyHit()) return;
@@ -422,6 +453,8 @@ public final class LookoutRunner implements RunPlan.Doer {
     private int collectTicks;
     // o que caiu e ficou no chão (ele volta pra pegar): o item que está buscando e os que não deu pra pegar
     private int dropId = -1, dropTicks;
+    /** A altura dele quando foi buscar o que caiu (o barato que caiu bem mais fundo fica lá). */
+    private double dropFromY;
     private final Set<Integer> lostDrops = new HashSet<>();
     // (etapa 2) o portal do Nether: onde está aceso e em que dimensão; o lugar que ele escolheu; a água que ele derramou
     // pra fazer obsidiana e ainda não pegou de volta
@@ -526,6 +559,15 @@ public final class LookoutRunner implements RunPlan.Doer {
             CompoundTag st = tag.getCompound("Site");
             site = new RunPortal.Site(BlockPos.of(st.getLong("O")), Direction.from3DDataValue(st.getInt("A")),
                     Direction.from3DDataValue(st.getInt("F")));
+        }
+        // (etapa 4) chegou pelo portal: lembra dele (é por ele que volta, como o speedrunner; o do outro lado o jogo liga)
+        if (!sameDim) {
+            BlockPos here = portalAround(body.blockPosition());
+            if (here != null) {
+                portal = here;
+                portalDim = level.dimension();
+                if (verbose) System.out.println("[RUN] " + age + " cheguei pelo portal em " + here.toShortString() + ": vou lembrar (pra voltar)");
+            }
         }
         oldStep = body.maxUpStep();
         body.setMaxUpStep(0.6F); // degrau de 1 bloco: só pulando, como o jogador (o dele sobe 1,1 andando)
@@ -695,6 +737,24 @@ public final class LookoutRunner implements RunPlan.Doer {
         return String.format(java.util.Locale.ROOT, "vida %.0f/%.0f, ", body.getHealth(), body.getMaxHealth()) + food.summary();
     }
 
+    /** Um bloco de portal aceso aqui ou encostado (o corpo chega dentro do portal, às vezes meio de lado). */
+    @Nullable
+    private BlockPos portalAround(BlockPos at) {
+        for (BlockPos p : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 2, 1))) {
+            if (level.isLoaded(p) && level.getBlockState(p).is(Blocks.NETHER_PORTAL)) return p.immutable();
+        }
+        return null;
+    }
+
+    /** TESTE: ele chegou por esse portal (o teste da etapa 4 começa no Nether, em cima de um portal aceso). */
+    public void testArrivedBy(BlockPos at) {
+        BlockPos p = portalAround(at);
+        if (p == null) return;
+        portal = p;
+        portalDim = level.dimension();
+        save();
+    }
+
     /** TESTE: começa na etapa N (as metas das etapas antes dela ficam como feitas). */
     public void testDoneUpTo(int stage) {
         plan.doneUpTo(stage);
@@ -719,6 +779,7 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     private void tick() {
         age++;
+        if (body.isInWater()) wetAge = age;
         hunger();
         if (verbose) watchFall();
         if (age % 100 == 0) save();
@@ -1192,14 +1253,18 @@ public final class LookoutRunner implements RunPlan.Doer {
         if (furnace != null && level.isLoaded(furnace) && !level.getBlockState(furnace).is(Blocks.FURNACE)) furnace = null;
         Objective o = plan.next();
         // passando perto de água com o balde vazio: enche já (o speedrunner não volta depois procurando)
-        if (!inNether() && !(o instanceof FillBucket) && inv.count(Items.WATER_BUCKET) == 0 && inv.count(Items.BUCKET) > 0
+        // (só até o portal: de volta com os olhos do Ender, a água não serve pra mais nada)
+        if (!inNether() && !(o instanceof FillBucket) && plan.stage() <= 2 && inv.count(Items.WATER_BUCKET) == 0 && inv.count(Items.BUCKET) > 0
                 && senses.nearest(RunSenses.Kind.WATER, level, body.getEyePosition(),
                         p -> !gaveUp.contains(p.asLong()) && p.distManhattan(body.blockPosition()) < 16) != null) {
             return new FillBucket(false, p -> p.distManhattan(body.blockPosition()) >= 16);
         }
-        // pouca comida e um bicho de carne perto (no mundo normal): pega (o speedrunner mata o que passa)
-        if (!inNether() && !(o instanceof Smelt) && !(o instanceof CraftInHands) && !(o instanceof CraftAtTable)
-                && foodStock() < FOOD_ENOUGH && seenMeat(level.getGameTime(), 14D) != null) {
+        // pouca comida e um bicho de carne perto (no mundo normal): pega (o speedrunner mata o que passa). E a ovelha que
+        // passa perto, enquanto faltar lã pras camas: o speedrunner junta a lã de passagem, desde o começo (no teste das
+        // camas, procurando só no fim, ele andou 4 min por planície com porco e sem ovelha)
+        if (!inNether() && !(o instanceof Smelt) && !(o instanceof CraftInHands) && !(o instanceof CraftAtTable) && !(o instanceof HuntWool)
+                && ((foodStock() < FOOD_ENOUGH && seenMeat(level.getGameTime(), 14D) != null)
+                        || (plan.wantsWool() && seenSheep(level.getGameTime(), 16D) != null))) {
             return new HuntFood();
         }
         // fabricar nas mãos é ali mesmo: não precisa levar a mesa pra isso
@@ -1320,7 +1385,12 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     @Override
     public Objective enterPortal() {
-        return new EnterPortal();
+        return new EnterPortal(true);
+    }
+
+    @Override
+    public Objective returnPortal() {
+        return new EnterPortal(false);
     }
 
     @Override
@@ -1474,7 +1544,9 @@ public final class LookoutRunner implements RunPlan.Doer {
                 BlockPos feet = body.blockPosition();
                 target = senses.nearest(kind, level, body.getEyePosition(),
                         p -> !gaveUp.contains(p.asLong()) && !p.equals(feet.below()) && p.getY() <= feet.getY() + 6
-                                && (kind != RunSenses.Kind.LOG || dropsToGround(p))
+                                // (depois da etapa 1, a árvore lembrada lá longe não: no teste das camas ele andou 300 blocos de
+                                // volta até uma do começo, numa planície sem árvore; procura uma perto)
+                                && (kind != RunSenses.Kind.LOG || (dropsToGround(p) && (plan.early() || p.distSqr(feet) < 64 * 64)))
                                 && (kind != RunSenses.Kind.GRAVEL || dryGravel(p)));
                 if (target != null) {
                     think("vi " + kind.label + " em " + target.toShortString() + ": indo pegar");
@@ -2379,7 +2451,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         final Predicate<BlockPos> skip;
         @Nullable
         BlockPos target;
-        int t;
+        int t, aimWait;
 
         FillBucket(boolean lava, Predicate<BlockPos> skip) {
             this.lava = lava;
@@ -2464,6 +2536,9 @@ public final class LookoutRunner implements RunPlan.Doer {
             hold(empty);
             Vec3 aim = Vec3.atCenterOf(target).add(0D, 0.4D, 0D); // a superfície
             lookAt(aim, 40F);
+            if (verbose && ++aimWait % 60 == 0) System.out.println("[RUN] " + age + String.format(java.util.Locale.ROOT,
+                    " balde: mirando há %d ticks em %s de %.2f,%.2f,%.2f (cabeça %.0f/%.0f)", aimWait, target.toShortString(),
+                    body.getX(), body.getEyeY(), body.getZ(), body.getYHeadRot(), body.getXRot()));
             if (!aimed(aim, 15F) || ++t < 5) return null;
             if (!scoop(target, empty)) {
                 gaveUp.add(target.asLong());
@@ -2863,11 +2938,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             lookAt(aim, 40F);
             if (!aimed(aim, 12F) || ++t < 8) return null;
             t = 0;
-            level.setBlock(fire, BaseFireBlock.getState(level, fire), 11);
-            level.playSound(null, fire, SoundEvents.FLINTANDSTEEL_USE, SoundSource.BLOCKS, 1F, rng.nextFloat() * 0.4F + 0.8F);
-            level.gameEvent(body, GameEvent.BLOCK_PLACE, fire);
-            body.swing(InteractionHand.MAIN_HAND, true);
-            fs.hurtAndBreak(1, body, e -> { });
+            strikeFire(fire, fs);
             if (level.getBlockState(fire).is(Blocks.NETHER_PORTAL)) {
                 portal = fire.immutable();
                 portalDim = level.dimension();
@@ -2882,23 +2953,108 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
     }
 
-    /** Entra no portal e fica dentro (o jogador espera uns 4 s no roxo antes de ir) e atravessa. */
+    /**
+     * Entra no portal e fica dentro (o jogador espera uns 4 s no roxo antes de ir) e atravessa: pro Nether (o que ele fez)
+     * ou de volta pro mundo normal (o do Nether por onde chegou: lá longe, depois das pérolas, vai andando em trechos).
+     */
     private final class EnterPortal implements Objective {
+        final boolean toNether;
         int inside;
+        @Nullable
+        Trek trek;
+
+        EnterPortal(boolean toNether) {
+            this.toNether = toNether;
+        }
+
+        int lightWait, lightTries;
+
+        /**
+         * O portal de volta sumiu (o ghast apagou) ou ele não sabe qual é: acende de novo com o isqueiro o que conhece; sem
+         * isqueiro ou sem moldura, procura outro aceso em volta. Sem isso ele ficava no Nether pra sempre com os olhos.
+         */
+        @Nullable
+        private Boolean recover() {
+            boolean mine = portal != null && level.dimension() == portalDim;
+            ItemStack fs = inv.first(st -> st.is(Items.FLINT_AND_STEEL));
+            if (!mine || fs.isEmpty() || lightTries >= 3) {
+                BlockPos other = nearestPortal();
+                if (other == null) {
+                    think("não sei onde está o portal pra voltar");
+                    return false;
+                }
+                portal = other;
+                portalDim = level.dimension();
+                lightTries = 0;
+                save();
+                think("achei um portal aceso em " + other.toShortString() + ": vou voltar por ele");
+                return null;
+            }
+            BlockPos fire = portal; // o chão do vão: o bloco livre em cima da obsidiana
+            for (int k = 0; k < 4 && level.getBlockState(fire.below()).canBeReplaced(); k++) fire = fire.below();
+            if (!level.getBlockState(fire).canBeReplaced()) {
+                lightTries = 3;
+                return null;
+            }
+            if (!inReach(fire) || body.blockPosition().equals(fire)) {
+                Boolean r = follow("acender " + fire.asLong(), mineGoal(fire));
+                if (r == Boolean.FALSE) lightTries++;
+                if (r != Boolean.TRUE) return null;
+            }
+            think("o portal apagou: acendendo de novo");
+            stopMoving();
+            hold(fs);
+            Vec3 aim = Vec3.atBottomCenterOf(fire);
+            lookAt(aim, 40F);
+            if (!aimed(aim, 15F) || ++lightWait < 8) return null;
+            lightWait = 0;
+            strikeFire(fire, fs);
+            if (level.getBlockState(fire).is(Blocks.NETHER_PORTAL)) {
+                portal = fire.immutable();
+                save();
+                think("acendi o portal de volta");
+            } else {
+                if (level.getBlockState(fire).is(Blocks.FIRE)) level.removeBlock(fire, false);
+                lightTries++;
+            }
+            return null;
+        }
 
         @Override
         public String name() {
-            return inside > 0 ? "dentro do portal: indo pro Nether" : "indo pro portal do Nether";
+            if (toNether) return inside > 0 ? "dentro do portal: indo pro Nether" : "indo pro portal do Nether";
+            return inside > 0 ? "dentro do portal: voltando pro mundo normal" : "voltando pro portal (pro mundo normal)";
+        }
+
+        @Override
+        public void giveUp() {
+            trek = null;
         }
 
         @Override
         @Nullable
         public Boolean tick() {
-            if (inNether()) return true;
-            if (!portalLit() || portal == null) return false;
+            if (inNether() == toNether) return true;
+            if (!portalLit() || portal == null) return toNether ? Boolean.FALSE : recover();
             BlockPos in = portal;
             if (!level.getBlockState(body.blockPosition()).is(Blocks.NETHER_PORTAL)) {
                 inside = 0;
+                // longe (as pérolas ficaram a centenas de blocos): vai em trechos até perto, depois o caminho até dentro
+                double far = Math.sqrt(in.distSqr(body.blockPosition().atY(in.getY())));
+                if (far > 40D || (trek != null && far > 16D)) {
+                    if (trek == null) {
+                        trek = new Trek(in);
+                        think((toNether ? "indo pro portal do Nether" : "voltando pro portal") + ": uns "
+                                + Math.max(10, Math.round(far / 10D) * 10) + " blocos pro " + compass(yawTo(in.getX() - body.getX(), in.getZ() - body.getZ())));
+                    }
+                    Boolean t = trek.tick(16D);
+                    if (t == Boolean.FALSE) {
+                        trek = null;
+                        return false;
+                    }
+                    if (t == null) return null;
+                }
+                trek = null;
                 Boolean r = follow("entrar " + in.asLong(), atGoal(in));
                 if (r == Boolean.FALSE) return false;
                 if (r == Boolean.TRUE) moveTo(Vec3.atBottomCenterOf(in), false);
@@ -2912,6 +3068,38 @@ public final class LookoutRunner implements RunPlan.Doer {
             travel(body.blockPosition());
             return null;
         }
+    }
+
+    /** O isqueiro: o fogo no bloco (num vão de moldura certa, o jogo faz o portal), o som, o braço e o desgaste. */
+    private void strikeFire(BlockPos fire, ItemStack fs) {
+        level.setBlock(fire, BaseFireBlock.getState(level, fire), 11);
+        level.playSound(null, fire, SoundEvents.FLINTANDSTEEL_USE, SoundSource.BLOCKS, 1F, rng.nextFloat() * 0.4F + 0.8F);
+        level.gameEvent(body, GameEvent.BLOCK_PLACE, fire);
+        body.swing(InteractionHand.MAIN_HAND, true);
+        fs.hurtAndBreak(1, body, e -> { });
+    }
+
+    /** A última vez (tempo do jogo) que procurou um portal aceso em volta (a busca é cara: uma por minuto). */
+    private long portalLookedAt = Long.MIN_VALUE / 2;
+
+    /**
+     * Um portal aceso do Nether em volta, pelo registro do próprio jogo (o que ele usa pra ligar os portais): até 128
+     * blocos e, sem nenhum, até 384. Pro caso de ele não saber por onde chegou (o mundo salvo numa versão antiga).
+     */
+    @Nullable
+    private BlockPos nearestPortal() {
+        if (!(level instanceof ServerLevel sl) || level.getGameTime() - portalLookedAt < 1200L) return null;
+        portalLookedAt = level.getGameTime();
+        BlockPos feet = body.blockPosition();
+        for (int radius : new int[] {128, 384}) {
+            var found = sl.getPoiManager().getInSquare(h -> h.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.NETHER_PORTAL), feet, radius,
+                            net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY)
+                    .map(net.minecraft.world.entity.ai.village.poi.PoiRecord::getPos)
+                    .filter(q -> !level.isLoaded(q) || level.getBlockState(q).is(Blocks.NETHER_PORTAL))
+                    .min(java.util.Comparator.comparingDouble(q -> q.distSqr(feet)));
+            if (found.isPresent()) return found.get().immutable();
+        }
+        return null;
     }
 
     /**
@@ -3008,6 +3196,7 @@ public final class LookoutRunner implements RunPlan.Doer {
      */
     private final class HuntFood implements Objective {
         int preyId = -1, t;
+        double closest;
 
         @Override
         public String name() {
@@ -3023,25 +3212,33 @@ public final class LookoutRunner implements RunPlan.Doer {
         @Nullable
         public Boolean tick() {
             if (collecting()) return null;
-            if (fetchDrop(st -> st.isEdible() && RunFood.score(st) > 0, "a carne") == null) return null;
+            if (fetchDrop(st -> (st.isEdible() && RunFood.score(st) > 0) || st.is(ItemTags.WOOL), "a carne") == null) return null;
             long now = level.getGameTime();
             net.minecraft.world.entity.animal.Animal a = preyId >= 0 && level.getEntity(preyId) instanceof net.minecraft.world.entity.animal.Animal p
                     && p.isAlive() ? p : null;
             if (a == null) {
                 if (preyId >= 0) return true; // matou e pegou (um bicho por vez: o próximo, se passar perto, outra hora)
-                a = seenMeat(now, 20D);
+                // faltando lã pras camas, a ovelha primeiro (dá a lã e a carne)
+                if (plan.wantsWool()) a = seenSheep(now, 20D);
+                if (a == null) a = seenMeat(now, 20D);
                 if (a == null) return true;
                 preyId = a.getId();
                 t = 0;
-                think("pegando comida: " + RunSenses.nameOf(a));
+                closest = 1E9D;
+                think((a instanceof net.minecraft.world.entity.animal.Sheep && plan.wantsWool() ? "pegando lã e comida: " : "pegando comida: ")
+                        + RunSenses.nameOf(a));
             }
-            if (++t > 500) { // 25 s atrás do mesmo bicho: deixa
-                ignoreFoe.put(a.getId(), now + 600L);
+            double d = body.distanceTo(a);
+            if (d < closest - 1D) {
+                closest = d;
+                t = 0;
+            }
+            if (++t > 160) { // 8 s sem chegar mais perto (do outro lado do rio, no barranco): deixa esse por 5 min
+                ignoreFoe.put(a.getId(), now + 6000L);
                 return false;
             }
             ItemStack weapon = inv.bestWeapon();
             hold(weapon);
-            double d = body.distanceTo(a);
             lookAt(a.getBoundingBox().getCenter(), 60F);
             if (d > 2.7D) {
                 approach(a, d > 4D);
@@ -3055,6 +3252,286 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     /** Com menos que isso de comida (a soma do quanto cada uma enche), ele pega o bicho que passa perto. */
     private static final int FOOD_ENOUGH = 16;
+
+    // ------------------------------------------------------------------ etapa 4: as camas (lã de ovelha)
+
+    @Override
+    public Objective huntWool(int beds) {
+        return new HuntWool(beds);
+    }
+
+    /** A ovelha com lã que ele está vendo (ou viu agora há pouco), até max blocos, a mais perto (filhote não). */
+    @Nullable
+    private net.minecraft.world.entity.animal.Sheep seenSheep(long now, double max) {
+        net.minecraft.world.entity.animal.Sheep best = null;
+        double bestD = max * max;
+        // (a ovelha anda devagar: a que ele viu há 30 s ainda está ali perto; o rebanho que espalhou depois da primeira)
+        for (RunMemory.Creature c : memory.recent(now, 600)) {
+            if (!c.animal || !c.seenWithin(now, 600) || !(level.getEntity(c.id) instanceof net.minecraft.world.entity.animal.Sheep a)
+                    || !a.isAlive() || a.isBaby() || a.isSheared()) continue;
+            Long ig = ignoreFoe.get(a.getId());
+            if (ig != null && ig > now) continue;
+            double d = body.distanceToSqr(a);
+            if (d < bestD) {
+                best = a;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * O instinto da ovelha (como o da água e o da lava): a mais perto no pedaço de mundo carregado, até 128 blocos de lado
+     * (a altura conta 3 vezes: morro acima é devagar). Ele sabe o rumo; achar e matar é com ele. No teste, andando às
+     * cegas por planície com porco, ele levou 4 min numa rodada e na outra não juntou a lã em 7 min.
+     */
+    @Nullable
+    private net.minecraft.world.entity.animal.Sheep sheepInstinct(long now) {
+        net.minecraft.world.entity.animal.Sheep best = null;
+        double bestD = 1E9D;
+        for (var a : level.getEntitiesOfClass(net.minecraft.world.entity.animal.Sheep.class, body.getBoundingBox().inflate(128D, 48D, 128D),
+                sh -> sh.isAlive() && !sh.isSheared() && !sh.isBaby())) {
+            Long ig = ignoreFoe.get(a.getId());
+            if (ig != null && ig > now) continue;
+            double dx = a.getX() - body.getX(), dz = a.getZ() - body.getZ();
+            double d = Math.sqrt(dx * dx + dz * dz) + 3D * Math.abs(a.getY() - body.getY());
+            if (d < bestD) {
+                best = a;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    // o instinto da terra de ovelha (sem nenhuma carregada em volta): onde, e de onde ele sentiu
+    @Nullable
+    private BlockPos grassHint, grassHintFrom;
+    private final Set<Long> grassSwept = new HashSet<>();
+
+    /** Bioma onde nasce ovelha (a lista do próprio jogo: planície, floresta, taiga...; não no gelo, no deserto, no mar). */
+    private static boolean sheepLand(net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> h) {
+        for (var m : h.value().getMobSettings().getMobs(net.minecraft.world.entity.MobCategory.CREATURE).unwrap()) {
+            if (m.type == net.minecraft.world.entity.EntityType.SHEEP) return true;
+        }
+        return false;
+    }
+
+    /**
+     * A terra de ovelha mais perto (até 384 blocos), pelo bioma do jogo, de 32 em 32 blocos: milissegundos. Sente de novo
+     * depois de andar 200 blocos. null = nenhum (ou já está num).
+     */
+    @Nullable
+    private BlockPos grassInstinct() {
+        if (!(level instanceof ServerLevel sl) || inNether()) return null;
+        if (sheepLand(level.getBiome(body.blockPosition()))) return null;
+        if (grassHintFrom != null && grassHintFrom.distSqr(body.blockPosition()) < 200D * 200D) return grassHint;
+        grassHintFrom = body.blockPosition();
+        grassHint = null;
+        long t0 = System.nanoTime();
+        try {
+            var found = sl.findClosestBiome3d(LookoutRunner::sheepLand, body.blockPosition().atY(70), 384, 32, 1000);
+            if (found != null) grassHint = found.getFirst().atY(body.getBlockY());
+        } catch (RuntimeException e) {
+            LOGGER.warn("[FroggyDude] Lookout3D jogando: não deu pra sentir a terra de ovelha", e);
+        }
+        if (verbose) System.out.println("[RUN] " + age + " a terra de ovelha mais perto fica em "
+                + (grassHint == null ? "lugar nenhum perto" : grassHint.toShortString())
+                + String.format(java.util.Locale.ROOT, " (busca: %.1f ms)", (System.nanoTime() - t0) / 1.0E6D));
+        return grassHint;
+    }
+
+    /**
+     * (LM 21/12: "Cama é prioridade"; 5 camas, a sorte em dobro: a ovelha dá 2 lãs) Junta a lã das camas como o
+     * speedrunner: a ovelha que vê, vai e mata (a lã e a carne caem; ele pega). Sem ovelha à vista, o instinto dá o rumo da
+     * mais perto; sem nenhuma carregada em volta, vai pra terra de ovelha mais perto e anda reto (abre mundo novo).
+     */
+    private final class HuntWool implements Objective {
+        final int beds;
+        int preyId = -1, t, look, hintId = -1, scanFor = -1;
+        double closest;
+        long feelAt;
+        @Nullable
+        Trek trek;
+        @Nullable
+        BlockPos roam, grassTo;
+        @Nullable
+        Float lastYaw;
+        boolean told;
+
+        HuntWool(int beds) {
+            this.beds = beds;
+        }
+
+        @Override
+        public String name() {
+            return "juntando lã pras camas (" + Math.min(beds, inv.count(st -> st.is(ItemTags.BEDS)) + plan.woolSets()) + "/" + beds + ")";
+        }
+
+        @Override
+        public void giveUp() {
+            if (preyId >= 0) ignoreFoe.put(preyId, level.getGameTime() + 1200L);
+            if (hintId >= 0) ignoreFoe.put(hintId, level.getGameTime() + 1200L); // a do instinto também: senão voltava pra mesma
+            preyId = hintId = scanFor = -1;
+            trek = null;
+            roam = grassTo = null;
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            if (collecting()) return null;
+            if (fetchDrop(st -> st.is(ItemTags.WOOL) || (st.isEdible() && RunFood.score(st) > 0), "a lã") == null) return null;
+            if (inv.count(st -> st.is(ItemTags.BEDS)) + plan.woolSets() >= beds) {
+                think("tenho lã pras " + beds + " camas");
+                return true;
+            }
+            long now = level.getGameTime();
+            if (verbose && age % 400 == 0) { // TESTE: tem ovelha perto e ele não vê, ou não tem?
+                var all = level.getEntitiesOfClass(net.minecraft.world.entity.animal.Sheep.class, body.getBoundingBox().inflate(96D, 32D, 96D),
+                        sh -> sh.isAlive() && !sh.isSheared() && !sh.isBaby());
+                double near = 1E9D;
+                for (var sh : all) near = Math.min(near, body.distanceTo(sh));
+                System.out.println("[RUN] " + age + " ovelhas: " + all.size() + " até 96 blocos" + (all.isEmpty() ? "" : String.format(
+                        java.util.Locale.ROOT, ", a mais perto a %.0f", near)) + " | bioma aqui: "
+                        + level.getBiome(body.blockPosition()).unwrapKey().map(k -> k.location().getPath()).orElse("?"));
+            }
+            net.minecraft.world.entity.animal.Sheep a = preyId >= 0 && level.getEntity(preyId) instanceof net.minecraft.world.entity.animal.Sheep p
+                    && p.isAlive() && !p.isSheared() ? p : null;
+            if (a == null) {
+                preyId = -1;
+                a = seenSheep(now, RunSenses.SEE_RANGE);
+                if (a != null) {
+                    preyId = a.getId();
+                    t = 0;
+                    closest = 1E9D;
+                    think("vi uma ovelha: indo pegar a lã");
+                }
+            }
+            if (a != null) {
+                trek = null;
+                roam = null;
+                look = 0;
+                scanFor = hintId = -1;
+                double d = body.distanceTo(a);
+                if (d < closest - 2D) { // chegando mais perto (o morro é devagar): o tempo recomeça
+                    closest = d;
+                    t = 0;
+                }
+                if (++t > 400) { // 20 s sem chegar mais perto (do outro lado do rio, sem caminho): deixa essa
+                    ignoreFoe.put(a.getId(), now + 1200L);
+                    preyId = -1;
+                    return null;
+                }
+                ItemStack weapon = inv.bestWeapon();
+                hold(weapon);
+                lookAt(a.getBoundingBox().getCenter(), 60F);
+                if (d > 2.7D) {
+                    travelling = d > 12D;
+                    try {
+                        approach(a, d > 4D);
+                    } finally {
+                        travelling = false;
+                    }
+                    return null;
+                }
+                if (attackWait == 0) strike(a, weapon);
+                else body.setSprinting(false);
+                return null;
+            }
+            if (look > 0) {
+                if (--look == 0 && scanFor >= 0) { // olhou em volta e não viu a do instinto (na caverna, atrás da parede): outra
+                    ignoreFoe.put(scanFor, now + 1200L);
+                    scanFor = -1;
+                }
+                think("olhando em volta: cadê a ovelha?");
+                lookAround();
+                return null;
+            }
+            // nenhuma à vista: o rumo da mais perto (o instinto)
+            net.minecraft.world.entity.animal.Sheep far = hintId >= 0 && level.getEntity(hintId) instanceof net.minecraft.world.entity.animal.Sheep h
+                    && h.isAlive() && !h.isSheared() ? h : null;
+            if (far == null) {
+                hintId = -1;
+                if (now >= feelAt) { // uma vez por segundo (olha todas as criaturas carregadas em volta)
+                    feelAt = now + 20L;
+                    far = sheepInstinct(now);
+                }
+                if (far != null) {
+                    hintId = far.getId();
+                    trek = new Trek(far.blockPosition());
+                    double dx = far.getX() - body.getX(), dz = far.getZ() - body.getZ();
+                    think("instinto: ovelha pro " + compass(yawTo(dx, dz)) + ", uns "
+                            + Math.max(10, Math.round(Math.sqrt(dx * dx + dz * dz) / 10D) * 10) + " blocos");
+                }
+            }
+            if (far != null) {
+                roam = null;
+                if (trek == null || trek.to.distSqr(far.blockPosition()) > 16 * 16) trek = new Trek(far.blockPosition()); // ela andou
+                Boolean r = trek.tick(8D);
+                if (r == null) return null;
+                trek = null;
+                hintId = -1;
+                if (r == Boolean.FALSE) ignoreFoe.put(far.getId(), now + 1200L); // não chega nela: outra
+                else { // chegou no lugar e não viu (atrás da moita, fora da vista): olha em volta
+                    look = SCAN;
+                    scanFor = far.getId();
+                }
+                return null;
+            }
+            // nenhuma carregada em volta: a terra de ovelha mais perto (decide entre um trecho e outro: na divisa do bioma ele
+            // trocava de ideia a cada passo, parado no lugar)
+            if (grassTo == null && roam == null) grassTo = grassInstinct();
+            BlockPos grass = grassTo;
+            if (grass != null) {
+                if (trek == null || !trek.to.equals(grass)) {
+                    trek = new Trek(grass);
+                    double dx = grass.getX() - body.getX(), dz = grass.getZ() - body.getZ();
+                    think("instinto: terra de ovelha pro " + compass(yawTo(dx, dz)) + ", uns "
+                            + Math.max(10, Math.round(Math.sqrt(dx * dx + dz * dz) / 10D) * 10) + " blocos");
+                    glanceWhileWalking();
+                }
+                Boolean r = trek.tick(8D);
+                if (r == null) return null;
+                // chegou (ou não chega lá): procura dali, sem voltar pra viagem (sente de novo só depois de andar 200 blocos)
+                trek = null;
+                grassTo = grassHint = null;
+                return null;
+            }
+            if (!told) {
+                told = true;
+                think("procurando ovelha");
+            }
+            if (roam == null) {
+                grassSwept.add(cell16(body.blockPosition()));
+                double best = -1E9D;
+                float bestYaw = 0F;
+                for (int k = 0; k < 12; k++) {
+                    float yaw = k * 30F + rng.nextFloat() * 10F;
+                    Vec3 d = Vec3.directionFromRotation(0F, yaw);
+                    BlockPos p = BlockPos.containing(body.getX() + d.x * 28D, body.getY(), body.getZ() + d.z * 28D);
+                    double score = rng.nextDouble() * 2D;
+                    if (!sheepLand(level.getBiome(p))) score -= 6D;
+                    if (grassSwept.contains(cell16(p))) score -= 8D;
+                    // segue reto: cada trecho abre mundo novo, e o instinto sente o que carregou (rondando em volta do mesmo
+                    // campo sem ovelha ele não achava nunca)
+                    if (lastYaw != null) score += 6D * Mth.cos((yaw - lastYaw) * Mth.DEG_TO_RAD);
+                    if (score > best) {
+                        best = score;
+                        roam = p;
+                        bestYaw = yaw;
+                    }
+                }
+                lastYaw = bestYaw;
+                glanceWhileWalking();
+            }
+            Boolean r = follow("ovelha: rondando " + roam.asLong(), xzGoal(roam, 3D));
+            if (r != null) {
+                grassSwept.add(cell16(roam));
+                roam = null;
+            }
+            return null;
+        }
+    }
 
     // ------------------------------------------------------------------ etapa 4: as pérolas do Ender
 
@@ -3503,59 +3980,94 @@ public final class LookoutRunner implements RunPlan.Doer {
         return best;
     }
 
-    /** Os enderman em volta dele que um PC com a configuração padrão teria na floresta distorcida (LM 17/12). */
-    private static final int ENDER_POP = 8;
+    /**
+     * Os enderman em volta dele que um PC com a configuração padrão teria na floresta distorcida (LM 17/12): contando só
+     * os que servem, a até 40 blocos e no andar dele (o Nether é em andares; os de 30 blocos acima não contam).
+     */
+    private static final int ENDER_POP = 8, ENDER_MAX = 24;
 
     /**
      * (LM 17/12: "Nascer como no PC") Com a distância de simulação baixa (o celular, o teste), o jogo faz nascer bicho só
      * nos pedaços bem perto do jogador e o limite de monstros cai junto (com 4: uns 19 no lugar de 70): na floresta
-     * distorcida ficavam 1 a 5 enderman em volta dele e as pérolas levavam 15 a 20 min. Aqui, caçando na floresta, um
-     * enderman a cada 5 s no máximo até ter 8 em 64 blocos, do jeito que o jogo faria: no bioma da floresta, a 24 a 48
-     * blocos dele, fora da vista dele e longe de jogador, num chão que passa nas regras de nascer do próprio jogo (luz,
-     * bloco, espaço). Achar, encarar e matar continua com ele.
+     * distorcida ficavam 1 a 5 enderman em volta dele e as pérolas levavam 15 a 20 min. Aqui, caçando na floresta, até
+     * ter 8 em 40 blocos no andar dele, do jeito que o jogo faria: no bioma da floresta, a 24 a 40 blocos dele, fora da
+     * vista dele e longe de jogador, num chão que passa nas regras de nascer do próprio jogo (luz, bloco, espaço), e em
+     * bando (na floresta distorcida o jogo faz nascer enderman de 4 em 4). Achar, encarar e matar continua com ele.
+     *
+     * <p>(etapa 4b, LM 21/12) No teste havia 13 enderman a até 64 blocos e ele não via nenhum por 90 s: estavam 20 a 30
+     * blocos acima ou abaixo, ou atrás do morro e do fungo (o PC, com a distância de simulação inteira, tem dezenas, e
+     * muitos à vista). Agora ele nasce primeiro onde dá pra ver de onde ele está (nada no meio; atrás dele, não na frente)
+     * e no andar dele (até 6 acima ou abaixo).</p>
      */
     private void topUpEndermen() {
         if (!(level instanceof ServerLevel sl) || !sl.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING)) return;
         if (sl.getDifficulty() == net.minecraft.world.Difficulty.PEACEFUL) return;
-        int have = level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(64D, 32D, 64D)).size();
+        int have = level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(40D, 8D, 40D)).size();
         if (have >= ENDER_POP) return;
+        // (o celular) os que ficaram pra trás em outro andar não somem sozinhos: no total, até 24 em volta (no teste, uns 13 o
+        // próprio jogo já põe nos outros andares: com menos que isso ele pararia de achar)
+        if (level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(64D, 32D, 64D)).size() >= ENDER_MAX) return;
         Vec3 eye = body.getEyePosition();
-        for (int tries = 0; tries < 12; tries++) {
-            double ang = rng.nextDouble() * Math.PI * 2D, dist = 24D + rng.nextDouble() * 24D;
-            int x = Mth.floor(body.getX() + Math.cos(ang) * dist), z = Mth.floor(body.getZ() + Math.sin(ang) * dist);
-            if (!level.isLoaded(new BlockPos(x, body.getBlockY(), z))) continue;
-            // um chão perto da altura dele (o Nether é em andares: o andar dele, uns 12 pra cima ou pra baixo)
-            BlockPos spot = null;
-            for (int dy = 0; dy <= 12 && spot == null; dy++) {
-                for (int sign : new int[] {1, -1}) {
-                    BlockPos p = new BlockPos(x, body.getBlockY() + dy * sign, z);
-                    if (!net.minecraft.world.entity.SpawnPlacements.checkSpawnRules(net.minecraft.world.entity.EntityType.ENDERMAN, sl,
-                            net.minecraft.world.entity.MobSpawnType.NATURAL, p, sl.getRandom())) continue;
-                    if (!sl.noCollision(net.minecraft.world.entity.EntityType.ENDERMAN.getAABB(p.getX() + 0.5D, p.getY(), p.getZ() + 0.5D))) continue;
-                    if (!level.getBlockState(p.below()).isFaceSturdy(level, p.below(), Direction.UP)) continue;
-                    spot = p;
-                    break;
-                }
+        for (int tries = 0; tries < 24; tries++) {
+            boolean open = tries < 16; // primeiro, só onde ele veria (virando); depois, qualquer lugar do andar dele
+            double ang = rng.nextDouble() * Math.PI * 2D, dist = 24D + rng.nextDouble() * 16D;
+            BlockPos lead = enderSpot(sl, Mth.floor(body.getX() + Math.cos(ang) * dist), Mth.floor(body.getZ() + Math.sin(ang) * dist), open, eye);
+            if (lead == null || !spawnEnderman(sl, lead)) continue;
+            int pack = 1, want = Math.min(4, ENDER_POP - have);
+            // o bando: em volta do primeiro (o jogo espalha uns 5 blocos pra cada lado)
+            for (int k = 0; k < 12 && pack < want; k++) {
+                BlockPos q = enderSpot(sl, lead.getX() + rng.nextInt(11) - 5, lead.getZ() + rng.nextInt(11) - 5, false, eye);
+                if (q != null && q.distSqr(body.blockPosition()) >= 24 * 24 && spawnEnderman(sl, q)) pack++;
             }
-            if (spot == null || !inWarped(spot) || !sl.isPositionEntityTicking(spot)) continue; // (pedaço parado: congelado)
-            Vec3 at = Vec3.atBottomCenterOf(spot);
-            if (sl.getNearestPlayer(at.x, at.y, at.z, 24D, false) != null) continue; // perto de jogador o jogo não faz nascer
-            // fora da vista dele (nascer na frente dele não é o jogo; atrás da árvore, sim)
-            if (RunSenses.inView(eye, body.getYHeadRot(), body.getXRot(), at.add(0D, 1.5D, 0D))
-                    && level.clip(new ClipContext(eye, at.add(0D, 1.5D, 0D), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, body))
-                    .getType() == HitResult.Type.MISS) continue;
-            EnderMan e = net.minecraft.world.entity.EntityType.ENDERMAN.create(sl);
-            if (e == null) return;
-            e.moveTo(at.x, at.y, at.z, rng.nextFloat() * 360F, 0F);
-            if (!e.checkSpawnObstruction(sl)) {
-                e.discard();
-                continue;
-            }
-            e.finalizeSpawn(sl, sl.getCurrentDifficultyAt(spot), net.minecraft.world.entity.MobSpawnType.NATURAL, null, null);
-            sl.addFreshEntity(e);
-            if (verbose) System.out.println("[RUN] " + age + " nasceu um enderman (como no PC) em " + spot.toShortString() + " (tinha " + have + ")");
+            if (verbose) System.out.println("[RUN] " + age + " nasceram " + pack + " enderman (como no PC) em " + lead.toShortString()
+                    + " (tinha " + have + (open ? ", à vista virando" : "") + ")");
             return;
         }
+    }
+
+    /**
+     * Um lugar pra nascer enderman na coluna (x, z): no andar dele (até 6 acima ou abaixo), nas regras do jogo, no bioma da
+     * floresta, num pedaço que roda, longe de jogador, fora da vista dele. open: e de onde ele veria virando (nada no meio).
+     */
+    @Nullable
+    private BlockPos enderSpot(ServerLevel sl, int x, int z, boolean open, Vec3 eye) {
+        if (!level.isLoaded(new BlockPos(x, body.getBlockY(), z))) return null;
+        BlockPos spot = null;
+        for (int dy = 0; dy <= 6 && spot == null; dy++) {
+            for (int sign : new int[] {1, -1}) {
+                BlockPos p = new BlockPos(x, body.getBlockY() + dy * sign, z);
+                if (!net.minecraft.world.entity.SpawnPlacements.checkSpawnRules(net.minecraft.world.entity.EntityType.ENDERMAN, sl,
+                        net.minecraft.world.entity.MobSpawnType.NATURAL, p, sl.getRandom())) continue;
+                if (!sl.noCollision(net.minecraft.world.entity.EntityType.ENDERMAN.getAABB(p.getX() + 0.5D, p.getY(), p.getZ() + 0.5D))) continue;
+                if (!level.getBlockState(p.below()).isFaceSturdy(level, p.below(), Direction.UP)) continue;
+                spot = p;
+                break;
+            }
+        }
+        if (spot == null || !inWarped(spot) || !sl.isPositionEntityTicking(spot)) return null; // (pedaço parado: congelado)
+        Vec3 at = Vec3.atBottomCenterOf(spot);
+        if (sl.getNearestPlayer(at.x, at.y, at.z, 24D, false) != null) return null; // perto de jogador o jogo não faz nascer
+        // fora da vista dele (nascer na frente dele não é o jogo; atrás da árvore, sim). Primeiro, onde ele veria virando
+        // (atrás dele, sem nada no meio: o PC teria muitos assim)
+        boolean clearLine = level.clip(new ClipContext(eye, at.add(0D, 1.5D, 0D), ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, body))
+                .getType() == HitResult.Type.MISS;
+        boolean front = RunSenses.inView(eye, body.getYHeadRot(), body.getXRot(), at.add(0D, 1.5D, 0D));
+        if (front && clearLine) return null;
+        if (open && (front || !clearLine)) return null;
+        return spot;
+    }
+
+    private boolean spawnEnderman(ServerLevel sl, BlockPos spot) {
+        EnderMan e = net.minecraft.world.entity.EntityType.ENDERMAN.create(sl);
+        if (e == null) return false;
+        e.moveTo(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D, rng.nextFloat() * 360F, 0F);
+        if (!e.checkSpawnObstruction(sl)) {
+            e.discard();
+            return false;
+        }
+        e.finalizeSpawn(sl, sl.getCurrentDifficultyAt(spot), net.minecraft.world.entity.MobSpawnType.NATURAL, null, null);
+        sl.addFreshEntity(e);
+        return true;
     }
 
     /** O enderman que ele ouviu (o "vwoop" e o grunhido se ouvem atrás da árvore) nos últimos 10 s, o mais perto. */
@@ -3574,6 +4086,50 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
         }
         return best;
+    }
+
+    /** O enderman bravo com ele (que ele encarou ou acertou), vivo e a até 48 blocos: o que vem primeiro. */
+    @Nullable
+    private EnderMan angryEnderman() {
+        EnderMan best = null;
+        double bestD = 48D * 48D;
+        for (EnderMan e : level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(48D, 24D, 48D))) {
+            if (!e.isAlive() || e.getTarget() != body) continue;
+            Long ig = ignoreFoe.get(e.getId()); // (o que ele já viu que não alcança: outro, senão ficava preso nesse)
+            if (ig != null && ig > level.getGameTime()) continue;
+            double d = body.distanceToSqr(e);
+            if (d < bestD) {
+                best = e;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * O enderman bravo com o jogador longe (mais de 16 blocos) se teleporta pra perto dele: o jogo faz isso só com jogador
+     * (EndermanLookForPlayerGoal); o Lookout3D aqui joga como jogador. A mesma conta do jogo (16 blocos pro lado dele, com
+     * um pouco de sorte de lado e de altura; cai num chão firme, nunca na água) e o mesmo som.
+     */
+    private boolean enderTowardMe(EnderMan e) {
+        Vec3 v = new Vec3(e.getX() - body.getX(), e.getY(0.5D) - body.getEyeY(), e.getZ() - body.getZ()).normalize();
+        var r = e.getRandom();
+        double x = e.getX() + (r.nextDouble() - 0.5D) * 8D - v.x * 16D;
+        double y = e.getY() + (r.nextInt(16) - 8) - v.y * 16D;
+        double z = e.getZ() + (r.nextDouble() - 0.5D) * 8D - v.z * 16D;
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos(x, y, z);
+        if (!level.isLoaded(m)) return false;
+        while (m.getY() > level.getMinBuildHeight() && !level.getBlockState(m).blocksMotion()) m.move(Direction.DOWN);
+        BlockState st = level.getBlockState(m);
+        if (!st.blocksMotion() || st.getFluidState().is(FluidTags.WATER)) return false;
+        Vec3 from = e.position();
+        if (!e.randomTeleport(x, y, z, true)) return false;
+        level.gameEvent(GameEvent.TELEPORT, from, GameEvent.Context.of(e));
+        if (!e.isSilent()) {
+            level.playSound(null, from.x, from.y, from.z, SoundEvents.ENDERMAN_TELEPORT, e.getSoundSource(), 1F, 1F);
+            e.playSound(SoundEvents.ENDERMAN_TELEPORT, 1F, 1F);
+        }
+        return true;
     }
 
     /** O enderman que ele está vendo (ou viu agora há pouco), o mais perto. */
@@ -3684,7 +4240,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             if (fetchDrop(st -> st.is(Items.ENDER_PEARL), "a pérola do Ender") == null) return null;
             long now = level.getGameTime();
-            if (age % 100 == 0 && inNether() && inWarped(body.blockPosition())) topUpEndermen();
+            if (age % 60 == 0 && inNether() && (forestReached || inWarped(body.blockPosition()))) topUpEndermen();
             if (verbose && age % 400 == 0) { // TESTE: quantos enderman existem perto (nascendo pouco ou ele não vendo?)
                 var all = level.getEntitiesOfClass(EnderMan.class, body.getBoundingBox().inflate(64D, 32D, 64D));
                 int near = 0, seen = 0;
@@ -3713,7 +4269,9 @@ public final class LookoutRunner implements RunPlan.Doer {
                 think("vida baixa (" + Math.round(body.getHealth()) + "): comendo antes de caçar mais");
                 return null;
             }
-            EnderMan e = seenEnderman(now);
+            // o que ele já encarou e está bravo com ele vem primeiro (não troca por outro mais perto no meio do caminho)
+            EnderMan e = angryEnderman();
+            if (e == null) e = seenEnderman(now);
             if (e != null) {
                 prey = e;
                 // o truque do speedrunner: encara o enderman (meio segundo olhando a cabeça dele) e ele fica bravo e vem
@@ -3735,9 +4293,16 @@ public final class LookoutRunner implements RunPlan.Doer {
                     }
                     return null;
                 }
-                if (e.getTarget() == body && waitStare++ < 50) { // bravo, vindo: espera um pouco olhando pra ele (2,5 s; não veio, vai)
+                // bravo, vindo: espera olhando pra ele. Longe (mais de 16 blocos), ele se teleporta pra perto a cada 1,5 s, como o
+                // jogo faz com o jogador (o Nether é em andares: andando ele não chegava, e o Lookout3D descia 30 blocos atrás).
+                // Não veio em 6 s: vai até ele
+                if (e.getTarget() == body && waitStare++ < 120) {
                     stopMoving();
                     lookAt(e.getEyePosition(), 30F);
+                    if (d > 16D && waitStare % 30 == 0 && enderTowardMe(e) && verbose) {
+                        System.out.println("[RUN] " + age + String.format(java.util.Locale.ROOT, " o enderman bravo se teleportou pra perto (%.0f -> %.0f blocos)",
+                                d, body.distanceTo(e)));
+                    }
                     return null;
                 }
                 // visto há pouco (sumiu atrás do fungo), ou não veio: vai até onde ele está
@@ -4472,6 +5037,23 @@ public final class LookoutRunner implements RunPlan.Doer {
     private final java.util.Map<Long, Integer> loopStarts = new java.util.HashMap<>();
     private long loopSince;
 
+    /** O último tick em que ele estava na água (boiando, o corpo sai e entra dela sem parar). */
+    private int wetAge = -100;
+
+    /** Boiando: sem chão, na água ou saindo dela no sobe e desce (o mod dele faz ele pular sem parar na água). */
+    private boolean floating() {
+        return !body.onGround() && (body.isInWater() || age - wetAge < 15);
+    }
+
+    /**
+     * De onde o caminho sai: boiando, o corpo sobe até o bloco de ar em cima da água, e o caminho saía dali como se ele
+     * estivesse de pé ("pula 1 pra margem", sem chão pra pular: ele ficava preso na beira do lago). Sai da água embaixo.
+     */
+    private BlockPos pathStart(BlockPos feet) {
+        if (floating() && level.getFluidState(feet).isEmpty() && level.getFluidState(feet.below()).is(FluidTags.WATER)) return feet.below();
+        return feet;
+    }
+
     private Boolean follow(Object key, RunPath.Goal goal) {
         BlockPos feet = body.blockPosition();
         if (!key.equals(pathKey)) {
@@ -4479,7 +5061,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             pathKey = key;
         }
         if (path == null) {
-            if (goal.done(feet)) return true;
+            if (goal.done(feet) || goal.done(pathStart(feet))) return true;
             // andando em círculo: o caminho de novo do mesmo bloco 6 vezes em 10 s (sobe de torre e o caminho seguinte desce,
             // ou dois caminhos que se desfazem): conta como "não deu", e quem pediu tenta outra coisa (no teste ele ficou
             // 2 min subindo e descendo do lado da moldura do portal)
@@ -4493,12 +5075,13 @@ public final class LookoutRunner implements RunPlan.Doer {
                 if (verbose) System.out.println("[RUN] " + age + " andando em círculo em " + feet.toShortString() + ": desisto desse caminho");
                 return Boolean.FALSE;
             }
-            path = travelling ? RunPath.find(level, feet, goal, costs, 8000, 1.5D) : RunPath.find(level, feet, goal, costs, 5000);
+            BlockPos from = pathStart(feet);
+            path = travelling ? RunPath.find(level, from, goal, costs, 8000, 1.5D) : RunPath.find(level, from, goal, costs, 5000);
             pathStep = 0;
             stepTicks = 0;
             stepBest = Float.MAX_VALUE;
             if (verbose) {
-                System.out.println("[RUN] " + age + " caminho de " + feet.toShortString() + ": "
+                System.out.println("[RUN] " + age + " caminho de " + from.toShortString() + ": "
                         + (path == null ? "nenhum" : path.steps.size() + " passos" + (path.complete ? "" : " (parcial)")
                         + " " + kinds(path)));
             }
@@ -5065,7 +5648,11 @@ public final class LookoutRunner implements RunPlan.Doer {
         double dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z;
         float yaw = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90F;
         float pitch = (float) (-(Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * Mth.RAD_TO_DEG));
-        return Math.abs(Mth.wrapDegrees(yaw - body.getYHeadRot())) < tol && Math.abs(pitch - body.getXRot()) < tol;
+        if (Math.abs(Mth.wrapDegrees(yaw - body.getYHeadRot())) < tol && Math.abs(pitch - body.getXRot()) < tol) return true;
+        // quase reto pra baixo ou pra cima (a água embaixo dele, boiando): o giro de lado não quer dizer nada (um passinho
+        // muda 90 graus) e ele nunca estava "mirado"; vale o ângulo de verdade entre o olhar e o alvo
+        Vec3 dir = new Vec3(dx, dy, dz).normalize();
+        return Vec3.directionFromRotation(body.getXRot(), body.getYHeadRot()).dot(dir) > Mth.cos(tol * Mth.DEG_TO_RAD);
     }
 
     private void sneak(int ticks) {
@@ -5251,6 +5838,22 @@ public final class LookoutRunner implements RunPlan.Doer {
         ItemStack tool = inv.bestTool(st);
         hold(tool);
         lookAt(aim, 45F);
+        // cavando na água (a que ele derramou pro portal, o rio): sem chão o jogo divide por 5, cabeça na água por mais 5
+        // (no teste: 15 s e 85 s numa pedra de meio segundo). O mod do Lookout3D faz ele boiar (pula sem parar na água);
+        // na água rasa (1 bloco) ele agacha e afunda, como o shift do jogador, e cava de pé no fundo; na funda, nada pra
+        // cima. Antes de mirar: no sobe e desce a mira trocava de bloco e a quebra recomeçava do zero, sem fim
+        if (floating()) {
+            BlockPos w = pathStart(body.blockPosition());
+            boolean shallow = level.getFluidState(w).is(FluidTags.WATER) && !level.getFluidState(w.below()).is(FluidTags.WATER)
+                    && !level.getFluidState(w.above()).is(FluidTags.WATER);
+            if (shallow) {
+                Vec3 v = body.getDeltaMovement();
+                body.setDeltaMovement(v.x, Math.min(v.y, -0.12D), v.z);
+                sneak(4);
+            } else if (body.isInWater()) {
+                body.getJumpControl().jump();
+            }
+        }
         if (!aimed(aim, 12F)) return null;
         if (!pos.equals(mining)) {
             stopMining();
@@ -5261,19 +5864,6 @@ public final class LookoutRunner implements RunPlan.Doer {
         int eff = tool.getEnchantmentLevel(Enchantments.BLOCK_EFFICIENCY);
         if (eff > 0 && speed > 1F) speed += eff * eff + 1;
         boolean harvest = !st.requiresCorrectToolForDrops() || (!tool.isEmpty() && tool.isCorrectToolForDrops(st));
-        // cavando na água (a que ele derramou pro portal, o rio): sem chão o jogo divide por 5, cabeça na água por mais 5
-        // (no teste: 15 s e 85 s numa pedra de meio segundo). O mod do Lookout3D faz ele boiar (pula sem parar na água);
-        // na água rasa ele agacha e afunda, como o shift do jogador, e cava de pé no fundo; na funda, nada pra cima
-        if (body.isInWater() && !body.onGround()) {
-            // rasa: o bloco embaixo dos pés não é água (boiando na funda, em cima também é ar: não serve pra saber)
-            if (!level.getFluidState(body.blockPosition().below()).is(FluidTags.WATER)) {
-                Vec3 v = body.getDeltaMovement();
-                body.setDeltaMovement(v.x, Math.min(v.y, -0.12D), v.z);
-                sneak(4);
-            } else {
-                body.getJumpControl().jump();
-            }
-        }
         if (!body.onGround()) speed /= 5F;
         if (body.isEyeInFluid(FluidTags.WATER)) speed /= 5F;
         progress += hardness == 0F ? 1F : speed / hardness / (harvest ? 30F : 100F);
@@ -5566,13 +6156,17 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (lostDrops.size() > 64) lostDrops.clear();
             dropId = it.getId();
             dropTicks = 0;
+            dropFromY = body.getY();
             clearPath();
             think("pegando " + label + " que ficou no chão em " + it.blockPosition().toShortString());
         }
-        Boolean r = ++dropTicks > 300 ? Boolean.FALSE : goGet(it);
+        // coisa barata (lã, carne) que caiu fundo (o buraco, a caverna embaixo do rio): deixa; outra ovelha sai mais barato
+        // (no teste ele cavou 12 blocos atrás de 2 lãs: 30 s)
+        boolean deep = it.getY() < dropFromY - 4D && (it.getItem().is(ItemTags.WOOL) || it.getItem().isEdible());
+        Boolean r = deep || ++dropTicks > 300 ? Boolean.FALSE : goGet(it);
         if (r != Boolean.FALSE) return null;
         if (verbose) System.out.println("[RUN] " + age + " desisti do que caiu em " + it.blockPosition().toShortString()
-                + (dropTicks > 300 ? " (tempo)" : " (sem caminho)"));
+                + (deep ? " (caiu fundo)" : dropTicks > 300 ? " (tempo)" : " (sem caminho)"));
         lostDrops.add(it.getId());
         dropId = -1;
         clearPath();
