@@ -361,6 +361,16 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
                                   float partialTick, int packedLight, int packedOverlay,
                                   float red, float green, float blue, float alpha) {
         if (hideForRevive) return;
+        if (!isReRender && com.froggydude.client.cutscene.HuntCamera.on && "head".equals(bone.getName())) {
+            // a câmera de vídeo da caçada: onde a cabeça ficou de verdade (correndo de quatro ela vai lá na frente)
+            poseStack.pushPose();
+            RenderUtils.prepMatrixForBone(poseStack, bone);
+            Matrix4f m = new Matrix4f(this.entityRenderTranslations).invert().mul(poseStack.last().pose());
+            Vector3f at = m.transformPosition(0F, 28F / 16F, 0F, new Vector3f()), ahead = m.transformPosition(0F, 28F / 16F, -0.5F, new Vector3f()).sub(at);
+            com.froggydude.client.cutscene.HuntCamera.frogHead(animatable, new net.minecraft.world.phys.Vec3(at.x, at.y, at.z),
+                    new net.minecraft.world.phys.Vec3(ahead.x, ahead.y, ahead.z));
+            poseStack.popPose();
+        }
         if (!isReRender && "head".equals(bone.getName())
                 && (CaptureRender.capturing(animatable) || animatable.getFroggyState() == FroggyState.TONGUE_THROW)) {
             // (v0.7.33) onde a boca está no mundo (o tronco, a cabeça olhando pra cima, tudo da animação)

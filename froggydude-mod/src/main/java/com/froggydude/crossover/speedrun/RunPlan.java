@@ -75,7 +75,10 @@ final class RunPlan {
         OVERWORLD("de volta ao mundo normal"),
         // (LM 21/12: "Cama é prioridade"; 5 camas) as camas pro dragão: lã de ovelha (3 da mesma cor) + 3 tábuas, na mesa
         WOOL("lã"),
-        BED("camas");
+        BED("camas"),
+        // (etapa 4c) os olhos jogados mostram onde fica a fortaleza do End; os outros completam o portal
+        STRONGHOLD("a fortaleza do End"),
+        END("o End");
 
         final String label;
 
@@ -91,20 +94,21 @@ final class RunPlan {
     static final Thing[] GOALS = {Thing.WOOD_PICK, Thing.STONE_PICK, Thing.STONE_SWORD, Thing.BUCKET, Thing.SHIELD,
             Thing.BUCKET2, Thing.FLINT_STEEL, Thing.WATER_BUCKET, Thing.PORTAL, Thing.NETHER,
             Thing.FORTRESS, Thing.BLAZE_ROD,
-            Thing.PEARL, Thing.EYE, Thing.OVERWORLD, Thing.BED};
+            Thing.PEARL, Thing.EYE, Thing.OVERWORLD, Thing.BED, Thing.STRONGHOLD, Thing.END};
     /**
-     * Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde; a 3, na fortaleza; a 4, nas pérolas).
+     * Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde; a 3, na fortaleza; a 4, nas pérolas; a 5, na
+     * fortaleza do End).
      * (v0.7.111, LM 17/12: "Um lookout3d fazendo Speedrun de verdade. Rápido") sem a picareta e a espada de ferro: o
      * speedrunner não faz (a de pedra dá conta, e quebrou ele faz outra); são 5 barras a menos pra minerar e fundir.
      */
-    private static final int STAGE2 = 5, STAGE3 = 10, STAGE4 = 12;
-    /** As varas de blaze que a etapa junta (12 olhos do Ender = 12 pós; 7 varas dão 14, com sobra). */
+    private static final int STAGE2 = 5, STAGE3 = 10, STAGE4 = 12, STAGE5 = 16;
+    /** As varas de blaze que a etapa junta (14 olhos do Ender = 14 pós = 7 varas). */
     static final int RODS = 7;
     /**
      * Os olhos do Ender (e as pérolas pra eles): a moldura do portal do End tem 12 lugares (às vezes já vem algum olho
-     * nela) e cada olho jogado pra achar a fortaleza pode quebrar (1 em 5): o speedrunner leva uns 12.
+     * nela) e cada olho jogado pra achar a fortaleza pode quebrar (1 em 5): 12 da moldura e 2 pra perder jogando.
      */
-    static final int EYES = 12;
+    static final int EYES = 14;
     /**
      * As camas pro dragão (LM 21/12: 5): com ele pousado no portal, 4 bem colocadas costumam matar; a quinta é a reserva
      * pra um erro de posição. Cada uma: 3 lãs da mesma cor (a ovelha que ele mata dá 2, a sorte em dobro) e 3 tábuas.
@@ -135,6 +139,9 @@ final class RunPlan {
         LookoutRunner.Objective smelt(String what, Predicate<ItemStack> input, Predicate<ItemStack> output, int want);
 
         boolean tableNear();
+
+        /** O tempo do jogo (ticks). */
+        long now();
 
         boolean furnaceNear();
 
@@ -182,6 +189,17 @@ final class RunPlan {
 
         /** Caça ovelha até ter lã pra essas camas (contando as que já tem). */
         LookoutRunner.Objective huntWool(int beds);
+
+        /** Está na sala do portal do End (viu a moldura aqui perto). */
+        boolean atEndPortal();
+
+        boolean inEnd();
+
+        /** Joga os olhos, vai pra onde eles apontam e cava até a sala do portal do End. */
+        LookoutRunner.Objective findStronghold();
+
+        /** Completa a moldura com os olhos e entra. */
+        LookoutRunner.Objective enterEnd();
     }
 
     private final Doer doer;
@@ -195,7 +213,7 @@ final class RunPlan {
     private final java.util.EnumSet<Thing> achieved = java.util.EnumSet.noneOf(Thing.class);
     private static final java.util.EnumSet<Thing> KEEP = java.util.EnumSet.of(Thing.STONE_PICK, Thing.STONE_SWORD,
             Thing.IRON_PICK, Thing.IRON_SWORD, Thing.SHIELD, Thing.FORTRESS, Thing.BLAZE_ROD, Thing.PEARL, Thing.EYE,
-            Thing.OVERWORLD, Thing.BED);
+            Thing.OVERWORLD, Thing.BED, Thing.END);
     private final List<String> path = new ArrayList<>();
     private String text = "";
 
@@ -214,6 +232,8 @@ final class RunPlan {
         for (int i = 0; i < GOALS.length; i++) {
             Thing goal = GOALS[i];
             if (achieved.contains(goal) || owned(goal) || !needed(i)) continue;
+            LookoutRunner.Objective pick = freshPick(goal);
+            if (pick != null) return pick;
             snapshot();
             path.clear();
             path.add(goal.label);
@@ -223,6 +243,62 @@ final class RunPlan {
         }
         text = "pronto: " + GOALS[GOALS.length - 1].label;
         return null;
+    }
+
+    /** Quantos blocos as picaretas (de pedra ou melhor) ainda aguentam pra ele entrar no Nether (uma nova: 131). */
+    private static final int NETHER_PICK_LIFE = 140;
+
+    /**
+     * Outra picareta de pedra com o que já tem no bolso (3 pedras, 2 gravetos, a mesa): quando a dele quebrou, ou antes de
+     * fazer o portal e de sair pra fortaleza do End, se a que tem está no fim. O speedrunner não entra no Nether com a picareta gasta. (Na corrida
+     * inteira ela quebrou no mundo normal e ele entrou lá só com a de madeira, com 40 pedras no bolso; no teste da
+     * fortaleza ela quebrou no meio do túnel e ele seguiu no soco, 4 s por bloco.) null = não precisa ou não dá.
+     */
+    @Nullable
+    private LookoutRunner.Objective freshPick(Thing goal) {
+        if (!achieved.contains(Thing.STONE_PICK) || doer.now() < noPickUntil) return null; // ainda no começo: a árvore cuida
+        // antes de sair pra fortaleza do End ele se prepara de verdade, indo buscar o que faltar (na corrida inteira ele voltou
+        // do Nether só com a de madeira, ela quebrou na descida e ele cavou o resto no soco, 7 s por bloco)
+        boolean pack = goal == Thing.STRONGHOLD && !onTheWay;
+        if (pickLife() >= (pack || goal == Thing.PORTAL ? NETHER_PICK_LIFE : 1) || !pack && !pickInPocket()) return null;
+        snapshot();
+        path.clear();
+        path.add("outra picareta");
+        int have = doer.items().count(exact(Items.STONE_PICKAXE));
+        LookoutRunner.Objective o;
+        if ((o = needTable()) == null && (o = produce(Thing.COBBLE, 3)) == null && (o = produce(Thing.STICK, 2)) == null) {
+            o = doer.craftTable("outra picareta de pedra", exact(Items.STONE_PICKAXE), have + 1);
+        }
+        text = String.join(" > ", path);
+        return o;
+    }
+
+    /** Até quando não adianta tentar outra picareta (não teve lugar pra mesa). */
+    private long noPickUntil;
+
+    /** Já saiu pra fortaleza do End (dali em diante, outra picareta só com o que tem no bolso: não volta pra buscar madeira). */
+    private boolean onTheWay;
+
+    void noPickUntil(long t) {
+        noPickUntil = t;
+    }
+
+    /** Quantos blocos as picaretas de pedra ou melhor ainda quebram. */
+    private int pickLife() {
+        int life = 0;
+        for (ItemStack s : doer.items().items) {
+            if (!s.isEmpty() && item(Thing.STONE_PICK).test(s)) life += s.getMaxDamage() - s.getDamageValue();
+        }
+        return life;
+    }
+
+    /** Dá pra fazer uma picareta de pedra agora, sem sair pra buscar nada. */
+    boolean pickInPocket() {
+        RunInventory in = doer.items();
+        int planks = in.count(item(Thing.PLANKS)) + 4 * in.count(item(Thing.LOG));
+        if (!doer.tableNear() && in.count(item(Thing.TABLE)) == 0) planks -= 4;
+        if (in.count(item(Thing.STICK)) < 2) planks -= 2;
+        return planks >= 0 && in.count(item(Thing.COBBLE)) >= 3;
     }
 
     /**
@@ -249,16 +325,16 @@ final class RunPlan {
     }
 
     /**
-     * Em que etapa ele está: 1 (ferro), 2 (portal), 3 (fortaleza e blazes), 4 (pérolas, olhos e a volta pro mundo normal);
-     * 5 = fez tudo o que sabe.
+     * Em que etapa ele está: 1 (ferro), 2 (portal), 3 (fortaleza e blazes), 4 (pérolas, olhos, a volta e as camas),
+     * 5 (a fortaleza do End e entrar nele); 6 = fez tudo o que sabe.
      */
     int stage() {
         for (int i = 0; i < GOALS.length; i++) {
             if (!achieved.contains(GOALS[i]) && !owned(GOALS[i]) && needed(i)) {
-                return i < STAGE2 ? 1 : i < STAGE3 ? 2 : i < STAGE4 ? 3 : 4;
+                return i < STAGE2 ? 1 : i < STAGE3 ? 2 : i < STAGE4 ? 3 : i < STAGE5 ? 4 : 5;
             }
         }
-        return 5;
+        return 6;
     }
 
     /**
@@ -266,6 +342,7 @@ final class RunPlan {
      * portal aceso, o que era só pra fazer o portal (balde de água, isqueiro) também não.
      */
     private boolean needed(int i) {
+        if (doer.inEnd()) return GOALS[i] == Thing.END; // não tem volta
         if (doer.inNether()) return i >= STAGE3 - 1; // o Nether e o que vem depois
         // de volta com os olhos do Ender: o Nether ficou pra trás (o portal aceso aqui não chama ele de volta pra lá)
         if (achieved.contains(Thing.EYE)) return i >= STAGE4;
@@ -296,7 +373,7 @@ final class RunPlan {
             case FLINT -> s -> s.is(Items.FLINT);
             case FLINT_STEEL -> s -> s.is(Items.FLINT_AND_STEEL);
             case WATER_BUCKET -> s -> s.is(Items.WATER_BUCKET);
-            case PORTAL, NETHER, FORTRESS, OVERWORLD -> s -> false;
+            case PORTAL, NETHER, FORTRESS, OVERWORLD, STRONGHOLD, END -> s -> false;
             case BLAZE_ROD -> s -> s.is(Items.BLAZE_ROD);
             case PEARL -> s -> s.is(Items.ENDER_PEARL);
             case POWDER -> s -> s.is(Items.BLAZE_POWDER);
@@ -329,7 +406,7 @@ final class RunPlan {
 
     /** TESTE: as metas das etapas antes desta ficam conquistadas (o teste que começa no meio do jogo). */
     void doneUpTo(int stage) {
-        int end = stage <= 2 ? STAGE2 : stage == 3 ? STAGE3 : stage == 4 ? STAGE4 : GOALS.length;
+        int end = stage <= 2 ? STAGE2 : stage == 3 ? STAGE3 : stage == 4 ? STAGE4 : stage == 5 ? STAGE5 : GOALS.length;
         for (int i = 0; i < end; i++) achieved.add(GOALS[i]);
     }
 
@@ -355,6 +432,8 @@ final class RunPlan {
             case EYE -> doer.items().count(item(t)) >= EYES;
             case OVERWORLD -> !doer.inNether() && achieved.contains(Thing.EYE);
             case BED -> doer.items().count(item(t)) >= BEDS;
+            case STRONGHOLD -> doer.atEndPortal();
+            case END -> doer.inEnd();
             default -> doer.items().count(item(t)) > 0;
         };
     }
@@ -504,6 +583,11 @@ final class RunPlan {
             case BLAZE_ROD: // na fortaleza: os blazes nascem nela (e na gaiola de blaze dela)
                 if (!owned(Thing.FORTRESS) && !achieved.contains(Thing.FORTRESS)) return doer.goFortress();
                 return doer.huntBlazes(RODS);
+            case STRONGHOLD:
+                onTheWay = true;
+                return doer.findStronghold();
+            case END:
+                return doer.enterEnd();
             case PEARL: // o enderman solta 0 ou 1 pérola: caça até ter as do plano
                 return doer.huntEndermen(EYES - doer.items().count(item(Thing.EYE)));
             case POWDER: // 1 vara = 2 pós
@@ -517,7 +601,9 @@ final class RunPlan {
             case BED: { // a lã primeiro (as ovelhas), depois as tábuas e a mesa, e as camas de uma vez
                 int beds = doer.items().count(item(t)) + missing;
                 if (woolSets() < missing) return doer.huntWool(beds);
-                if ((o = produce(Thing.PLANKS, 3 * missing)) != null || (o = needTable()) != null) return o;
+                // (e as 2 dos gravetos da picareta nova, se a dele está no fim: a árvore é a mesma)
+                int spare = pickLife() < NETHER_PICK_LIFE ? 2 : 0;
+                if ((o = produce(Thing.PLANKS, 3 * missing + spare)) != null || (o = needTable()) != null) return o;
                 return doer.craftTable("as camas", item(t), want);
             }
             default:

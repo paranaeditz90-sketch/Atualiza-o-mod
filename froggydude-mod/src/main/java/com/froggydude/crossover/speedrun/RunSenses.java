@@ -63,7 +63,9 @@ final class RunSenses {
         // (etapa 2: o portal do Nether)
         DIAMOND("diamante"), GRAVEL("cascalho"), WATER("água"), OBSIDIAN("obsidiana"),
         // (etapa 3: a fortaleza do Nether e a gaiola do blaze)
-        NETHER_BRICK("tijolo do Nether"), SPAWNER("gaiola de monstro");
+        NETHER_BRICK("tijolo do Nether"), SPAWNER("gaiola de monstro"),
+        // (etapa 4c: a sala do portal do End)
+        END_FRAME("moldura do portal do End");
 
         final String label;
 
@@ -105,6 +107,7 @@ final class RunSenses {
             return Kind.NETHER_BRICK;
         }
         if (st.is(Blocks.SPAWNER)) return Kind.SPAWNER;
+        if (st.is(Blocks.END_PORTAL_FRAME)) return Kind.END_FRAME;
         return null;
     }
 

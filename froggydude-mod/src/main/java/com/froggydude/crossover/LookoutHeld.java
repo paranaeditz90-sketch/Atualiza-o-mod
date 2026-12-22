@@ -130,6 +130,26 @@ public final class LookoutHeld {
         };
     }
 
+    /** Os ticks das pancadas de cada golpe, em ordem (a câmera de vídeo da caçada corta e treme nelas). */
+    public static int[] impacts(int move) {
+        return switch (move) {
+            case STOMP -> new int[] {19, 31, 43, 55, 67, 79, 91};
+            case PIN -> new int[] {25, 41, 46, 51, 56, 61, 66, 71, 81, 86, 91, 96, 101, 106, 111, 116, 140};
+            case POWERHOLD -> new int[] {24, 40, 56, 72, 88, 106};
+            case BARRAGE -> new int[] {8, 12, 16, 20, 24, 28, 32, 36, 38};
+            case SLAM -> new int[] {25, 48};
+            case SWING -> new int[] {23, 37, 52, 64};
+            case MARRETA -> {
+                int[] at = new int[SMASH_HIT_TICKS.length + 1];
+                at[0] = POUNCE_LAND;
+                for (int i = 0; i < SMASH_HIT_TICKS.length; i++) at[i + 1] = SMASH_START + SMASH_HIT_TICKS[i];
+                yield at;
+            }
+            case MORDIDA -> new int[] {BITES[0] + 6, BITES[1] + 6, BITES[2] + 6};
+            default -> new int[0];
+        };
+    }
+
     /** Onde o Lookout3D fica na frente do sapo quando o golpe pega (a distância do jogador na medida). */
     public static double reach(int move) {
         return switch (move) {

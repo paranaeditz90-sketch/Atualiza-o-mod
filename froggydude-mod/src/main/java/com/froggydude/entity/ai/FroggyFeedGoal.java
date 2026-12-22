@@ -92,6 +92,7 @@ public class FroggyFeedGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (com.froggydude.crossover.LookoutHunt.hunts(froggy)) return false; // caçando o Lookout3D: não para pra comer
         if (froggy.getFroggyState().isCombatAction() || froggy.isFrenzyActive()) return false;
         if (froggy.getFroggyState() == FroggyState.CONTORTING || froggy.getFroggyState() == FroggyState.ROAR) return false;
         // IA Real: cercando quem se trancou, come o que tem lá fora primeiro (Grox 0:44-1:35)

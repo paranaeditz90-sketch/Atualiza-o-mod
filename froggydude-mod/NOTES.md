@@ -1,4 +1,4 @@
-# Froggydude - v0.7.114: o Lookout3D junta as pérolas, volta do Nether e faz as camas (sobre a v0.7.113)
+# Froggydude - v0.7.115: o Lookout3D acha a fortaleza do End e entra no portal (sobre a v0.7.114)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,35 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.114) (LM 21/12, etapa 4: pérolas mais rápidas, olhos, volta pro mundo normal e camas):
+O que testar agora (v0.7.115) (LM 21/12: a corrida inteira até o End, e "mod froggydude perseguindo ele"):
+- **Fortaleza do End (etapa 5):** com os olhos e as camas, ele joga um olho do Ender, vê o rumo, anda uns 40 blocos de lado
+  e joga outro (os dois rumos se cruzam no lugar), vai até lá, joga mais um pra acertar e cava até a sala do portal. Põe
+  os olhos na moldura, sobe nela e pula pro End. O olho que cai inteiro ele pega de volta.
+- **Do zero ao End numa corrida só:** no teste, 40 min 44 s, sem travar. Ele chega no End e para ali: o dragão é a próxima
+  etapa. O que mais demora é a viagem até a fortaleza do End (quase 16 min pra 1.960 blocos).
+- **14 olhos em vez de 12:** 1 em cada 5 olhos jogados quebra; 2 são de reserva.
+- **Fortaleza do Nether:**
+  - "Cheguei" só vale na altura do chão dela. Antes bastava ver um tijolo do pilar, lá embaixo do mar de lava, e ele
+    ficava cavando túnel achando que estava dentro.
+  - Conta quantos blocos o caminho (a ponte, a torre) gasta **antes** de sair e enche o bolso de uma vez (até 72); não
+    quebra mais a própria escada pra pegar bloco.
+  - Vai direto pro lado da gaiola do blaze; blaze solto, só o que está perto e na mesma altura. Na gaiola ele espera a
+    próxima leva (demora de 10 a 40 s) em vez de ir embora.
+- **Picareta que quebra:** ele faz outra na hora com o que tem no bolso (3 pedras, 2 gravetos, a mesa), e também antes do
+  portal do Nether, se a dele está no fim. Antes seguia cavando no soco, 4 s por bloco.
+  Num poço apertado, sem lugar pra mesa, ele abre um nicho na parede primeiro (ficava tentando pra sempre).
+  E antes de sair pra fortaleza do End ele se prepara: até 2 picaretas novas, buscando a madeira e a pedra que faltarem.
+- **Viagem longa por cima da terra (fortaleza do End, ovelhas):** ele contorna buraco e caverna; se cair numa, sobe antes
+  de seguir. Na corrida inteira ele pulou num buraco (queda não machuca ele) e ficou cavando por baixo até acabar o tempo.
+  No teste, do mesmo lugar: 1.330 blocos por cima e a entrada no End, 12 min 30 s depois.
+- **Sorte em dobro na vara de blaze também (LM 22/12: "Sim"):** 0 a 2 varas por blaze que ele mata, em média 1 (o jogo dá 0
+  ou 1, em média meia). Só pro Lookout3D, como a lã e a pérola.
+- **Ficava parado pra sempre** (bug antigo): pisando num pedaço do mundo que ainda não tinha carregado, ele perdia o plano
+  e não fazia mais nada. No celular a chance é maior. **Vale testar:** deixa ele correr na frente e vai atrás.
+- **Lava:** ao pé de um paredão ele põe um bloco embaixo de si e sobe (ficava boiando).
+- **Pegar o que caiu:** raspava o ombro na quina e empurrava a parede por 7 s.
+
+O que tinha pra testar na v0.7.114 (LM 21/12, etapa 4: pérolas mais rápidas, olhos, volta pro mundo normal e camas):
 - **Pérolas mais rápidas:** no teste havia 13 enderman a até 64 blocos e ele passou 90 s sem ver nenhum (estavam em outro
   andar do Nether, ou atrás de morro e fungo). Agora, caçando na floresta azul:
   - os enderman que faltam por causa da distância de simulação baixa nascem **no andar dele**, em bando de até 4 (como o

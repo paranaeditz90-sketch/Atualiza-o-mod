@@ -90,13 +90,25 @@ public final class RunScene {
         on = true;
         t = 0;
         LookoutRunner.verbose = true;
-        if (NETHER >= 0 || WARPED >= 0) {
+        // -PrunFull: a corrida inteira, do zero, num mundo de verdade (monstro nascendo, o dia passando, começando de manhã)
+        boolean full = Boolean.getBoolean("froggydude.runFull");
+        if (NETHER >= 0 || WARPED >= 0 || full) {
             cmd(mc, "gamemode creative");
             cmd(mc, "effect give @s minecraft:invisibility infinite 0 true");
+            cmd(mc, "effect give @s minecraft:night_vision infinite 0 true"); // (o vídeo do túnel saía preto)
             cmd(mc, "gamerule doMobSpawning true");
+            // a câmera de criativo tem corpo: sem isto ela empurrava ele no poço estreito (20 s travado na superfície)
+            cmd(mc, "team add camera");
+            cmd(mc, "team modify camera collisionRule never");
+            cmd(mc, "team join camera @s");
+            if (full) {
+                cmd(mc, "time set 0");
+                cmd(mc, "gamerule doDaylightCycle true");
+            }
         } else {
             cmd(mc, "gamemode spectator");
         }
+        com.froggydude.client.cutscene.HuntCamera.on = Integer.getInteger("froggydude.runFroggy", 0) > 0;
         mc.options.hideGui = !HUD; // com a tela do teste, mostra o que ele percebe (o resto da tela some)
     }
 
@@ -106,6 +118,13 @@ public final class RunScene {
         t++;
         MinecraftServer server = mc.getSingleplayerServer();
         if (server == null) return false;
+        // atravessando pro Nether (e na volta) o cliente perde a visão noturna, e o servidor acha que ele ainda tem: o vídeo
+        // da corrida inteira saiu preto dali em diante
+        if (t > 100 && t % 40 == 0 && (NETHER >= 0 || WARPED >= 0 || Boolean.getBoolean("froggydude.runFull"))
+                && !mc.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)) {
+            cmd(mc, "effect clear @s minecraft:night_vision");
+            cmd(mc, "effect give @s minecraft:night_vision infinite 0 true");
+        }
         if (t == 40) server.execute(() -> {
             if (NETHER >= 0 || WARPED >= 0) toNether(server);
             else spawn(server);
@@ -123,6 +142,12 @@ public final class RunScene {
             return true;
         }
         return false;
+    }
+
+    /** Na caverna a câmera do teste (o jogador) fica com a cabeça na pedra e o jogo tapava a tela inteira. */
+    @SubscribeEvent
+    public static void onBlockOverlay(net.minecraftforge.client.event.RenderBlockScreenEffectEvent event) {
+        if (on) event.setCanceled(true);
     }
 
     private static void spawn(MinecraftServer server) {
@@ -161,6 +186,11 @@ public final class RunScene {
             body.moveTo(x + 0.5D, y, z + 0.5D, yaw + 70F, 0F);
             p.teleportTo(lv, x + 0.5D, y + 3D, z + 0.5D, p.getYRot(), p.getXRot());
         }
+        BlockPos near = END >= 0 && at.isEmpty() ? nearStronghold(lv, p.blockPosition()) : null;
+        if (near != null) {
+            body.moveTo(near.getX() + 0.5D, near.getY(), near.getZ() + 0.5D, 0F, 0F);
+            p.teleportTo(lv, near.getX() + 0.5D, near.getY() + 3D, near.getZ() + 0.5D, p.getYRot(), p.getXRot());
+        }
         body.setPersistenceRequired();
         lv.addFreshEntity(body);
         bodyId = body.getId();
@@ -177,7 +207,16 @@ public final class RunScene {
         if (r != null && Boolean.getBoolean("froggydude.runShield")) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SHIELD));
         if (r != null && Boolean.getBoolean("froggydude.runKit")) kit(r);
         if (r != null && Boolean.getBoolean("froggydude.runSmelt")) smeltKit(r);
-        if (r != null && Boolean.getBoolean("froggydude.runBeds")) bedsKit(r);
+        if (r != null && (END >= 0 || Boolean.getBoolean("froggydude.runBeds"))) bedsKit(r);
+        if (r != null && END >= 0) {
+            if (!WORN) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 20));
+            r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, WORN ? 1 : 3));
+            for (int i = 0; i < 5; i++) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHITE_BED));
+            r.testDoneUpTo(5);
+        }
+        // -PrunFroggy=N: o FroggyDude caça ele (a primeira onda depois de N ticks)
+        int hunt = Integer.getInteger("froggydude.runFroggy", 0);
+        if (hunt > 0) com.froggydude.crossover.LookoutHunt.start(body, hunt);
         System.out.println("[RUN-STAT] começou em " + body.blockPosition().toShortString() + " árvore=" + (tree == null ? "-" : tree.toShortString()));
     }
 
@@ -195,22 +234,46 @@ public final class RunScene {
         for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.RAW_IRON, 13));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COAL, 2));
-        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, WORN ? 1 : 10));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_PLANKS, 10));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, 6));
         System.out.println("[RUN-STAT] kit da fornalha: " + r.inventory());
     }
 
+    /** -PrunEnd=D: a etapa 5: ele começa a uns D blocos da fortaleza do End, com os 14 olhos e as 5 camas. */
+    private static final int END = Integer.getInteger("froggydude.runEnd", -1);
+    private static final boolean WORN = Boolean.getBoolean("froggydude.runWorn");
+
+    /** Um chão seco a uns END blocos da fortaleza do End (null = não achou). */
+    @Nullable
+    private static BlockPos nearStronghold(ServerLevel lv, BlockPos from) {
+        BlockPos st = lv.findNearestMapStructure(net.minecraft.tags.StructureTags.EYE_OF_ENDER_LOCATED, from, 100, false);
+        if (st == null) return null;
+        for (int a = 0; a < 16; a++) {
+            double ang = a * Math.PI / 8D;
+            int x = st.getX() + (int) Math.round(Math.cos(ang) * END), z = st.getZ() + (int) Math.round(Math.sin(ang) * END);
+            lv.getChunk(x >> 4, z >> 4);
+            int y = lv.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+            if (y == lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) && lv.getBlockState(new BlockPos(x, y - 1, z)).getFluidState().isEmpty()) {
+                for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) lv.getChunk((x >> 4) + i, (z >> 4) + j);
+                System.out.println("[RUN-STAT] fortaleza do End em " + st.toShortString() + "; começo em " + x + "," + y + "," + z);
+                return new BlockPos(x, y, z);
+            }
+        }
+        return null;
+    }
+
     /**
-     * -PrunBeds: de volta do Nether com os 12 olhos (o fim da etapa 4 até a volta): o teste das camas (as ovelhas, a lã em
+     * -PrunBeds: de volta do Nether com os 14 olhos (o fim da etapa 4 até a volta): o teste das camas (as ovelhas, a lã em
      * dobro, as tábuas e a mesa).
      */
     private static void bedsKit(LookoutRunner r) {
+        // (-PrunWorn=true: só com a de madeira, 1 graveto e quase sem pedra, como ele voltou na corrida inteira de 22/12)
         net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_SWORD, net.minecraft.world.item.Items.SHIELD,
-                net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.FLINT_AND_STEEL,
+                WORN ? net.minecraft.world.item.Items.WOODEN_PICKAXE : net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.FLINT_AND_STEEL,
                 net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE};
         for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
-        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 12));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 14));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BREAD, 4));
         r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
         r.testDoneUpTo(4);
@@ -335,7 +398,7 @@ public final class RunScene {
                 // -PrunLostPortal: já com os 12 olhos; 1 = não sabe por qual portal chegou (o mundo salvo numa versão antiga);
                 // 2 = o portal dele apagou (o ghast): tem que achar ou acender de novo
                 int lost = Integer.getInteger("froggydude.runLostPortal", 0);
-                if (lost > 0) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 12));
+                if (lost > 0) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 14));
                 if (lost != 1) r.testArrivedBy(body.blockPosition());
                 if (lost == 2) {
                     for (BlockPos q : BlockPos.betweenClosed(at.offset(-3, -1, -3), at.offset(3, 4, 3))) {
@@ -343,6 +406,8 @@ public final class RunScene {
                     }
                 }
             }
+            // (o que sobrou na corrida inteira: 3 gravetos; sem eles não tem outra picareta)
+            r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK, 3));
             System.out.println("[RUN-STAT] no Nether com o kit da etapa " + (WARPED >= 0 ? 3 : 2) + ": " + r.inventory());
         }
         System.out.println("[RUN-STAT] começou no Nether em " + body.blockPosition().toShortString());
@@ -476,6 +541,12 @@ public final class RunScene {
     @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
     public static final class Server {
         /** O jogador (espectador) acompanha de longe, pros pedaços do mundo carregarem; e o log a cada 5 s. */
+        /** A câmera de criativo não pega nada do chão (ela roubava os olhos do Ender que caíam perto dele). */
+        @SubscribeEvent
+        public static void onPickup(net.minecraftforge.event.entity.player.EntityItemPickupEvent event) {
+            if (on) event.setCanceled(true);
+        }
+
         @SubscribeEvent
         public static void onServerTick(TickEvent.ServerTickEvent event) {
             if (!on || event.phase != TickEvent.Phase.END || bodyId < 0) return;
@@ -485,6 +556,7 @@ public final class RunScene {
             ServerPlayer p = server.getPlayerList().getPlayers().isEmpty() ? null : server.getPlayerList().getPlayers().get(0);
             // o espectador vai junto (pro Nether também: lá a câmera precisa do mundo carregado em volta dele)
             // (no criativo a câmera tem corpo: fica 5 blocos acima dele e só vai junto quando ele se afasta 10)
+            if (p != null && p.isCreative()) p.blocksBuilding = false; // a câmera no poço não deixava ele pôr o bloco da torre
             double far = p != null && p.isCreative() ? 10D : 6D;
             if (p != null && (p.level() != body.level() || (server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > far * far))) {
                 p.teleportTo((ServerLevel) body.level(), body.getX(), body.getY() + (p.isCreative() ? 5D : 3D), body.getZ(), p.getYRot(), p.getXRot());
@@ -584,6 +656,23 @@ public final class RunScene {
         private static float baseYaw, off = 35F, wantOff = 35F, pitch = 14F, wantPitch = 14F;
         private static int frame;
         private static boolean leavesSeeThrough;
+        /** Os dois da briga (null = só ele) e a distância da câmera até o meio deles. */
+        @Nullable
+        private static Vec3 duelA, duelB;
+        private static double duelDist;
+
+        /** Desconto do ângulo que não mostra os dois (um tronco na frente) ou que fica colado num deles (0 = mostra bem). */
+        private static double hidden(Minecraft mc, Vec3 aim, Vec3 dir) {
+            if (duelA == null || duelB == null) return 0D;
+            Vec3 c = aim.add(dir.scale(Math.max(0.3D, Math.min(duelDist, free(mc, aim, aim.add(dir.scale(duelDist))) - 0.35D))));
+            double bad = 0D;
+            for (Vec3 who : new Vec3[] {duelA, duelB}) {
+                double far = c.distanceTo(who);
+                if (free(mc, c, who) < far - 0.3D) bad += 4D;
+                if (far < 2.2D) bad += 3D;
+            }
+            return bad;
+        }
 
         /**
          * Em volta dele, um pouco acima, sem entrar em bloco nem no corpo dele: a cada 5 quadros testa uns ângulos
@@ -604,7 +693,46 @@ public final class RunScene {
                     ? Mth.rotLerp(partial, le.yBodyRotO, le.yBodyRot) : target.getYRot();
             Vec3 aim = at.add(0D, 1.3D, 0D);
             if (camPos == null) baseYaw = bodyYaw;
-            baseYaw = Mth.rotLerp(0.05F, baseYaw, bodyYaw);
+            // a caçada: com o sapo perto, a câmera fica do lado contrário dele (o Lookout3D na frente, o sapo vindo atrás);
+            // colados, de lado, com os dois no quadro
+            Entity frog = null;
+            double frogD = com.froggydude.client.cutscene.HuntCamera.on ? 36D : 20D;
+            for (Entity e : mc.level.getEntitiesOfClass(com.froggydude.entity.FroggydudeEntity.class, target.getBoundingBox().inflate(frogD))) {
+                if (e.distanceTo(target) < frogD) {
+                    frog = e;
+                    frogD = e.distanceTo(target);
+                }
+            }
+            // a caçada com a câmera de vídeo (corta sozinha); sem plano bom, a de sempre
+            if (frog instanceof com.froggydude.entity.FroggydudeEntity fd && target instanceof net.minecraft.world.entity.LivingEntity tl
+                    && com.froggydude.client.cutscene.HuntCamera.on) {
+                if (cam == null || cam.level() != mc.level) {
+                    cam = new CutsceneCamera(ModEntityTypes.CUTSCENE_CAMERA.get(), mc.level);
+                    cam.setId(-91_7996);
+                }
+                mc.options.setCameraType(CameraType.FIRST_PERSON);
+                if (com.froggydude.client.cutscene.HuntCamera.frame(mc, cam, tl, fd, partial)) {
+                    camPos = null; // na volta, a câmera de sempre começa do lugar certo
+                    return;
+                }
+                if (frogD > 20D) frog = null; // longe ou escondido: segue só o Lookout3D
+            }
+            double more = 0D;
+            duelA = duelB = null;
+            if (frog != null) {
+                Vec3 fp = frog.getPosition(partial);
+                float toFrog = (float) (Mth.atan2(fp.z - at.z, fp.x - at.x) * Mth.RAD_TO_DEG) - 90F;
+                baseYaw = Mth.rotLerp(0.08F, baseYaw, frogD < 6.5D ? toFrog + 90F : toFrog);
+                aim = aim.lerp(fp.add(0D, 1.0D, 0D), frogD < 6.5D ? 0.5D : 0.25D);
+                more = Math.min(4D, frogD * 0.3D);
+                if (frogD < 9D) { // se pegando: só vale o ângulo de onde se veem os dois
+                    duelA = at.add(0D, 1.1D, 0D);
+                    duelB = fp.add(0D, 1.0D, 0D);
+                    duelDist = DIST + more;
+                }
+            } else {
+                baseYaw = Mth.rotLerp(0.05F, baseYaw, bodyYaw);
+            }
             if (POSE) { // girando devagar em volta, de perto
                 off = wantOff = t < 200 ? 90F + t * 1.2F : 150F; // no escudo: parada, de frente-esquerda
                 pitch = wantPitch = 10F;
@@ -656,8 +784,8 @@ public final class RunScene {
             off += Mth.clamp(Mth.wrapDegrees(wantOff - off), -3F, 3F);
             pitch += Mth.clamp(wantPitch - pitch, -2F, 2F);
             Vec3 dir = dir(baseYaw + off, pitch);
-            double free = free(mc, aim, aim.add(dir.scale(DIST)));
-            Vec3 want = aim.add(dir.scale(Math.max(0.3D, Math.min(POSE ? 3.2D : DIST, free - 0.35D))));
+            double free = free(mc, aim, aim.add(dir.scale(DIST + more)));
+            Vec3 want = aim.add(dir.scale(Math.max(0.3D, Math.min(POSE ? 3.2D : DIST + more, free - 0.35D))));
             boolean closer = camPos != null && want.distanceTo(aim) < camPos.distanceTo(aim) - 0.2D;
             camPos = camPos == null || closer || camPos.distanceTo(want) > 24D ? want : camPos.lerp(want, 0.15D);
             if (cam == null || cam.level() != mc.level) {
@@ -688,7 +816,8 @@ public final class RunScene {
         /** Quanto dá pra afastar sem bater; perto demais (dentro do corpo) é o pior; prefere atrás à direita e baixa. */
         private static double score(Minecraft mc, Vec3 aim, float yaw, float o, float p) {
             double free = Math.min(DIST, free(mc, aim, aim.add(dir(yaw + o, p).scale(DIST))));
-            return free - (free < 2.4D ? 3D : 0D) - Math.abs(Mth.wrapDegrees(o - 35F)) * 0.006D - (p - 14F) * 0.012D;
+            return free - (free < 2.4D ? 3D : 0D) - Math.abs(Mth.wrapDegrees(o - 35F)) * 0.006D - (p - 14F) * 0.012D
+                    - hidden(mc, aim, dir(yaw + o, p));
         }
 
         /** Até onde o raio vai sem bater em bloco (folha conta, menos quando tudo em volta é folha). */

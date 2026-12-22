@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (21/12): o Lookout3D jogando até voltar do Nether com os 12 olhos e 5 camas (0.7.114)
+## Agora (22/12): o Lookout3D jogando até entrar no End, e a caçada do sapo em protótipo (0.7.115)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.114; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.115; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -267,6 +267,52 @@ ele (ex: Matar uma ovelha ganha 2 Lãs)", escolheu "ovelha e pérola" e "5 camas
   cegas) e nenhuma em 7 min 30 s (c2); com o instinto 2 min 7 s (c6), 2 min 41 s (c5) e 3 min 57 s do ponto de volta, no
   gelo (c7b). Balde em cima da água: 12 ticks (era 600+). Etapa 2 conferida: 1 min 54 s (m10), sem nenhuma trava.
 - Falta medir: do zero até as camas, tudo seguido (a lã de passagem na etapa 1 só foi conferida por partes).
+
+**0.7.115** (LM 21/12: "Pode rodar sim + mod froggydude perseguindo ele (pra testar se fica legal de assistir ou se fica bem
+ruim)"; "Eles brigam de verdade?"; 22/12, sobre a prévia: "O vídeo em si ficou aceitável, e acho que uns 3 minutos e 50
+segundos fica bom"):
+- Etapa 5 (`STAGE5`, metas `STRONGHOLD` e `END` no fim do enum): `FindStronghold` (uma instância só, `stronghold`: refazer a
+  picareta no meio não joga os olhos de novo; fases 0-6: olho, de lado, olho, viagem com `Trek`, olho, em cima da sala,
+  cavar com `roomGoal`), `EnterEnd` (`endFrames`, `putEye` com o padrão do próprio jogo, `enter` sobe na moldura),
+  `travelToEnd` (o `EndPortalBlock` não leva o corpo dele; TicketType.PORTAL na chegada, senão congela na plataforma).
+  `EYES` 14. Ele chega no End e para: o dragão é a próxima etapa.
+- `freshPick` (RunPlan) e `pickBroke`: outra picareta de pedra com o que tem no bolso; antes do portal do Nether se a vida
+  das picaretas soma menos de 140 blocos. No Nether 3 pedras ficam guardadas (`throwawayCount`), e o netherrack sai antes.
+- Fortaleza do Nether: `fortressDeck` (chão em cima do tijolo, até 3 acima), `atFortress` só a 6 blocos e na mesma altura,
+  `fortressBrick`, `blocksToGather` (caminho com bloco de sobra, `plenty`), `MOST_BLOCKS` 72, `restock` (só netherrack
+  encostado e sem gastar bloco: `blocks()` no máximo 3), `myBridge` (não come a própria escada), gaiola do instinto por
+  caminho de verdade, `strays` (não larga a gaiola atrás de blaze que voou), espera de 45 s sem golpe.
+- `onLeave` com motivo null (pisou num pedaço não carregado): o jogo avisa que saiu e não avisa que voltou; o runner fica.
+  `onJoin` troca o corpo se o velho foi guardado; `onServerStopped` limpa.
+- `hop` no Gather (só cava com o pé no chão), `lineFree` com a largura do corpo, `blockUnder` na lava, `stopMining` só no
+  começo da briga (a cerca recomeçava do zero).
+- Sorte em dobro na vara de blaze (LM 22/12: "Sim"): `onLooting` vale pro `Blaze` também (a tabela que `onDrops` sorteia
+  passa pelo mesmo evento).
+- Mesa num poço 1x1: `wallToOpen` abre um nicho; "outra picareta" que falhou não tenta de novo por 30 s.
+- `freshPick` com a meta `STRONGHOLD` (antes de sair: `onTheWay`) busca o que faltar até as picaretas somarem 140 blocos;
+  a madeira dos gravetos sai junto com a das camas.
+- `Trek(to, onTop)`: na viagem por cima da terra o passo dentro de caverna custa 14 a mais (`RunPath.Costs.extra`, `inCave`:
+  luz do céu até 2 e terra em cima) e, caindo numa, `climbing` sobe com `outGoal` (desiste depois de 2 falhas).
+- **Medido (22/12):** corrida do zero (tudo-t3): Nether 8:12, 7 varas 5:55 depois, 14 pérolas em 2:14, volta e 5 camas; travou
+  no buraco. **Corrida inteira, do zero ao End, sem travar (tudo-t4, já com tudo): 40 min 44 s.** Nether com 7:05; as 7 varas
+  5:14 depois; as 14 pérolas em 2:01; a volta pro portal 3:53; as camas 4:13; a viagem de 1.960 blocos **15:47** (2,1 blocos/s: é
+  o que mais pesa, o próximo a melhorar); cavar, achar a sala e entrar, 2:07.
+- **Caçada (protótipo, `LookoutHunt`; só o teste liga, falta o OK do LM e o comando):** aparição a cada 230 s (±10), 5 a 7
+  trocas de golpe com os golpes já aprovados (`LookoutHeld`), quem dá o último vence; perdeu de vista, surge por outro
+  lado (até 3 vezes); só onde o caminho chega nele, senão pelo rastro dele (`TRAIL`, o túnel que ele cavou). A 1ª onda tira
+  uns 45% da vida, a 5ª uns 75% (`hard`), e ele recupera 0,5% por segundo na calmaria; o sapo nunca mata (`onDamage`),
+  outro monstro pode (LM 22/12). `strike(..., answer)`: o troco na hora, colado, em 70% das mordidas.
+- **Câmera de vídeo da caçada (protótipo, `HuntCamera`, só o teste liga):** a prévia 3 cortava pelo relógio (51 cortes por
+  minuto) e o LM achou demais: "Passou do ponto o ritmo, ele corta para momentos sem briga ou tensão ou preparo". Agora o
+  corte tem motivo (`Beat`: SIGHT o sapo surgiu, CLOSE chegando nele, HIT o golpe, HOWL o uivo); em QUIET devolve false e a
+  câmera de sempre segue sem corte. Na prévia 4 a câmera de sempre perdia ele na corrida (filmava grama): entrou `CHASE`,
+  uma tomada só presa nele (`follow`); os rostos ficam presos no corpo (`front`), e `noCulling` pro sapo jogado longe.
+  A aproximação tem no máximo 2 planos sem golpe (`closeShots`). Na perseguição o sapo acelera depois de 5 s, até 80% a mais
+  aos 13 s (`speed`, modificador temporário): levava até 45 s pra chegar, agora uns 5 a 10. Prévia 4 mandada em 22/12
+  (25 e 37 cortes por minuto): **o LM aprovou o ritmo** ("Ficou (só falta mais ação mesmo, tipo mais luta entre eles), e o
+  froggydude depois que usa o martelo nem deveria ficar uivando"). Isso e os dois comandos vão na 0.7.116.
+- Teste: `-PrunFull=true` (do zero, câmera de criativo sem colisão, com visão noturna e sem pegar item), `-PrunEnd=D` (a D
+  blocos da fortaleza do End; com `-PrunAt=x,y,z` começa ali), `-PrunFroggy=N` (primeira onda em N ticks).
 
 **Próximo (LM 17/12: "começa a desenvolver a reta final (the end até a derrota do dragon). E em seguida um manhunt"):**
 - Uma etapa por vez, com vídeo de cada (escolha do LM). Etapa 4: pérolas caçando enderman (floresta warped do Nether se

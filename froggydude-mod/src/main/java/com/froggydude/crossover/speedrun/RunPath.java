@@ -63,6 +63,11 @@ final class RunPath {
             return false;
         }
 
+        /** Um lugar que dá pra passar mas não vale a pena (a caverna, na viagem por cima da terra): quanto custa a mais. */
+        default double extra(BlockPos feet) {
+            return 0D;
+        }
+
         /** De quantos blocos ele pode cair (sem cavar: o buraco, o barranco). O jogador, 3 (mais machuca). */
         default int maxDrop() {
             return 3;
@@ -127,7 +132,7 @@ final class RunPath {
             if (n.h < best.h || (n.h == best.h && n.g < best.g)) best = n;
             s.expand(n.pos, n.kind, costs.blocks() - n.placed, (pos, kind, cost) -> {
                 if (costs.avoid(pos)) return;
-                double g = n.g + cost;
+                double g = n.g + cost + costs.extra(pos);
                 Node m = nodes.get(pos.asLong());
                 if (m == null) {
                     m = new Node(pos, goal.h(pos));

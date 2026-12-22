@@ -251,6 +251,14 @@ public final class LookoutPoseFx {
         }
     }
 
+    /** O meio da cabeça dele no mundo e um ponto 1/4 de bloco adiante no eixo do rosto (com a pose do ato); null = não deu. */
+    @Nullable
+    static Vec3[] head(LivingEntity le, float partial) {
+        if (noPoint) return null;
+        Vec3 at = point(le, partial, "head", 0F, 28F, 0F), ahead = at == null ? null : point(le, partial, "head", 0F, 28F, -4F);
+        return ahead == null ? null : new Vec3[] {at, ahead};
+    }
+
     /** No ato DISARM o mod dele já desenha a espada que tomou do jogador. */
     private static boolean disarm(LivingEntity le) {
         try {
