@@ -4364,6 +4364,8 @@ public final class LookoutRunner implements RunPlan.Doer {
     /** O dragão morreu e o portal de saída abriu no meio da ilha: pula dentro. */
     private final class LeaveEnd implements Objective {
         int jump;
+        /** Mais baixo que o portal, medido com o pé no chão (no alto do pulo da torre ele largava o bloco na mão). */
+        boolean low;
 
         @Override
         public String name() {
@@ -4391,7 +4393,10 @@ public final class LookoutRunner implements RunPlan.Doer {
                 return null;
             }
             BlockPos to = lit;
-            if (body.position().distanceToSqr(Vec3.atCenterOf(lit)) > 2.6D * 2.6D) {
+            // reto pro portal só da altura dele pra cima: as camas cavam o chão em volta, a borda fica 2 blocos acima e o pulo
+            // sobe 1 (no teste, morto o dragão, ele ficou 5 min pulando no buraco do lado do portal). Mais baixo, o caminho sobe
+            if (body.onGround()) low = body.getY() < lit.getY() - 0.3D;
+            if (low || body.position().distanceToSqr(Vec3.atCenterOf(lit)) > 2.6D * 2.6D) {
                 Boolean r = follow("portal de saída " + lit.asLong(), nearGoal(lit.above(), 1.9D));
                 if (r != Boolean.TRUE) return r;
             }

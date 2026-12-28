@@ -9,6 +9,16 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
+## Agora (28/12, noite): 0.7.118 (Java) e a parte 1 do Bedrock
+
+- **Corrida inteira provada:** do zero ao dragão morto, sozinho, com o sapo caçando (~57 min de jogo, 17 ondas; ele sacou a
+  escopeta 4 vezes por conta própria).
+- **0.7.118:** morto o dragão, ele ficava preso num buraco do lado do portal de saída (LeaveEnd ia reto sem olhar a altura).
+  Consertado e provado no mesmo mundo. Falta o OK do LM pro commit e ele postar no CurseForge.
+- **Voz:** o pacote mais novo é o que está dentro do 0.7.101 do CurseForge (baixar o jar e tirar `resourcepacks/froggydude_voz`).
+- **Bedrock:** `froggydude-bedrock/` (ver o LEIA.md de lá). Parte 1 pronta e testada no servidor oficial; falta o LM olhar no
+  celular (a aparência o servidor não mostra).
+
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock
 
 O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.117; o que

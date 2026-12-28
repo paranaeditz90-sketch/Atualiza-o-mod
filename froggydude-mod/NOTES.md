@@ -1,4 +1,4 @@
-# Froggydude - v0.7.117: o dragão, a escopeta do Lookout3D e os bugs da caça (sobre a v0.7.116)
+# Froggydude - v0.7.118: o Lookout3D sai do End depois de matar o dragão (sobre a v0.7.117)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,15 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.117) (LM 28/12: "Acelera a viagem primeiro, depois o dragão"; "tá ótimo. Mas e o froggydude
+O que testar agora (v0.7.118):
+- **O Lookout3D saía preso do End:** com o dragão morto, ele ficava pulando pra sempre num buraco do lado do portal de saída.
+  As camas dele cavam o chão em volta, a borda do portal fica 2 blocos acima e o pulo sobe 1. Agora, se está mais baixo que o
+  portal, ele põe um bloco embaixo dos pés e entra. Provado no mesmo mundo em que travou: saiu em 2 segundos.
+- Achado na corrida inteira, do zero ao dragão, com o sapo caçando o tempo todo: ele matou o dragão sozinho (~57 min de jogo) e
+  sacou a escopeta 4 vezes por conta própria em 17 ondas.
+- Só muda pra quem tem o mod LookOut3D. Protocolo de rede igual ao da 0.7.117.
+
+O que tinha pra testar na v0.7.117 (LM 28/12: "Acelera a viagem primeiro, depois o dragão"; "tá ótimo. Mas e o froggydude
 atrapalhando? no manhunt não tem pausa para ficar parado olhando"). A luta precisa do mod LookOut3D; os consertos, não:
 - **O Lookout3D mata o dragão e zera o jogo (etapa 6):** `/froggydude lookout zerar` agora vai até o fim. No End ele corre
   pro meio da ilha, espera o dragão pousar, bate na cabeça dele com a espada (pulando, golpe crítico) e, quando falta pouco
