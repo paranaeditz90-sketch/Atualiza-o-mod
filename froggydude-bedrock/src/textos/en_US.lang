@@ -1,0 +1,13 @@
+pack.name=FroggyDude: In Your World (Bedrock)
+pack.description=The FroggyDude fan mod by LMzolaOFC, ported by its own author. Work in progress.
+entity.froggydude:froggydude.name=FroggyDude
+item.spawn_egg.entity.froggydude:froggydude.name=Spawn FroggyDude
+froggydude.join=§eFroggyDudeMC joined the game
+froggydude.summoned=FroggyDude is here.
+froggydude.none=There is no FroggyDude in this world.
+froggydude.removed=FroggyDude is gone.
+froggydude.peaceful=FroggyDude can't exist on Peaceful. Change the difficulty first.
+froggydude.only_player=Only a player can use this.
+froggydude.info=FroggyDude: %1 of %2 health, state %3, %4 blocks away.
+froggydude.phase2=FroggyDude is starting to change.
+froggydude.forced=FroggyDude's next attack: %1.

@@ -1,0 +1,13 @@
+pack.name=FroggyDude: In Your World (Bedrock)
+pack.description=O fan-mod do FroggyDude feito por LMzolaOFC, portado pelo próprio autor. Em construção.
+entity.froggydude:froggydude.name=FroggyDude
+item.spawn_egg.entity.froggydude:froggydude.name=Gerar FroggyDude
+froggydude.join=§eFroggyDudeMC entrou no jogo
+froggydude.summoned=O FroggyDude chegou.
+froggydude.none=Não tem nenhum FroggyDude neste mundo.
+froggydude.removed=O FroggyDude foi embora.
+froggydude.peaceful=O FroggyDude não existe no Pacífico. Troca a dificuldade primeiro.
+froggydude.only_player=Só um jogador pode usar isto.
+froggydude.info=FroggyDude: %1 de %2 de vida, estado %3, a %4 blocos.
+froggydude.phase2=O FroggyDude começou a mudar.
+froggydude.forced=Próximo ataque do FroggyDude: %1.
