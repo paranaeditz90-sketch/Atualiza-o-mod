@@ -11,16 +11,25 @@ import com.froggydude.crossover.LookoutHeld;
 import com.froggydude.entity.CutsceneCamera;
 import com.froggydude.entity.FroggydudeEntity;
 import com.froggydude.init.ModEntityTypes;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -35,24 +44,32 @@ import java.util.ArrayDeque;
  *
  * <p>(LM 22/12, sobre a prévia 3: "Passou do ponto o ritmo, ele corta para momentos sem briga ou tensão ou preparo") A versão
  * que cortava pelo relógio (51 cortes por minuto) mostrava mato, parede e o sapo minúsculo lá longe. Agora todo corte tem um
- * motivo ({@link Beat}): o sapo surgiu, está chegando nele, o golpe saindo, a pancada, o uivo. Sem motivo não tem corte: a
- * câmera de sempre segue o Lookout3D, contínua.</p>
+ * motivo ({@link Beat}): o sapo surgiu, está chegando nele, o golpe saindo, a pancada. Sem motivo não tem corte: a
+ * câmera segue o Lookout3D, contínua.</p>
  *
- * <p>PROTÓTIPO: só o teste liga ({@link #on}). Não mexe em nada do jogo: só escolhe de onde olhar.</p>
+ * <p>(v0.7.116) Liga com /froggydude lookout filmar ({@link #film}; o servidor leva o corpo do jogador junto: LookoutFilm).
+ * Não mexe em nada do jogo: só escolhe de onde olhar.</p>
  */
 @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class HuntCamera {
 
     public static boolean on;
+    /** Filmando esse Lookout3D (id; -1 = não). */
+    private static int filmId = -1;
+    @Nullable
+    private static CutsceneCamera filmCam;
+    @Nullable
+    private static CameraType savedType;
+    /** Desde quando ele não aparece no mundo do cliente (atravessando o portal). */
+    private static float gone = -1F;
 
     private enum Shot { FROG_FACE, PREY_FACE, PREY_EYES, FROG_EYES, SIDE, GROUND, HERO_FROG, HERO_PREY, FOLLOW }
 
     /**
      * O que está acontecendo: nada pra mostrar (a câmera de sempre), o sapo acabou de surgir, a perseguição (uma tomada só,
-     * sem corte, com o Lookout3D sempre no quadro), está em cima dele (tensão), o golpe (do preparo à última pancada) e o
-     * uivo de quem venceu.
+     * sem corte, com o Lookout3D sempre no quadro), está em cima dele (tensão) e o golpe (do preparo à última pancada).
      */
-    private enum Beat { QUIET, SIGHT, CHASE, CLOSE, HIT, HOWL }
+    private enum Beat { QUIET, SIGHT, CHASE, CLOSE, HIT }
 
     /** Onde está a cabeça e pra onde o rosto aponta. */
     private record Head(Vec3 at, Vec3 face) {
@@ -72,9 +89,9 @@ public final class HuntCamera {
     /** A tomada da perseguição: o ângulo em volta dele, a distância, a altura (sem tremer no pulo), pra onde quer ir. */
     private static float followAng, followWant, followAt, followNext, followBlocked;
     private static double followDist, followDistWant, followY;
-    /** O sapo desta onda; se o surgimento dele já foi mostrado; se a onda acabou (o sapo indo embora não é tensão). */
+    /** O sapo desta onda; se o surgimento dele já foi mostrado. */
     private static int who = -1;
-    private static boolean shown, over;
+    private static boolean shown;
     /** Quantos planos a aproximação já teve: depois de 2 sem golpe, volta pra tomada única até o golpe sair. */
     private static int closeShots;
     /** O último plano que valeu e quando (um galho que tapa por um instante não troca a câmera). */
@@ -97,6 +114,138 @@ public final class HuntCamera {
     private HuntCamera() {
     }
 
+    // ------------------------------------------------------------------ filmar (o comando)
+
+    /** O servidor mandou: filma esse Lookout3D (-1 = parou). Vem de novo a cada 5 s e quando ele atravessa um portal. */
+    public static void film(int id) {
+        if (id < 0) {
+            release(Minecraft.getInstance());
+            return;
+        }
+        filmId = id;
+        on = true;
+    }
+
+    private static void release(Minecraft mc) {
+        if (filmId < 0) return;
+        filmId = -1;
+        on = active = false;
+        calm = false;
+        gone = -1F;
+        giveBack(mc);
+    }
+
+    private static void giveBack(Minecraft mc) {
+        if (mc.player != null && filmCam != null && mc.getCameraEntity() == filmCam) mc.setCameraEntity(mc.player);
+        if (savedType != null) mc.options.setCameraType(savedType);
+        savedType = null;
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        release(Minecraft.getInstance());
+        filmCam = null;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onRenderTick(TickEvent.RenderTickEvent event) {
+        if (event.phase != TickEvent.Phase.START || filmId < 0) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return; // trocando de dimensão
+        // outra cena do mod no comando (o jogador foi pego, o duelo): ela manda
+        if (CinematicCamera.active() || GrabCamera.active() || IntroCamera.active() || TackleCamera.active() || DuelCamera.active()) {
+            active = false;
+            return;
+        }
+        float partial = event.renderTickTime, now = mc.level.getGameTime() + partial;
+        Entity e = mc.level.getEntity(filmId);
+        if (!(e instanceof LivingEntity prey) || !prey.isAlive()) {
+            active = false;
+            if (gone < 0F || now < gone) gone = now;
+            if (now - gone > 40F || filmCam == null || filmCam.level() != mc.level) giveBack(mc); // 2 s parada onde estava
+            return;
+        }
+        gone = -1F;
+        if (filmCam == null || filmCam.level() != mc.level) {
+            filmCam = new CutsceneCamera(ModEntityTypes.CUTSCENE_CAMERA.get(), mc.level);
+            filmCam.setId(-91_7116);
+            calm = false;
+        }
+        if (savedType == null) savedType = mc.options.getCameraType();
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        FroggydudeEntity frog = null;
+        double best = 36D;
+        for (FroggydudeEntity f : mc.level.getEntitiesOfClass(FroggydudeEntity.class, prey.getBoundingBox().inflate(36D))) {
+            if (f.isAlive() && f.distanceTo(prey) < best) {
+                frog = f;
+                best = f.distanceTo(prey);
+            }
+        }
+        if (frog != null && frame(mc, filmCam, prey, frog, partial)) {
+            calm = false;
+            return;
+        }
+        calmly(mc, filmCam, prey, partial, now);
+    }
+
+    /** Sem caçada: atrás dele, uma tomada só, girando devagar em volta quando algo tapa. */
+    private static void calmly(Minecraft mc, CutsceneCamera cam, LivingEntity prey, float partial, float now) {
+        Vec3 pp = prey.getPosition(partial);
+        Vec3 back = Vec3.directionFromRotation(0F, Mth.rotLerp(partial, prey.yBodyRotO, prey.yBodyRot)).scale(-1D);
+        View v = follow(mc, prey, pp, back, null, !calm, now);
+        calm = v != null;
+        if (v != null) {
+            calmPos = v.pos;
+            calmAt = now;
+        } else if (calmPos != null && now >= calmAt && now - calmAt < 100F && calmPos.distanceTo(pp) < 7D) {
+            v = new View(calmPos, pp.add(0D, 1.3D, 0D), 66F, 0F); // enfiado num buraco: a câmera espera do lado de fora
+        } else { // sem lugar nenhum: pelos olhos dele
+            Vec3 look = Vec3.directionFromRotation(prey.getViewXRot(partial), Mth.rotLerp(partial, prey.yHeadRotO, prey.yHeadRot));
+            Vec3 eye = prey.getEyePosition(partial).add(look.scale(0.6D));
+            v = new View(eye, eye.add(look.scale(3D)), 70F, 0F);
+        }
+        put(mc, cam, v, now);
+    }
+
+    /** A tomada calma está em andamento (a próxima continua de onde ela está). */
+    private static boolean calm;
+    /** O último lugar bom dela, e quando. */
+    @Nullable
+    private static Vec3 calmPos;
+    private static float calmAt;
+
+    /** Filmando, a tela é a do vídeo: sem barra, mira nem mão (o chat fica, pra digitar o comando). */
+    @SubscribeEvent
+    public static void onOverlay(RenderGuiOverlayEvent.Pre event) {
+        if (!filming()) return;
+        var id = event.getOverlay().id();
+        if (id.equals(VanillaGuiOverlay.CHAT_PANEL.id()) || id.equals(VanillaGuiOverlay.TITLE_TEXT.id())
+                || id.equals(VanillaGuiOverlay.SUBTITLES.id()) || id.equals(VanillaGuiOverlay.DEBUG_TEXT.id())) return;
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onHand(RenderHandEvent event) {
+        if (filming()) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onHighlight(RenderHighlightEvent.Block event) {
+        if (filming()) event.setCanceled(true);
+    }
+
+    /** Sem o nome boiando em cima dele. */
+    @SubscribeEvent
+    public static void onNameTag(net.minecraftforge.client.event.RenderNameTagEvent event) {
+        if (filming()) event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
+    }
+
+    private static boolean filming() {
+        return filmId >= 0 && filmCam != null && Minecraft.getInstance().getCameraEntity() == filmCam;
+    }
+
+    // ------------------------------------------------------------------ a caçada
+
     /** O desenho do sapo avisa onde a cabeça ficou neste quadro. */
     public static void frogHead(FroggydudeEntity f, Vec3 rel, Vec3 face) {
         headId = f.getId();
@@ -113,14 +262,13 @@ public final class HuntCamera {
         int move = frog.heldMove();
         if (frog.getId() != who || now < beatAt - 5F) { // outro sapo (outra onda), ou outro mundo
             who = frog.getId();
-            shown = over = false;
+            shown = false;
             closeShots = 0;
             serial = move == 0 ? frog.heldSerial() : -1;
             moveAt = eyeAt = seeAt = noneUntil = kickAt = comingAt = now - 100F;
             to(Beat.QUIET, now - 100F);
         }
         float t = move == 0 ? 0F : frog.heldTime(partial);
-        boolean howl = frog.getDuelPose() == FroggydudeEntity.DUEL_ROAR && move != 0 && t > LookoutHeld.length(move) - 2;
         boolean frogHits = LookoutHeld.froggyHits(move), strike = false, blow = false;
         if (frog.heldSerial() != serial) {
             serial = frog.heldSerial();
@@ -139,7 +287,7 @@ public final class HuntCamera {
         }
         boolean soon = n < at.length && at[n] - t < 6F; // a pancada está saindo: não corta bem na hora dela
         Head fh = frogHead(frog, partial), ph = preyHead(prey, frog, move, t, partial);
-        Beat b = beat(mc, prey, frog, fh, ph, move, howl, now);
+        Beat b = beat(mc, prey, frog, fh, ph, move, now);
         boolean wide = shot == Shot.SIDE || shot == Shot.GROUND, cut = shot == null, face = false;
         if (b != beat) {
             // o plano que já mostra os dois segura: o golpe sai dentro dele
@@ -167,7 +315,6 @@ public final class HuntCamera {
                 cutAt = now;
                 endAt = now + switch (b) {
                     case SIGHT -> 60F;
-                    case HOWL -> 80F;
                     case CLOSE -> 44F + RNG.nextFloat() * 22F;
                     default -> face ? 24F + RNG.nextFloat() * 8F : 30F + RNG.nextFloat() * 18F;
                 };
@@ -186,7 +333,13 @@ public final class HuntCamera {
                     inside = false;
                 }
             }
-            if (inside) v = null;
+            if (cut && v != null && tries < 8 && shot != Shot.FOLLOW && walled(mc, v)) v = null; // meia tela de tronco: outro plano
+            if (inside || v != null && crowded(mc, v.pos, v.aim, shot == Shot.PREY_EYES ? prey : shot == Shot.FROG_EYES ? frog : null,
+                    switch (shot) {
+                        case FROG_FACE, HERO_FROG, PREY_EYES -> frog;
+                        case PREY_FACE, HERO_PREY, FROG_EYES, FOLLOW -> prey;
+                        default -> null;
+                    }) && !(shot == Shot.SIDE || shot == Shot.GROUND) || v != null && (shot == Shot.SIDE || shot == Shot.GROUND) && hugged(mc, v.pos, prey, frog)) v = null;
             if (v != null) {
                 good = v;
                 goodAt = now;
@@ -221,16 +374,14 @@ public final class HuntCamera {
     }
 
     /** O que está acontecendo agora entre os dois (com folga pra não ficar trocando). */
-    private static Beat beat(Minecraft mc, LivingEntity prey, FroggydudeEntity frog, Head fh, Head ph, int move, boolean howl, float now) {
+    private static Beat beat(Minecraft mc, LivingEntity prey, FroggydudeEntity frog, Head fh, Head ph, int move, float now) {
         if (move != 0) {
             moveAt = now;
             closeShots = 0;
-            over = howl;
             shown = true;
-            return howl ? Beat.HOWL : Beat.HIT;
+            return Beat.HIT;
         }
         if (now - moveAt < 12F && beat != Beat.QUIET) return beat; // o golpe acabou: um instante pra ver como ficou
-        if (over) return Beat.QUIET;
         boolean after = beat == Beat.HIT; // acabou de sair do golpe: a perseguição já emenda
         double d = prey.distanceTo(frog);
         if (now - eyeAt > 2F) {
@@ -263,7 +414,6 @@ public final class HuntCamera {
         float[] w = switch (b) {
             case SIGHT -> new float[] {0F, 0F, 0F, 0F, 0F, 0F, 1F, 0F, 0F}; // (galopando, de perto só se via a coroa)
             case CLOSE -> new float[] {3F, 3F, 3F, 0F, 4F, 2F, 0F, 0F, 0F};
-            case HOWL -> new float[] {1F, 0F, 2F, 0F, 2F, 0F, 5F, 0F, 0F};
             default -> windup ? (frogHits ? new float[] {2F, 0F, 1F, 0F, 4F, 0F, 3F, 0F, 0F} : new float[] {0F, 1F, 0F, 1F, 4F, 0F, 0F, 3F, 0F})
                     : frogHits ? new float[] {2F, 2F, 2F, 0F, 5F, 1F, 1F, 0F, 0F} : new float[] {2F, 1F, 0F, 1F, 5F, 1F, 0F, 2F, 0F};
         };
@@ -311,13 +461,13 @@ public final class HuntCamera {
             }
             case PREY_EYES -> { // a vista do Lookout3D: o sapo vindo (ou em cima dele, batendo)
                 Vec3 to = fh.at.subtract(ph.at);
-                if (to.lengthSqr() < 0.6D || !lying && sep < 1.4D) return null; // colados: só se vê a camisa
+                if (to.lengthSqr() < (lying ? 0.6D : 1.5D * 1.5D)) return null; // colados: só se vê a camisa
                 Vec3 pos = lying ? ph.at.add(0D, 0.3D, 0D).subtract(u.scale(-0.35D)) : ph.at.add(to.normalize().scale(0.5D)).add(0D, 0.08D, 0D);
                 return clear(mc, pos, fh.at, null) ? new View(pos, fh.at.subtract(0D, lying ? 0D : 0.25D, 0D), (sep > 9D ? 52F : 72F) - push, dutch * 0.6F) : null;
             }
             case FROG_EYES -> { // a vista do sapo: o Lookout3D na frente
                 Vec3 to = ph.at.subtract(fh.at);
-                if (to.lengthSqr() < 0.6D) return null;
+                if (to.lengthSqr() < 1.6D * 1.6D) return null; // colados: o chapéu dele enchia a tela
                 Vec3 pos = fh.at.add(to.normalize().scale(0.62D)).add(0D, 0.08D, 0D);
                 return clear(mc, pos, ph.at, null) ? new View(pos, ph.at.subtract(0D, 0.25D, 0D), (sep > 9D ? 55F : 76F) - push, dutch * 0.6F) : null;
             }
@@ -334,11 +484,13 @@ public final class HuntCamera {
             case HERO_FROG -> { // de baixo, na frente dele
                 boolean run = b == Beat.SIGHT; // galopando: mais longe, na frente dele
                 Vec3 pos = fp.add(u.scale(run ? 2.8D : Math.min(1.7D, 1.2D + sep * 0.2D))).add(r.scale(run ? 1.3D : 0.9D)).add(0D, run ? 0.6D : 0.35D, 0D);
-                return clear(mc, fh.at, pos, prey) ? new View(pos, fh.at, 70F - push, dutch) : null;
+                return clear(mc, fh.at, pos, prey) && pos.distanceTo(fh.at) > 1D
+                        ? new View(pos, fh.at.lerp(fp.add(0D, 0.9D, 0D), 0.35D), 70F - push, dutch) : null;
             }
             case HERO_PREY -> {
                 Vec3 pos = pp.subtract(u.scale(Math.min(1.5D, 0.9D + sep * 0.2D))).add(r.scale(1.6D)).add(0D, 0.35D, 0D);
-                return clear(mc, ph.at, pos, frog) ? new View(pos, ph.at, 70F - push, dutch) : null;
+                // (a mira entre a cabeça e o peito: abaixado no golpe, só a cabeça deixava a tela no céu)
+                return clear(mc, ph.at, pos, frog) ? new View(pos, ph.at.lerp(pp.add(0D, 0.9D, 0D), 0.4D), 74F - push, dutch) : null;
             }
             case FOLLOW -> {
                 return follow(mc, prey, pp, u, fh, since == 0F, now);
@@ -388,10 +540,10 @@ public final class HuntCamera {
     /**
      * A perseguição, numa tomada só: na frente do Lookout3D, olhando pra trás (ele correndo pra câmera, o sapo vindo no fundo),
      * presa no corpo dele: ele nunca sai do quadro. Com árvore ou parede na frente, gira em volta dele devagar; só pula de
-     * lugar se ficou tapada mais de 5 ticks. (A câmera de sempre mirava entre os dois e filmava grama: LM 22/12.)
+     * lugar se ficou tapada mais de 5 ticks. (A câmera do teste mirava entre os dois e filmava grama: LM 22/12.)
      */
     @Nullable
-    private static View follow(Minecraft mc, LivingEntity prey, Vec3 pp, Vec3 u, Head fh, boolean first, float now) {
+    private static View follow(Minecraft mc, LivingEntity prey, Vec3 pp, Vec3 u, @Nullable Head fh, boolean first, float now) {
         double top = pp.y + prey.getBbHeight() * 0.87D;
         float dt = first ? 0F : Mth.clamp(now - followAt, 0F, 3F);
         followAt = now;
@@ -403,18 +555,21 @@ public final class HuntCamera {
             float base = (float) (Mth.atan2(u.z, u.x) * Mth.RAD_TO_DEG);
             double bestS = -1.0E9D;
             for (float off : new float[] {22F, -22F, 50F, -50F, 85F, -85F, 125F, -125F, 165F}) {
-                for (double dist : new double[] {4.4D, 3.1D}) {
-                    Vec3 pos = around(head, base + off, dist);
-                    if (!clear(mc, head, pos, null)) continue;
-                    double sc = dist * 0.8D - Math.abs(off) * 0.01D;
+                for (double[] at : fh != null ? CHASING : CALM) {
+                    Vec3 pos = around(head, base + off, at[0], at[1]);
+                    if (!clear(mc, head, pos, null) || crowded(mc, pos, head, null, prey)) continue;
+                    double sc = at[0] * 0.8D - Math.abs(at[1] - 0.7D) * 0.5D - Math.abs(off) * (fh != null ? 0.01D : 0.006D);
                     if (clear(mc, head.add(vel), pos.add(vel), null)) sc += 2.5D; // e daqui a meio segundo também
-                    Vec3 toFrog = fh.at.subtract(pos).normalize(), look = head.subtract(pos).normalize();
-                    if (toFrog.dot(look) > 0.8D && clear(mc, fh.at, pos, null)) sc += 1.5D; // com o sapo no quadro
+                    if (fh != null) {
+                        Vec3 toFrog = fh.at.subtract(pos).normalize(), look = head.subtract(pos).normalize();
+                        if (toFrog.dot(look) > 0.8D && clear(mc, fh.at, pos, null)) sc += 1.5D; // com o sapo no quadro
+                    }
                     if (!first) sc -= Math.abs(Mth.wrapDegrees(base + off - followAng)) * 0.015D;
                     if (sc > bestS) {
                         bestS = sc;
                         followWant = base + off;
-                        followDistWant = dist;
+                        followDistWant = at[0];
+                        followHighWant = at[1];
                     }
                 }
             }
@@ -423,34 +578,89 @@ public final class HuntCamera {
         if (first) {
             followAng = followWant;
             followDist = followDistWant;
+            followHigh = followHighWant;
             followBlocked = 0F;
         }
-        followAng += Mth.clamp(Mth.wrapDegrees(followWant - followAng), -4F * dt, 4F * dt);
+        float turn = (fh != null ? 4F : 2.5F) * dt;
+        followAng += Mth.clamp(Mth.wrapDegrees(followWant - followAng), -turn, turn);
         followDist += (followDistWant - followDist) * Math.min(1D, dt * 0.12D);
-        Vec3 pos = around(head, followAng, followDist);
-        if (clear(mc, head, pos, null)) {
+        followHigh += (followHighWant - followHigh) * Math.min(1D, dt * 0.12D);
+        Vec3 pos = around(head, followAng, followDist, followHigh);
+        if (clear(mc, head, pos, null) && !crowded(mc, pos, head, null, prey)) {
             followBlocked = 0F;
         } else {
             followBlocked += dt;
             if (followBlocked > 5F) { // tapada: vai de uma vez pro lugar bom
                 followAng = followWant;
                 followDist = followDistWant;
-                pos = around(head, followAng, followDist);
+                followHigh = followHighWant;
+                pos = around(head, followAng, followDist, followHigh);
                 if (!clear(mc, head, pos, null)) return null;
                 followBlocked = 0F;
             } else { // um tronco passando: chega mais perto dele
                 HitResult hit = mc.level.clip(new ClipContext(head, pos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
                 double far = hit.getType() == HitResult.Type.MISS ? followDist : hit.getLocation().distanceTo(head) - 0.3D;
-                if (far > 1.3D) pos = head.add(pos.subtract(head).normalize().scale(far));
+                if (far > 1.0D) pos = head.add(pos.subtract(head).normalize().scale(far));
             }
         }
-        Vec3 lean = fh.at.subtract(head).multiply(1D, 0D, 1D);
-        lean = lean.lengthSqr() < 1.0E-3D ? Vec3.ZERO : lean.normalize().scale(Math.min(0.6D, lean.length() * 0.1D));
+        Vec3 lean = Vec3.ZERO;
+        if (fh != null) {
+            lean = fh.at.subtract(head).multiply(1D, 0D, 1D);
+            lean = lean.lengthSqr() < 1.0E-3D ? Vec3.ZERO : lean.normalize().scale(Math.min(0.6D, lean.length() * 0.1D));
+        }
         return new View(pos, head.add(lean).subtract(0D, 0.3D, 0D), 66F, 0F);
     }
 
-    private static Vec3 around(Vec3 head, float deg, double dist) {
-        return head.add(Math.cos(deg * Mth.DEG_TO_RAD) * dist, 0.25D + dist * 0.12D, Math.sin(deg * Mth.DEG_TO_RAD) * dist);
+    /** Os lugares que ela tenta em volta dele: distância e altura acima da cabeça (na calma, também os do túnel apertado). */
+    private static final double[][] CHASING = {{4.4D, 0.78D}, {3.1D, 0.62D}},
+            CALM = {{4.4D, 0.9D}, {3.1D, 0.7D}, {2.1D, 1.1D}, {2.1D, 0.1D}, {2.1D, -0.7D}, {1.3D, 0.1D}, {0.7D, 2.4D}, {0.45D, 1.5D}};
+    private static double followHigh, followHighWant;
+
+    private static Vec3 around(Vec3 head, float deg, double dist, double up) {
+        return head.add(Math.cos(deg * Mth.DEG_TO_RAD) * dist, up, Math.sin(deg * Mth.DEG_TO_RAD) * dist);
+    }
+
+    /**
+     * Um corpo na frente da lente: alguém (os dois da briga ou outro bicho: um zumbi, um porco) colado nela, ou entre ela e
+     * quem aparece no plano. own = de quem é a vista (nos planos "pelos olhos dele"): esse não conta.
+     */
+    private static boolean crowded(Minecraft mc, Vec3 at, Vec3 aim, @Nullable LivingEntity own, @Nullable LivingEntity subject) {
+        if (mc.level == null) return false;
+        Vec3 end = at.add(aim.subtract(at).normalize().scale(Math.max(0D, aim.distanceTo(at) - 0.7D)));
+        for (LivingEntity e : mc.level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(at, aim).inflate(1.2D),
+                e -> e != own && e != mc.player && !e.isSpectator() && !e.isInvisible())) {
+            Vec3 feet = e.position(), low = feet.add(0D, 0.3D, 0D), top = feet.add(0D, e.getBbHeight() * 0.9D, 0D);
+            if (off(at, low, top) < e.getBbWidth() * 0.5D + 0.42D) return true; // colado na lente (o porco é largo)
+            if (e == subject) continue;
+            Vec3 chest = feet.add(0D, e.getBbHeight() * 0.55D, 0D);
+            double wide = Math.max(0.35D, e.getBbWidth() * 0.55D);
+            if (off(chest, at, end) < wide || off(top, at, end) < 0.35D) return true; // na frente de quem aparece
+        }
+        return false;
+    }
+
+    /** Uma parede (ou tronco) colada na lente tapando um lado do quadro. */
+    private static boolean walled(Minecraft mc, View v) {
+        if (mc.level == null || mc.player == null) return false;
+        Vec3 look = v.aim.subtract(v.pos).normalize();
+        for (float deg : new float[] {-24F, 24F}) {
+            Vec3 to = v.pos.add(look.yRot(deg * Mth.DEG_TO_RAD).scale(1.7D));
+            if (mc.level.clip(new ClipContext(v.pos, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player)).getType() != HitResult.Type.MISS) return true;
+        }
+        return false;
+    }
+
+    /** De lado, com os dois no quadro: só vale tirar quem está colado na lente, ou um terceiro bicho tapando os dois. */
+    private static boolean hugged(Minecraft mc, Vec3 at, LivingEntity prey, FroggydudeEntity frog) {
+        if (mc.level == null) return false;
+        Vec3 a = prey.position().add(0D, 1.1D, 0D), b = frog.position().add(0D, 1.1D, 0D);
+        for (LivingEntity e : mc.level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(at, a.lerp(b, 0.5D)).inflate(1.5D),
+                e -> e != mc.player && !e.isSpectator() && !e.isInvisible())) {
+            Vec3 feet = e.position(), top = feet.add(0D, e.getBbHeight() * 0.9D, 0D), chest = feet.add(0D, e.getBbHeight() * 0.55D, 0D);
+            if (off(at, feet.add(0D, 0.3D, 0D), top) < 0.8D) return true;
+            if (e != prey && e != frog && chest.distanceTo(at) < 3D && (off(chest, at, a) < 0.4D || off(chest, at, b) < 0.4D)) return true;
+        }
+        return false;
     }
 
     /** Nada entre os dois pontos (nem capim colado na lente), e a câmera não está dentro do outro corpo. */
@@ -460,6 +670,8 @@ public final class HuntCamera {
         Vec3 near = from.subtract(pos);
         if (near.lengthSqr() > 1.5D * 1.5D) near = near.normalize().scale(1.5D);
         if (mc.level.clip(new ClipContext(pos, pos.add(near), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player)).getType() != HitResult.Type.MISS) return false;
+        // folga em volta da lente: rente ao chão ou à parede ela mostrava o mundo por dentro do bloco
+        if (!mc.level.noCollision(new net.minecraft.world.phys.AABB(pos, pos).inflate(0.2D))) return false;
         return other == null || !other.getBoundingBox().inflate(0.25D).contains(pos);
     }
 

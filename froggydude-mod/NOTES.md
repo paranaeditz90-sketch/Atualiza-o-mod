@@ -1,4 +1,4 @@
-# Froggydude - v0.7.115: o Lookout3D acha a fortaleza do End e entra no portal (sobre a v0.7.114)
+# Froggydude - v0.7.116: a caçada ao Lookout3D e a câmera de vídeo (sobre a v0.7.115)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,33 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.115) (LM 21/12: a corrida inteira até o End, e "mod froggydude perseguindo ele"):
+O que testar agora (v0.7.116) (LM 22/12: "só falta mais ação mesmo, tipo mais luta entre eles", "depois que usa o martelo nem
+deveria ficar uivando"; aprovou os dois comandos). Precisa do mod LookOut3D e de um Lookout3D jogando
+(`/froggydude lookout zerar`):
+- **`/froggydude lookout cacada`** (de novo, desliga): o FroggyDude caça o Lookout3D em ondas. A primeira vem 1 minuto depois;
+  daí, uma a cada 3 min e 50 s (uns 10 s a mais ou a menos).
+  - Cada onda tem de 8 a 11 golpes, dos dois lados. Na maioria das vezes ele não foge depois de apanhar: encara e a briga
+    emenda. O sapo às vezes usa a marreta no meio; depois da última ele vai embora, sem uivar.
+  - O sapo nunca mata ele, mas deixa fraco, e os outros monstros podem. Cada onda bate mais forte, até a quinta.
+  - É um FroggyDude por mundo: o que já existir some quando a onda começa. Com o manhunt ligado o comando não deixa.
+  - Fechou o mundo e abriu: a caçada continua.
+- **`/froggydude lookout filmar`** (de novo, desliga): a câmera segue o Lookout3D sozinha, numa tomada só, e na briga ela
+  corta como vídeo editado (o rosto, a vista de cada um, a pancada). Sem barra, mão nem nome na tela.
+  - Teu personagem vai junto, voando no criativo, uns blocos acima dele: sem jogador perto não nasce monstro nem blaze. Ao
+    parar, volta pro lugar, a dimensão e o modo de antes (também se o jogo fechar no meio).
+  - Num mundo com trapaças proibidas ele não filma (o criativo ali é castigo).
+  - **Vale olhar no celular:** o FPS filmando, e se a tela volta ao normal quando desliga.
+  - Enfiado num poço de 1 bloco não cabe briga: o sapo espera ele sair pro aberto e continua de onde parou.
+- **Viagem até a fortaleza do End mais rápida (LM: "Acelera a viagem primeiro, depois o dragão"):** ele anda na diagonal,
+  olha o relevo de longe e contorna montanha e lago, não freia em cada degrau e nada correndo, como o jogador. Nessa viagem
+  (e atrás de ovelha) ele também sobe 1 bloco andando, sem pular, como no mod dele (LM 28/12: "Pode sim"). No mesmo trecho
+  de uns 1.340 blocos: de 9 min 31 s pra 5 min 40 s.
+- **Volta do Nether:** numa corrida inteira ele ficou parado pra sempre a 6 blocos do portal, sem bloco pra ponte e com 40
+  tijolos do Nether no bolso. Agora tijolo do Nether, nílio e bloco de fungo valem como bloco, e se faltar no meio da volta
+  ele busca netherrack e continua.
+- `parar` e `pensamento` agora acham o Lookout3D em qualquer lugar, não só a 64 blocos.
+
+O que tinha pra testar na v0.7.115 (LM 21/12: a corrida inteira até o End, e "mod froggydude perseguindo ele"):
 - **Fortaleza do End (etapa 5):** com os olhos e as camas, ele joga um olho do Ender, vê o rumo, anda uns 40 blocos de lado
   e joga outro (os dois rumos se cruzam no lugar), vai até lá, joga mais um pra acertar e cava até a sala do portal. Põe
   os olhos na moldura, sobe nela e pula pro End. O olho que cai inteiro ele pega de volta.

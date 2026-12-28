@@ -90,8 +90,17 @@ public final class RunScene {
         on = true;
         t = 0;
         LookoutRunner.verbose = true;
+        LookoutRunner.longStride = !Boolean.getBoolean("froggydude.runNoStride");
         // -PrunFull: a corrida inteira, do zero, num mundo de verdade (monstro nascendo, o dia passando, começando de manhã)
         boolean full = Boolean.getBoolean("froggydude.runFull");
+        if (FILM) {
+            cmd(mc, "gamemode survival");
+            cmd(mc, "gamerule doMobSpawning true");
+            cmd(mc, "gamerule doDaylightCycle true");
+            cmd(mc, "time set 0");
+            mc.options.hideGui = false;
+            return;
+        }
         if (NETHER >= 0 || WARPED >= 0 || full) {
             cmd(mc, "gamemode creative");
             cmd(mc, "effect give @s minecraft:invisibility infinite 0 true");
@@ -120,11 +129,13 @@ public final class RunScene {
         if (server == null) return false;
         // atravessando pro Nether (e na volta) o cliente perde a visão noturna, e o servidor acha que ele ainda tem: o vídeo
         // da corrida inteira saiu preto dali em diante
-        if (t > 100 && t % 40 == 0 && (NETHER >= 0 || WARPED >= 0 || Boolean.getBoolean("froggydude.runFull"))
+        if (!FILM && t > 100 && t % 40 == 0 && (NETHER >= 0 || WARPED >= 0 || Boolean.getBoolean("froggydude.runFull"))
                 && !mc.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)) {
             cmd(mc, "effect clear @s minecraft:night_vision");
             cmd(mc, "effect give @s minecraft:night_vision infinite 0 true");
         }
+        if (FILM && t == 40 + LENGTH - 60) cmd(mc, "froggydude lookout filmar"); // para: a volta
+        if (FILM && t == 40 + LENGTH - 20) server.execute(() -> filmCheck(server, "depois"));
         if (t == 40) server.execute(() -> {
             if (NETHER >= 0 || WARPED >= 0) toNether(server);
             else spawn(server);
@@ -144,10 +155,10 @@ public final class RunScene {
         return false;
     }
 
-    /** Na caverna a câmera do teste (o jogador) fica com a cabeça na pedra e o jogo tapava a tela inteira. */
-    @SubscribeEvent
-    public static void onBlockOverlay(net.minecraftforge.client.event.RenderBlockScreenEffectEvent event) {
-        if (on) event.setCanceled(true);
+    private static void filmCheck(MinecraftServer server, String when) {
+        ServerPlayer p = server.getPlayerList().getPlayers().get(0);
+        System.out.println("[FILM] " + when + ": " + p.gameMode.getGameModeForPlayer().getName() + " em " + p.blockPosition().toShortString() + " "
+                + p.level().dimension().location() + " voando=" + p.getAbilities().flying + " visao=" + p.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION));
     }
 
     private static void spawn(MinecraftServer server) {
@@ -214,6 +225,11 @@ public final class RunScene {
             for (int i = 0; i < 5; i++) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHITE_BED));
             r.testDoneUpTo(5);
         }
+        if (FILM) {
+            filmCheck(server, "antes");
+            server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4), "froggydude lookout filmar");
+            filmCheck(server, "filmando");
+        }
         // -PrunFroggy=N: o FroggyDude caça ele (a primeira onda depois de N ticks)
         int hunt = Integer.getInteger("froggydude.runFroggy", 0);
         if (hunt > 0) com.froggydude.crossover.LookoutHunt.start(body, hunt);
@@ -243,6 +259,8 @@ public final class RunScene {
     /** -PrunEnd=D: a etapa 5: ele começa a uns D blocos da fortaleza do End, com os 14 olhos e as 5 camas. */
     private static final int END = Integer.getInteger("froggydude.runEnd", -1);
     private static final boolean WORN = Boolean.getBoolean("froggydude.runWorn");
+    /** -PrunFilm=true: grava pelo comando de verdade (/froggydude lookout filmar), com o jogador no sobrevivência; no fim, para e confere a volta. */
+    private static final boolean FILM = Boolean.getBoolean("froggydude.runFilm");
 
     /** Um chão seco a uns END blocos da fortaleza do End (null = não achou). */
     @Nullable
@@ -389,7 +407,7 @@ public final class RunScene {
                     net.minecraft.world.item.Items.FLINT_AND_STEEL, net.minecraft.world.item.Items.BUCKET,
                     net.minecraft.world.item.Items.BUCKET, net.minecraft.world.item.Items.CRAFTING_TABLE};
             for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
-            r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 10));
+            r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, System.getProperty("froggydude.runBack", "").isEmpty() ? 10 : 3));
             if (WARPED >= 0) { // o fim da etapa 3: as varas (e a fortaleza achada) e a comida que ele juntou no caminho
                 r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BLAZE_ROD, 7));
                 r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COOKED_PORKCHOP, 3));
@@ -400,6 +418,18 @@ public final class RunScene {
                 int lost = Integer.getInteger("froggydude.runLostPortal", 0);
                 if (lost > 0) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ENDER_EYE, 14));
                 if (lost != 1) r.testArrivedBy(body.blockPosition());
+                // -PrunBack=x,y,z,tijolos: longe do portal, com 5 netherracks e esses tijolos (a volta que travou em 22/12)
+                String back = System.getProperty("froggydude.runBack", "");
+                if (!back.isEmpty()) {
+                    String[] c = back.split(",");
+                    int[] v = new int[4];
+                    for (int i = 0; i < 4; i++) v[i] = Integer.parseInt(c[i].trim());
+                    r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERRACK, 5));
+                    if (v[3] > 0) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHER_BRICKS, v[3]));
+                    nl.getChunk(v[0] >> 4, v[2] >> 4);
+                    body.moveTo(v[0] + 0.5D, v[1], v[2] + 0.5D, 37F, 0F);
+                    System.out.println("[RUN-STAT] volta: portal em " + at.toShortString() + ", ele em " + body.blockPosition().toShortString());
+                }
                 if (lost == 2) {
                     for (BlockPos q : BlockPos.betweenClosed(at.offset(-3, -1, -3), at.offset(3, 4, 3))) {
                         if (nl.getBlockState(q).is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL)) nl.removeBlock(q, false);
@@ -556,9 +586,9 @@ public final class RunScene {
             ServerPlayer p = server.getPlayerList().getPlayers().isEmpty() ? null : server.getPlayerList().getPlayers().get(0);
             // o espectador vai junto (pro Nether também: lá a câmera precisa do mundo carregado em volta dele)
             // (no criativo a câmera tem corpo: fica 5 blocos acima dele e só vai junto quando ele se afasta 10)
-            if (p != null && p.isCreative()) p.blocksBuilding = false; // a câmera no poço não deixava ele pôr o bloco da torre
+            if (!FILM && p != null && p.isCreative()) p.blocksBuilding = false; // a câmera no poço não deixava ele pôr o bloco da torre
             double far = p != null && p.isCreative() ? 10D : 6D;
-            if (p != null && (p.level() != body.level() || (server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > far * far))) {
+            if (!FILM && p != null && (p.level() != body.level() || (server.getTickCount() % 40 == 0 && p.distanceToSqr(body) > far * far))) {
                 p.teleportTo((ServerLevel) body.level(), body.getX(), body.getY() + (p.isCreative() ? 5D : 3D), body.getZ(), p.getYRot(), p.getXRot());
                 if (p.isCreative()) { // a câmera de criativo (o teste do Nether) fica voando
                     p.getAbilities().flying = true;
@@ -609,6 +639,12 @@ public final class RunScene {
         private static final int[] COLORS = {0xFFFFFF, 0xFFB26B, 0x9CFF9C, 0xFFE066, 0x9CD8FF};
 
         /** Tira tudo da tela do jogo (barra, mira, chat) durante o teste dos sentidos. */
+        /** Na caverna a câmera do teste (o jogador) fica com a cabeça na pedra e o jogo tapava a tela inteira. */
+        @SubscribeEvent
+        public static void onBlockOverlay(net.minecraftforge.client.event.RenderBlockScreenEffectEvent event) {
+            if (on) event.setCanceled(true);
+        }
+
         @SubscribeEvent
         public static void onOverlay(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
             if (on && HUD) event.setCanceled(true);
@@ -682,7 +718,7 @@ public final class RunScene {
          */
         @SubscribeEvent
         public static void onRenderTick(TickEvent.RenderTickEvent event) {
-            if (!on || event.phase != TickEvent.Phase.START) return;
+            if (!on || FILM || event.phase != TickEvent.Phase.START) return;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null || mc.player == null) return;
             Entity target = mc.level.getEntity(bodyId);

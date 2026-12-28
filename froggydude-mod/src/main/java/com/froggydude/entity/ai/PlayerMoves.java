@@ -103,6 +103,7 @@ public class PlayerMoves {
     public boolean startBuilding(LivingEntity target) {
         Level level = froggy.level();
         if (!FroggyConfig.ai().build) return false;
+        if (com.froggydude.crossover.LookoutHunt.hunts(froggy)) return false; // (caçando o Lookout3D ele parava 4 s pra fazer ponte)
         if (build != Build.NONE || !froggy.onGround() || froggy.isInWater() || froggy.isInLava()) return false;
         if (!ForgeEventFactory.getMobGriefingEvent(level, froggy)) return false;
         double dy = target.getY() - froggy.getY();
@@ -276,6 +277,7 @@ public class PlayerMoves {
     /** "Brincando" com a vítima de longe (o modo só olhando): às vezes dança. */
     public boolean maybeDance(LivingEntity target, double dist) {
         if (danceCooldown > 0 || danceTicks > 0 || dist < 5.0D || dist > 14.0D) return false;
+        if (com.froggydude.crossover.LookoutHunt.hunts(froggy)) return false;
         if (!froggy.onGround() || !froggy.hasLineOfSight(target)) return false;
         if (froggy.getRandom().nextInt(12) != 0) return false;
         startDance(DANCE_TICKS);

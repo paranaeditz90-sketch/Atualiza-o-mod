@@ -307,12 +307,65 @@ public final class FroggyCommand {
     /**
      * (v0.7.107) /froggydude lookout zerar|parar|pensamento: o Lookout3D jogando como jogador pra zerar o jogo
      * (crossover.speedrun.LookoutRunner; só com o mod dele). "zerar" pega o mais perto (até 64 blocos) ou chama um.
+     * (v0.7.116) "cacada": o FroggyDude caça ele em ondas; "filmar": a câmera de vídeo segue ele (os dois ligam e, de novo,
+     * desligam).
      */
     private static LiteralArgumentBuilder<CommandSourceStack> lookoutRun() {
         return Commands.literal("lookout").requires(FroggyCommand::admin)
                 .then(Commands.literal("zerar").executes(c -> runStart(c.getSource())))
                 .then(Commands.literal("parar").executes(c -> runStop(c.getSource())))
-                .then(Commands.literal("pensamento").executes(c -> runThought(c.getSource())));
+                .then(Commands.literal("pensamento").executes(c -> runThought(c.getSource())))
+                .then(Commands.literal("cacada").executes(c -> huntToggle(c.getSource())))
+                .then(Commands.literal("filmar").executes(c -> filmToggle(c.getSource())));
+    }
+
+    /** O que está jogando: o mais perto de quem digitou, senão qualquer um, onde estiver (ele corre longe). */
+    @javax.annotation.Nullable
+    private static net.minecraft.world.entity.Mob playing(ServerPlayer p) {
+        net.minecraft.world.entity.Mob m = nearestLookout(p);
+        return m != null && com.froggydude.crossover.speedrun.LookoutRunner.running(m) ? m : com.froggydude.crossover.speedrun.LookoutRunner.anyone();
+    }
+
+    private static int huntToggle(CommandSourceStack src) throws CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        if (com.froggydude.crossover.LookoutHunt.on()) {
+            com.froggydude.crossover.LookoutHunt.stop();
+            src.sendSuccess(() -> t("hunt3d.off"), false);
+            return 1;
+        }
+        if (FroggyWorldData.get(src.getServer()).manhuntActive) { // é um FroggyDude por mundo: ele já está atrás do jogador
+            src.sendFailure(t("hunt3d.busy"));
+            return 0;
+        }
+        net.minecraft.world.entity.Mob lookout = playing(p);
+        if (lookout == null) {
+            src.sendFailure(t("run.none"));
+            return 0;
+        }
+        com.froggydude.crossover.LookoutHunt.start(lookout, 20 * 60);
+        src.sendSuccess(() -> t("hunt3d.on"), false);
+        return 1;
+    }
+
+    private static int filmToggle(CommandSourceStack src) throws CommandSyntaxException {
+        ServerPlayer p = src.getPlayerOrException();
+        if (com.froggydude.crossover.LookoutFilm.filming(p)) {
+            com.froggydude.crossover.LookoutFilm.stop(p);
+            src.sendSuccess(() -> t("film.off"), false);
+            return 1;
+        }
+        net.minecraft.world.entity.Mob lookout = playing(p);
+        if (lookout == null) {
+            src.sendFailure(t("run.none"));
+            return 0;
+        }
+        Component why = com.froggydude.crossover.LookoutFilm.start(p, lookout);
+        if (why != null) {
+            src.sendFailure(why);
+            return 0;
+        }
+        src.sendSuccess(() -> t("film.on"), false);
+        return 1;
     }
 
     @javax.annotation.Nullable
@@ -358,17 +411,18 @@ public final class FroggyCommand {
     }
 
     private static int runStop(CommandSourceStack src) throws CommandSyntaxException {
-        net.minecraft.world.entity.Mob lookout = nearestLookout(src.getPlayerOrException());
+        net.minecraft.world.entity.Mob lookout = playing(src.getPlayerOrException());
         if (lookout == null || !com.froggydude.crossover.speedrun.LookoutRunner.stop(lookout)) {
             src.sendFailure(t("run.none"));
             return 0;
         }
+        if (com.froggydude.crossover.LookoutHunt.isPrey(lookout)) com.froggydude.crossover.LookoutHunt.stop();
         src.sendSuccess(() -> t("run.stopped"), false);
         return 1;
     }
 
     private static int runThought(CommandSourceStack src) throws CommandSyntaxException {
-        net.minecraft.world.entity.Mob lookout = nearestLookout(src.getPlayerOrException());
+        net.minecraft.world.entity.Mob lookout = playing(src.getPlayerOrException());
         com.froggydude.crossover.speedrun.LookoutRunner r = lookout == null ? null : com.froggydude.crossover.speedrun.LookoutRunner.of(lookout);
         if (r == null) {
             src.sendFailure(t("run.none"));

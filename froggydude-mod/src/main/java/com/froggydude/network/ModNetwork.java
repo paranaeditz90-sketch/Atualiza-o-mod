@@ -26,7 +26,8 @@ public final class ModNetwork {
     // (v0.7.104) 17: o pacote do duelo leva a luta inteira (corte, ko, vencedor, planos, pancadas).
     // (v0.7.105) 18: o duelo manda o relógio (SYNC) e quando o Lookout3D fica deitado; pose nova DUEL_HIGH.
     // (v0.7.106) 19: o sapo sincroniza quem segura ele e o golpe (DATA_HELD/DATA_HELD_BY) e as poses novas do duelo.
-    private static final String PROTOCOL = "19";
+    // (v0.7.116) 20: o pacote de filmar o Lookout3D (12).
+    private static final String PROTOCOL = "20";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModEntityTypes.MOD_ID, "main"),
@@ -67,6 +68,10 @@ public final class ModNetwork {
         CHANNEL.registerMessage(11, DuelPacket.class,
                 DuelPacket::encode, DuelPacket::decode, DuelPacket::handle,
                 java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
+        // (v0.7.116) a câmera de vídeo do Lookout3D jogando
+        CHANNEL.registerMessage(12, FilmPacket.class,
+                FilmPacket::encode, FilmPacket::decode, FilmPacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
     }
 
     /** (v0.7.62) A raiva do céu: o aviso de correr, a tela vermelha do acerto, o fim. */
@@ -91,6 +96,11 @@ public final class ModNetwork {
 
     /** (v0.7.102) O duelo com o Lookout3D: começa/acaba a cena pra quem assiste. */
     public static void sendDuel(ServerPlayer player, DuelPacket packet) {
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+    }
+
+    /** (v0.7.116) A câmera de vídeo do Lookout3D: seguir esse, ou parar (-1). */
+    public static void sendFilm(ServerPlayer player, FilmPacket packet) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 

@@ -3,8 +3,16 @@
   "froggydude.trapaca.linha2": "Humano.",
   "froggydude.cmd.run.started": "O Lookout3D começou a jogar para acabar o jogo (como um jogador). Usa /froggydude lookout pensamento para ver o que ele está a pensar.",
   "froggydude.cmd.run.stopped": "O Lookout3D parou de jogar (o que ele juntou ficou no chão).",
-  "froggydude.cmd.run.none": "Nenhum Lookout3D a jogar perto (até 64 blocos).",
+  "froggydude.cmd.run.none": "Nenhum Lookout3D a jogar (começa com /froggydude lookout zerar).",
   "froggydude.cmd.run.already": "Esse Lookout3D já está a jogar.",
   "froggydude.cmd.run.thought": "Lookout3D a pensar: %s | inventário: %s",
-  "froggydude.cmd.run.senses": "%s | lembra: %s"
+  "froggydude.cmd.run.senses": "%s | lembra: %s",
+  "froggydude.cmd.hunt3d.on": "Caçada ligada: o FroggyDude vai atrás do Lookout3D daqui a 1 minuto, e depois a cada 3 min e 50 s. O FroggyDude deste mundo some e volta em cada onda. Escreve outra vez para desligar.",
+  "froggydude.cmd.hunt3d.off": "Caçada desligada.",
+  "froggydude.cmd.hunt3d.busy": "O FroggyDude já te está a caçar. Pára o manhunt primeiro.",
+  "froggydude.cmd.film.on": "A filmar o Lookout3D. A tua personagem vai junto, no criativo; escreve outra vez para parar e voltar ao lugar de antes.",
+  "froggydude.cmd.film.off": "Parou de filmar: tudo de volta como estava.",
+  "froggydude.cmd.film.lost": "O Lookout3D desapareceu: parei de filmar.",
+  "froggydude.cmd.film.cheats": "Neste mundo o criativo está proibido (batotas: Não), e a câmara precisa dele.",
+  "froggydude.cmd.film.dead": "Morto não filma."
 }

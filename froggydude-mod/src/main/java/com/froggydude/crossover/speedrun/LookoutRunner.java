@@ -167,6 +167,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         return RUNNERS.get(body.getUUID());
     }
 
+    /** O corpo de um que está jogando, onde estiver (null = nenhum). */
+    @Nullable
+    public static Mob anyone() {
+        for (LookoutRunner r : RUNNERS.values()) if (r.body.isAlive() && !r.body.isRemoved()) return r.body;
+        return null;
+    }
+
     public static boolean running(Entity body) {
         return RUNNERS.containsKey(body.getUUID());
     }
@@ -442,6 +449,8 @@ public final class LookoutRunner implements RunPlan.Doer {
     private String thought = "acordando";
     @Nullable
     private Objective objective;
+    /** Quanto esperar depois de um "não deu" que não tem o que fazer (o caminho que não existe). */
+    private int rest;
     private int pause = 5; // acabou de chegar: um instante (o speedrunner já sai correndo)
     private int age;
     private float oldStep = 1.1F;
@@ -903,7 +912,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         // conta o inventário, então espera entrar antes de decidir
         if (objective == null && waitPending()) return;
         if (objective == null) {
-            restock = false;
+            restock = rackFromFloor = false;
             objective = decide();
             think(objective.name());
         }
@@ -932,7 +941,8 @@ public final class LookoutRunner implements RunPlan.Doer {
             // o tempo de "pensar" entre uma coisa e outra (LM 17/12: "ele pensa demais parado pra começar a fazer algo,
             // em speedrun isso vai ser uma desvantagem"): era 0,3 a 0,8 s; o speedrunner já sabe o próximo passo. Com a
             // tela de fabricar aberta (fez uma coisa e vai fazer a próxima), nenhuma
-            pause = guiOpen() ? 0 : 1 + rng.nextInt(3);
+            pause = guiOpen() ? 0 : Math.max(rest, 1 + rng.nextInt(3));
+            rest = 0;
         }
     }
 
@@ -3122,6 +3132,8 @@ public final class LookoutRunner implements RunPlan.Doer {
         int inside;
         @Nullable
         Trek trek;
+        /** Já contou os blocos do pedaço final (a ponte por cima da lava até o portal). */
+        boolean counted;
 
         EnterPortal(boolean toNether) {
             this.toNether = toNether;
@@ -3215,8 +3227,21 @@ public final class LookoutRunner implements RunPlan.Doer {
                     if (t == null) return null;
                 }
                 trek = null;
-                Boolean r = follow("entrar " + in.asLong(), atGoal(in));
-                if (r == Boolean.FALSE) return false;
+                Boolean got = restocking();
+                if (got == null) return null;
+                RunPath.Goal to = atGoal(in);
+                if (!toNether && !counted && body.onGround()) {
+                    counted = true;
+                    if (gatherFirst(blocksToGather(to, in))) return null;
+                }
+                Boolean r = follow("entrar " + in.asLong(), to);
+                if (!toNether && r == null && pathRunsOut() && gatherFirst(blocksToGather(to, in))) return null;
+                if (r == Boolean.FALSE) {
+                    // sem bloco no meio da ponte (a corrida inteira de 22/12 acabou assim, a 6 blocos do portal): busca mais
+                    if (!toNether && throwawayCount() < 6 && gatherFirst(Math.max(stockWant, 24))) return null;
+                    rest = 30; // não tem caminho nem bloco: espera um pouco antes de pensar de novo (procurava sem parar, 100 ms por tick)
+                    return false;
+                }
                 if (r == Boolean.TRUE) moveTo(Vec3.atBottomCenterOf(in), false);
                 return null;
             }
@@ -4788,7 +4813,9 @@ public final class LookoutRunner implements RunPlan.Doer {
             double dx = to.getX() + 0.5D - body.getX(), dz = to.getZ() + 0.5D - body.getZ();
             double dist = Math.sqrt(dx * dx + dz * dz);
             if (dist < near) return Boolean.TRUE;
+            if (inNether() && restocking() == null) return null;
             if (onTop && climbing()) return null;
+            if (leg == null && onTop && legFails == 0) leg = scout(to);
             if (leg == null) {
                 float yaw = yawTo(dx, dz);
                 if (legFails > 0) yaw += (legFails % 2 == 1 ? 1F : -1F) * 45F * ((legFails + 1) / 2);
@@ -4805,6 +4832,8 @@ public final class LookoutRunner implements RunPlan.Doer {
             } finally {
                 travelling = overland = false;
             }
+            stride(onTop && climbFails < 2);
+            if (r == null && inNether() && pathRunsOut() && gatherFirst(blocksToGather(xzGoal(leg, 3D), leg))) return null;
             if (r != null) {
                 legFails = r == Boolean.FALSE ? legFails + 1 : 0;
                 leg = null;
@@ -4813,6 +4842,98 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
             return null;
         }
+    }
+
+    /** O tamanho do quadradinho do relevo que ele olha de longe, até onde olha, e o tamanho de cada trecho. */
+    private static final int CELL = 4, SCOUT = 24, LEG = 40;
+
+    /**
+     * Olha o relevo em volta (até uns 96 blocos, o que está carregado: o jogador vê o morro de longe) e escolhe por onde ir:
+     * contorna montanha e lago em vez de passar reto por cima. Devolve o próximo ponto, a uns 32 blocos por esse caminho.
+     * (LM 22/12: "Acelera a viagem": na corrida inteira ele subiu até a altura 159 e levou 16 min em 1.960 blocos.)
+     * null = não deu pra ver (vai reto, como antes).
+     */
+    @Nullable
+    private BlockPos scout(BlockPos to) {
+        int n = SCOUT * 2 + 1, cx = body.getBlockX(), cz = body.getBlockZ();
+        int[] high = new int[n * n];
+        byte[] kind = new byte[n * n]; // 0 = não carregado, 1 = terra, 2 = mata, 3 = água, 4 = lava
+        long t0 = System.nanoTime();
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < n; j++) {
+                int x = cx + (i - SCOUT) * CELL, z = cz + (j - SCOUT) * CELL, k = i * n + j;
+                if (!level.hasChunk(x >> 4, z >> 4)) continue;
+                int h = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+                int leaves = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+                var fluid = level.getFluidState(new BlockPos(x, h - 1, z));
+                high[k] = h;
+                kind[k] = (byte) (fluid.is(FluidTags.LAVA) ? 4 : fluid.is(FluidTags.WATER) ? 3 : leaves > h + 1 ? 2 : 1);
+            }
+        }
+        int start = SCOUT * n + SCOUT;
+        if (kind[start] == 0) return null;
+        high[start] = body.getBlockY();
+        double[] g = new double[n * n];
+        int[] from = new int[n * n];
+        java.util.Arrays.fill(g, Double.MAX_VALUE);
+        java.util.PriorityQueue<double[]> open = new java.util.PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+        g[start] = 0D;
+        from[start] = -1;
+        open.add(new double[] {0D, start});
+        int best = -1;
+        double bestScore = Double.MAX_VALUE;
+        while (!open.isEmpty()) {
+            double[] o = open.poll();
+            int k = (int) o[1], i = k / n, j = k % n;
+            if (o[0] > g[k]) continue;
+            // o que falta em linha reta daqui, no passo médio dele (5 ticks por bloco): vale o melhor total
+            double left = Math.sqrt(sqr(to.getX() - (cx + (i - SCOUT) * CELL)) + sqr(to.getZ() - (cz + (j - SCOUT) * CELL)));
+            double score = g[k] + left * 5.5D;
+            // só vale a beira do que ele vê (ou o destino): no meio, um pedaço de mata custava igual ao que faltava e ele
+            // escolhia um ponto a 5 blocos dali, parando pra pensar de novo
+            boolean rim = i == 0 || j == 0 || i == n - 1 || j == n - 1 || left < CELL * 2D || kind[k - n] == 0 || kind[k + n] == 0
+                    || kind[k - 1] == 0 || kind[k + 1] == 0;
+            if (rim && score < bestScore - 1.0E-6D) {
+                bestScore = score;
+                best = k;
+            }
+            for (int di = -1; di <= 1; di++) {
+                for (int dj = -1; dj <= 1; dj++) {
+                    int a = i + di, b = j + dj;
+                    if (di == 0 && dj == 0 || a < 0 || b < 0 || a >= n || b >= n) continue;
+                    int m = a * n + b;
+                    if (kind[m] == 0 || kind[m] == 4) continue;
+                    double len = (di != 0 && dj != 0 ? 1.414D : 1D) * CELL;
+                    int dh = high[m] - high[k];
+                    double c = len * (kind[m] == 3 ? 6.5D : kind[m] == 2 ? 5.2D : 4.2D); // (medido: ticks por bloco)
+                    if (dh > 0) c += dh * (dh > len ? 26D : longStride ? 1.5D : 7D); // paredão: escada, torre ou cavar
+                    else c += Math.min(-dh, 20) * 1.5D;
+                    if (dh < -20) c += 200D; // (ele cai até 20 sem se machucar)
+                    if (g[k] + c < g[m]) {
+                        g[m] = g[k] + c;
+                        from[m] = k;
+                        open.add(new double[] {g[m], m});
+                    }
+                }
+            }
+        }
+        if (best < 0 || best == start) return null;
+        // volta pelo caminho até o ponto a uns 32 blocos daqui
+        int at = best;
+        java.util.ArrayDeque<Integer> way = new java.util.ArrayDeque<>();
+        for (int k = best; k >= 0; k = from[k]) way.addFirst(k);
+        double len = 0D;
+        int last = start;
+        for (int k : way) {
+            len += Math.sqrt(sqr(k / n - last / n) + sqr(k % n - last % n)) * CELL;
+            last = k;
+            at = k;
+            if (len >= LEG) break;
+        }
+        if (at == best && Math.sqrt(sqr(to.getX() - body.getX()) + sqr(to.getZ() - body.getZ())) < LEG) return null; // já é ali
+        BlockPos p = new BlockPos(cx + (at / n - SCOUT) * CELL, high[at], cz + (at % n - SCOUT) * CELL);
+        if (verbose) System.out.println("[RUN] " + age + String.format(java.util.Locale.ROOT, " relevo: vou por %s (%.1f ms)", p.toShortString(), (System.nanoTime() - t0) / 1.0E6D));
+        return p;
     }
 
     /**
@@ -5177,7 +5298,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             return false;
         }
         stocking = true;
-        if (stockAt != null && !level.getBlockState(stockAt).is(Blocks.NETHERRACK)) stockAt = null;
+        if (stockAt != null && !isRack(level.getBlockState(stockAt))) stockAt = null;
         if (stockAt == null) {
             if (stockWait > 0) {
                 stockWait--;
@@ -5189,7 +5310,7 @@ public final class LookoutRunner implements RunPlan.Doer {
                 if (!inReach(p) || gaveUp.contains(p.asLong()) || !rackToTake(p, feet)) continue;
                 double d = body.getEyePosition().distanceToSqr(Vec3.atCenterOf(p));
                 if (!beside(p, feet)) { // só o encostado cai no pé dele; o mais longe (ou o do chão) ele tem que ir buscar
-                    if (restock) continue; // (enchendo o bolso: vai pra outro lugar com parede encostada, que é mais rápido)
+                    if (restock && !rackFromFloor) continue; // (enchendo o bolso: vai pra outro lugar com parede encostada, que é mais rápido)
                     d += 30D;
                 }
                 if (d < best) {
@@ -5264,9 +5385,14 @@ public final class LookoutRunner implements RunPlan.Doer {
     /** Está enchendo o bolso agora (para só com {@link #stockWant}). */
     private boolean stocking;
 
+    /** O que tem de monte no Nether e vira ponte (o nílio quebrado vira netherrack). */
+    private static boolean isRack(BlockState st) {
+        return st.is(Blocks.NETHERRACK) || st.is(Blocks.CRIMSON_NYLIUM) || st.is(Blocks.WARPED_NYLIUM) || st.is(Blocks.BLACKSTONE) || st.is(Blocks.BASALT);
+    }
+
     /** Netherrack que dá pra pegar de pé em feet: não o que ele pisa, sem lava encostada; o do chão, só com chão embaixo. */
     private boolean rackToTake(BlockPos p, BlockPos feet) {
-        if (!level.isLoaded(p) || !level.getBlockState(p).is(Blocks.NETHERRACK) || myBridge.contains(p.asLong())) return false;
+        if (!level.isLoaded(p) || !isRack(level.getBlockState(p)) || myBridge.contains(p.asLong())) return false;
         for (Direction d : Direction.values()) if (level.getFluidState(p.relative(d)).is(FluidTags.LAVA)) return false;
         if (p.getY() >= feet.getY()) return true;
         if (p.getX() == feet.getX() && p.getZ() == feet.getZ()) return false;
@@ -5280,6 +5406,47 @@ public final class LookoutRunner implements RunPlan.Doer {
 
     /** Foi (ou está indo) encher o bolso de netherrack, longe do que estava fazendo. */
     private boolean restock;
+    /** Não achou parede encostada em lugar nenhum: vale também o netherrack do chão (a ilha chata no meio da lava). */
+    private boolean rackFromFloor;
+    /** Até quando ele nem tenta buscar bloco (procurou e não tem de onde tirar). */
+    private long noRack;
+
+    /** Junta isso de bloco antes de seguir (0 = não precisa). */
+    private boolean gatherFirst(int want) {
+        if (want <= throwawayCount() || level.getGameTime() < noRack) return false;
+        stockWant = want;
+        stocking = restock = true;
+        clearPath();
+        stopMoving();
+        return true;
+    }
+
+    /**
+     * O bolso de blocos no Nether: pega o netherrack do lado quando está com pouco e, se ficou sem no meio da ponte, volta
+     * pelo caminho até onde tem e enche. null = pegando (ou indo); TRUE = pode seguir; FALSE = não tem de onde tirar.
+     */
+    @Nullable
+    private Boolean restocking() {
+        if (!inNether()) return true;
+        if (collecting() || stockBlocks()) return null;
+        if (!restock) return true;
+        if (throwawayCount() >= stockWant) {
+            restock = rackFromFloor = false;
+            clearPath();
+            return null;
+        }
+        think("sem bloco pra ponte (tenho " + throwawayCount() + "): voltando pra pegar mais");
+        stockWait = 0;
+        Boolean r = follow((rackFromFloor ? "chão " : "netherrack ") + throwawayCount() / 8, rackGoal());
+        if (r != Boolean.FALSE) return null;
+        if (!rackFromFloor) {
+            rackFromFloor = true;
+            return null;
+        }
+        restock = rackFromFloor = false;
+        noRack = level.getGameTime() + 600L;
+        return false;
+    }
 
     /** O lugar mais perto (andando) com pelo menos 3 netherracks encostados pra pegar. */
     private RunPath.Goal rackGoal() {
@@ -5287,7 +5454,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             @Override
             public boolean done(BlockPos f) {
                 int n = 0;
-                for (BlockPos p : BlockPos.betweenClosed(f.offset(-2, -1, -2), f.offset(2, 2, 2))) if (beside(p, f) && !gaveUp.contains(p.asLong()) && rackToTake(p, f) && ++n >= 3) return true;
+                for (BlockPos p : BlockPos.betweenClosed(f.offset(-2, -1, -2), f.offset(2, 2, 2))) if ((rackFromFloor || beside(p, f)) && !gaveUp.contains(p.asLong()) && rackToTake(p, f) && ++n >= 3) return true;
                 return false;
             }
 
@@ -5316,15 +5483,6 @@ public final class LookoutRunner implements RunPlan.Doer {
             restock = false; // começando a viagem (de novo): conta os blocos de novo
         }
 
-        /** Junta isso de bloco antes de seguir (0 = não precisa). */
-        private boolean gatherFirst(int want) {
-            if (want <= throwawayCount()) return false;
-            stockWant = want;
-            stocking = restock = true;
-            clearPath();
-            stopMoving();
-            return true;
-        }
         /** Até quando ele não insiste nos tijolos que vê. */
         long brickBan;
 
@@ -5350,22 +5508,9 @@ public final class LookoutRunner implements RunPlan.Doer {
                 think("cheguei na fortaleza do Nether");
                 return true;
             }
-            if (stockBlocks()) return null;
-            if (restock) { // sem bloco no meio da ponte: volta pelo caminho até onde tem netherrack e enche o bolso
-                if (throwawayCount() >= stockWant) {
-                    restock = false;
-                    clearPath();
-                    return null;
-                }
-                think("sem bloco pra ponte (tenho " + throwawayCount() + "): voltando pra pegar mais");
-                stockWait = 0;
-                Boolean r = follow("netherrack " + throwawayCount() / 8, rackGoal());
-                if (r == Boolean.FALSE) {
-                    restock = false;
-                    brickBan = level.getGameTime() + 600L;
-                }
-                return null;
-            }
+            Boolean got = restocking();
+            if (got == Boolean.FALSE) brickBan = level.getGameTime() + 600L;
+            if (got != Boolean.TRUE) return null;
             // o alvo fica o mesmo por uns 2 s (cada tijolo novo que ele via trocava o rumo)
             if (level.getGameTime() < brickBan) aim = null;
             else if (aim == null || gaveUp.contains(aim.asLong()) || --aimTicks <= 0) {
@@ -5926,6 +6071,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             return ++replans > 6 ? Boolean.FALSE : null;
         }
         Boolean r = doStep(st);
+        if (verbose) clockStep(st, r == Boolean.TRUE);
         if (mining != null) stepTicks = 0; // quebrando o que está no caminho: não é travar
         if (st.kind() == RunPath.DROP && !body.onGround()) stepTicks = 0; // caindo do barranco (até 20): também não
         if (r == Boolean.TRUE) {
@@ -5949,6 +6095,36 @@ public final class LookoutRunner implements RunPlan.Doer {
             if (++replans > 6) return false;
         }
         return null;
+    }
+
+    /** TESTE: quanto tempo cada tipo de passo leva na viagem ({vezes, ticks} por tipo). */
+    private final Map<String, int[]> stepClock = new java.util.TreeMap<>();
+    private boolean stepDug, stepWet;
+    private int stepLeaves;
+
+    private void clockStep(RunPath.Step st, boolean done) {
+        if (!overland) return;
+        if (mining != null) stepDug = true;
+        if (body.isInWater()) stepWet = true;
+        if (level.getBlockState(st.feet()).is(net.minecraft.tags.BlockTags.LEAVES) || level.getBlockState(st.feet().below()).is(net.minecraft.tags.BlockTags.LEAVES)) stepLeaves = 1;
+        String k = kindName(st.kind()) + (stepWet ? " na água" : "") + (stepDug ? " cavando" : "") + (stepLeaves > 0 ? " folha" : "");
+        int[] c = stepClock.computeIfAbsent("~", x -> new int[2]);
+        c[1]++;
+        if (done) {
+            int[] v = stepClock.computeIfAbsent(k, x -> new int[2]);
+            v[0]++;
+            v[1] += c[1];
+            c[1] = 0;
+            stepDug = stepWet = false;
+            stepLeaves = 0;
+        }
+        if (age % 1000 == 0) printClock();
+    }
+
+    private void printClock() {
+        StringBuilder sb = new StringBuilder("[RUN] " + age + " RELOGIO");
+        stepClock.forEach((k, v) -> sb.append(" | ").append(k).append(": ").append(v[0]).append("x ").append(v[1]).append("t"));
+        System.out.println(sb);
     }
 
     /** Longe dos dois pontos do passo (de onde sai e pra onde vai): saiu do caminho. */
@@ -5996,6 +6172,7 @@ public final class LookoutRunner implements RunPlan.Doer {
      * velocidade zerada e ele andando 6 cm por tick pro buraco).
      */
     void endStrafe() {
+        endStride();
         if (!strafed) body.setXxa(0F);
         strafed = false;
     }
@@ -6045,6 +6222,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             int far = straightReach();
             if (far > pathStep) goTo = Vec3.atBottomCenterOf(path.steps.get(far).feet());
         }
+        if (overland && !tight && goTo == target && flowStep(s)) goTo = Vec3.atBottomCenterOf(path.steps.get(flowReach()).feet());
         double runX = goTo.x - body.getX(), runZ = goTo.z - body.getZ();
         double run = Math.sqrt(runX * runX + runZ * runZ);
         // a reta termina na beira (a ponte da fortaleza, o barranco): chega andando, sem o embalo da corrida e do pulo
@@ -6071,13 +6249,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         double flat = dx * dx + dz * dz;
         // o degrau: correndo, pula mais cedo (o embalo leva ele pra cima sem bater na quina e frear)
         // (só se ainda está embaixo: já em cima, ele pulava de novo a cada vez que tocava o chão e "travava" no degrau)
-        if (s.kind() == RunPath.UP && flat < (body.isSprinting() ? 2.6D : 1.4D) && body.onGround()
+        if (s.kind() == RunPath.UP && flat < (body.isSprinting() ? 2.6D : 1.4D) && body.onGround() && strideFor == 0
                 && body.getY() < to.getY() - 0.3D) body.getJumpControl().jump();
         // na água, saindo pra margem: segura o espaço (nada pra cima) até o corpo passar da beira; boiando baixo, ele
         // batia na margem sem o impulso de subir e "travava" (no teste, várias vezes na beira do lago)
         if (s.kind() == RunPath.UP && flat < 2.2D && body.isInWater()) body.getJumpControl().jump();
         // corre pulando nas retas (o jogador acelera assim: o pulo correndo empurra pra frente)
-        if (sprint && run >= (edge ? 5.5D : 2.8D) && body.onGround() && hopWait == 0 && headroom()) {
+        if (sprint && s.kind() == RunPath.WALK && run >= (edge ? 5.5D : 2.8D) && body.onGround() && hopWait == 0 && headroom()) {
             body.getJumpControl().jump();
             hopWait = 3;
             hops++;
@@ -6273,9 +6451,45 @@ public final class LookoutRunner implements RunPlan.Doer {
         return true;
     }
 
+    /**
+     * No embalo da viagem ele passa do degrau (descendo, cai um bloco adiante): já está num passo mais à frente, segue dali.
+     * (Voltando pra pisar no meio de cada um, descer custava o mesmo que subir: 11 ticks por degrau, medido em 22/12.)
+     */
+    private boolean skipFlowing() {
+        int max = Math.min(path.steps.size() - 1, pathStep + 6), to = -1;
+        Vec3 p = body.position();
+        for (int k = pathStep; k <= max; k++) {
+            RunPath.Step s = path.steps.get(k);
+            if (!flowStep(s)) break;
+            if (k == pathStep) continue;
+            Vec3 c = Vec3.atBottomCenterOf(s.feet());
+            double dy = p.y - c.y;
+            if (sqr(p.x - c.x) + sqr(p.z - c.z) < 0.75D * 0.75D && dy > -0.2D && dy < (body.onGround() ? 0.6D : 1.3D)) to = k;
+        }
+        if (to < 0) return false;
+        pathStep = to;
+        stepTicks = 0;
+        stepBest = Float.MAX_VALUE;
+        return true;
+    }
+
+    /** Até onde dá pra mirar sem mudar de direção, em degraus seguidos (até 3 passos): ele não freia em cada um. */
+    private int flowReach() {
+        RunPath.Step a = path.steps.get(pathStep);
+        int dx = a.feet().getX() - a.from().getX(), dz = a.feet().getZ() - a.from().getZ(), best = pathStep;
+        for (int k = pathStep + 1, max = Math.min(path.steps.size() - 1, pathStep + 2); k <= max; k++) {
+            RunPath.Step s = path.steps.get(k);
+            if (!flowStep(s) || s.feet().getX() - s.from().getX() != dx || s.feet().getZ() - s.from().getZ() != dz) break;
+            best = k;
+        }
+        return best;
+    }
+
     /** Andando reto ele passa por cima dos nós do meio: chegou num mais à frente, pula pra ele. */
     private void skipAhead() {
-        if (path == null || path.steps.get(pathStep).kind() != RunPath.WALK) return;
+        if (path == null) return;
+        if (overland && skipFlowing()) return;
+        if (path.steps.get(pathStep).kind() != RunPath.WALK) return;
         BlockPos feet = body.blockPosition();
         int max = Math.min(path.steps.size() - 1, pathStep + 6);
         for (int k = pathStep + 1; k <= max; k++) {
@@ -6319,7 +6533,9 @@ public final class LookoutRunner implements RunPlan.Doer {
     private int nudges;
 
     private void moveTo(Vec3 p, boolean sprint) {
-        boolean run = sprint && food.canSprint(); // com a barra de comida em 6 ou menos, o jogador não corre
+        // (na viagem, atravessando um lago, nada correndo, como o jogador: o jogo freia menos quem corre na água. Sem isto ele
+        // ia a 1,9 bloco/s, e o lago custava mais que o morro)
+        boolean run = (sprint || overland && body.isInWater()) && food.canSprint(); // com a barra de comida em 6 ou menos, o jogador não corre
         body.setSprinting(run);
         double speed = run ? SPRINT : WALK;
         // nadando (lava, água): o jogo move a criatura com a velocidade dela como "força do botão" (uns 0,3) e o jogador
@@ -6567,6 +6783,16 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
 
         @Override
+        public boolean diagonal() {
+            return overland;
+        }
+
+        @Override
+        public double climb() {
+            return overland ? (longStride ? 1.5D : 6.5D) : 2D; // (medido: subir 1 leva uns 11 ticks, o passo no plano 4)
+        }
+
+        @Override
         public double extra(BlockPos feet) {
             return overland && inCave(feet) ? 14D : 0D;
         }
@@ -6606,6 +6832,23 @@ public final class LookoutRunner implements RunPlan.Doer {
      * fortaleza do End, ele pulou num buraco de 16 blocos, que pra ele não machuca, e gastou o resto da corrida por baixo.)
      */
     private boolean overland;
+    /**
+     * O passo largo do corpo dele: no mod dele, o Lookout3D sobe 1 bloco andando, sem pular (aqui ele sobe pulando, como o
+     * jogador). Só na viagem por cima da terra (LM 28/12: "Pode sim"); desligado, vale o pulo.
+     */
+    public static boolean longStride = true;
+    private int strideFor;
+
+    /** Liga o passo largo por uns ticks (quem viaja pede a cada tick; parou de pedir, volta ao normal). */
+    private void stride(boolean on) {
+        if (!longStride || !on) return;
+        strideFor = 3;
+        if (body.maxUpStep() < 1F) body.setMaxUpStep(1.1F);
+    }
+
+    private void endStride() {
+        if (strideFor > 0 && --strideFor == 0) body.setMaxUpStep(0.6F);
+    }
 
     /**
      * Dentro de uma caverna (ou túnel): nenhuma luz do céu chega e tem terra em cima. Debaixo de um barranco ou da copa de uma
@@ -6636,8 +6879,10 @@ public final class LookoutRunner implements RunPlan.Doer {
         return s.is(Items.DIRT) || s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE) || s.is(Items.NETHERRACK)
                 || s.is(Items.GRANITE) || s.is(Items.DIORITE) || s.is(Items.ANDESITE) || s.is(Items.BLACKSTONE)
                 || s.is(Items.BASALT) || s.is(Items.TUFF) || s.is(Items.SMOOTH_BASALT) || s.is(Items.STONE)
-                || s.is(Items.SOUL_SOIL) || s.is(Items.END_STONE);
-        // (na corrida inteira ele ficou preso no meio de uma ponte com 13 tufos no bolso: não contava como bloco)
+                || s.is(Items.SOUL_SOIL) || s.is(Items.END_STONE) || s.is(Items.NETHER_BRICKS)
+                || s.is(Items.CRIMSON_NYLIUM) || s.is(Items.WARPED_NYLIUM) || s.is(Items.NETHER_WART_BLOCK) || s.is(Items.WARPED_WART_BLOCK);
+        // (na corrida inteira ele ficou preso no meio de uma ponte com 13 tufos no bolso: não contava como bloco; em outra,
+        // a 6 blocos do portal de volta, com 40 tijolos do Nether)
     }
 
     // ------------------------------------------------------------------ as mãos
@@ -7505,7 +7750,9 @@ public final class LookoutRunner implements RunPlan.Doer {
      */
     private boolean safeSpot(Vec3 p) {
         BlockPos.MutableBlockPos q = BlockPos.containing(p.x, p.y + 0.2D, p.z).mutable();
-        for (int k = 0; k < 5; k++) {
+        // (na viagem por cima da terra a beira do barranco não assusta: ele não se machuca caindo, e andando devagar em cada uma
+        // o morro inteiro virava ponte estreita)
+        for (int k = 0, deep = overland ? 10 : 5; k < deep; k++) {
             BlockState st = level.getBlockState(q);
             if (st.getFluidState().is(FluidTags.LAVA) || st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.MAGMA_BLOCK)) {
                 return false;

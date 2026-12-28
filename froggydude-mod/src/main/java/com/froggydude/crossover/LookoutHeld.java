@@ -643,7 +643,7 @@ public final class LookoutHeld {
                     r.froggy.setHeld(0, -1);
                     r.froggy.setDuelPose(FroggydudeEntity.DUEL_STAND);
                     r.flyFrom = r.spot;
-                    r.flyTo = r.spot.add(r.fwd.scale(12D));
+                    r.flyTo = r.spot.add(r.fwd.scale(LookoutHunt.hunts(r.froggy) ? 4.5D : 12D)); // (na caçada, perto: a briga continua)
                     r.flyAt = t;
                 }
                 if (t == 40) act(r.lookout, "IDLE", 0);

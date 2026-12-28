@@ -68,6 +68,16 @@ final class RunPath {
             return 0D;
         }
 
+        /** Anda na diagonal também (a viagem por cima da terra): sem ela o morro de lado virava uma escada em zigue-zague. */
+        default boolean diagonal() {
+            return false;
+        }
+
+        /** Quanto a mais custa subir 1 bloco (além do passo). */
+        default double climb() {
+            return 2D;
+        }
+
         /** De quantos blocos ele pode cair (sem cavar: o buraco, o barranco). O jogador, 3 (mais machuca). */
         default int maxDrop() {
             return 3;
@@ -263,6 +273,35 @@ final class RunPath {
             return t;
         }
 
+        /**
+         * Um passo na diagonal (plano, subindo ou descendo 1), só com tudo aberto: os dois lados livres (o corpo passa raspando
+         * na quina), nada pra cavar, chão embaixo de pelo menos um dos lados, sem água nem lava perto.
+         */
+        private void diagonal(BlockPos a, BlockPos s1, BlockPos s2, BlockPos b, Sink out) {
+            if (!passable(s1) || !passable(s2) || !passable(s1.above()) || !passable(s2.above()) || !passable(b.above())) return;
+            if (water(b) || water(s1) || water(s2)) return;
+            if (!standable(s1.below()) && !standable(s2.below())) return;
+            if (passable(b)) {
+                if (standable(b.below())) {
+                    double risk = lavaRisk(b);
+                    if (risk < INF) out.add(b.immutable(), WALK, STEP * 1.42D + risk);
+                    return;
+                }
+                BlockPos d = b.below();
+                if (passable(d) && !water(d) && standable(d.below())) {
+                    double risk = lavaRisk(d);
+                    if (risk < INF) out.add(d.immutable(), DOWN, STEP * 1.42D + 1D + risk);
+                }
+                return;
+            }
+            BlockState step = state(b);
+            BlockPos u = b.above();
+            if (step == null || !RunPath.standable(level, b, step) || !passable(u.above()) || !passable(a.above(2))
+                    || !passable(s1.above(2)) || !passable(s2.above(2))) return;
+            double risk = lavaRisk(u);
+            if (risk < INF) out.add(u.immutable(), UP, STEP * 1.42D + costs.climb() + risk);
+        }
+
         /** Debaixo d'água (pés e cabeça): ele boia, não fica aí (o corpo sobe sozinho até a superfície). */
         boolean submerged(BlockPos p) {
             return water(p) && water(p.above());
@@ -303,7 +342,7 @@ final class RunPath {
                 if (step != null && !RunPath.passable(level, b0, step) && RunPath.standable(level, b0, step)) {
                     BlockPos b1 = b0.above();
                     double c = clear(a.above(2), afloat) + clear(b1, afloat) + clear(b1.above(), afloat) + lavaRisk(b1);
-                    if (c < INF) out.add(b1.immutable(), UP, STEP + 2D + c);
+                    if (c < INF) out.add(b1.immutable(), UP, STEP + costs.climb() + c);
                 } else if (inWater && water(b0.above()) && !submerged(b0.above())) {
                     out.add(b0.above().immutable(), UP, STEP + 6D);
                 }
@@ -328,6 +367,9 @@ final class RunPath {
                         }
                     }
                 }
+            }
+            if (floor && !inWater && costs.diagonal()) {
+                for (int dx = -1; dx <= 1; dx += 2) for (int dz = -1; dz <= 1; dz += 2) diagonal(a, a.offset(dx, 0, 0), a.offset(0, 0, dz), a.offset(dx, 0, dz), out);
             }
             // cavar o bloco embaixo dos pés e descer (no chão logo abaixo, ou caindo até 3 na caverna de baixo): era o
             // que faltava pra ele voltar da superfície pra caverna quando não dá pra fazer escada até lá

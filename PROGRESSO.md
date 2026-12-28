@@ -11,7 +11,7 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ## Agora (22/12): o Lookout3D jogando até entrar no End, e a caçada do sapo em protótipo (0.7.115)
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.115; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.116; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -267,6 +267,25 @@ ele (ex: Matar uma ovelha ganha 2 Lãs)", escolheu "ovelha e pérola" e "5 camas
   cegas) e nenhuma em 7 min 30 s (c2); com o instinto 2 min 7 s (c6), 2 min 41 s (c5) e 3 min 57 s do ponto de volta, no
   gelo (c7b). Balde em cima da água: 12 ticks (era 600+). Etapa 2 conferida: 1 min 54 s (m10), sem nenhuma trava.
 - Falta medir: do zero até as camas, tudo seguido (a lã de passagem na etapa 1 só foi conferida por partes).
+
+**0.7.116** (LM 28/12: "Pode sim" pro commit e pro passo largo): os pedidos dele sobre a prévia 4 e os dois comandos.
+- `/froggydude lookout cacada` (`LookoutHunt.start/stop`, guardada no próprio Lookout3D: `FroggyHunted`) e `lookout filmar`
+  (`LookoutFilm` no servidor: criativo, voando 6 acima, o estado de antes em `FroggyFilmBack` no jogador; `FilmPacket` 12,
+  protocolo 20; `HuntCamera.film` no cliente). Espectador não serve: monstro e gaiola só nascem perto de quem não é espectador.
+- Onda de 8 a 11 golpes; `stand`: em 80% das vezes ele encara em vez de fugir; `nextBlow` sorteia uma vez por golpe (a marreta no
+  meio em 30%); os 6 golpes dele entram, sem repetir o último; `DOWN` no lugar do uivo.
+- Câmera: `calmly` (sem caçada, atrás dele), `crowded`/`hugged` (nenhum corpo na lente), folga de 0,2 bloco em `clear`.
+- Viagem por cima da terra (LM 22/12: "Acelera a viagem primeiro, depois o dragão"), medida em 1.340 blocos no mesmo lugar:
+  9:31 antes; **7:05** com passo na diagonal (`RunPath.diagonal`), relevo de longe (`scout`, quadradinhos de 4 blocos até 96),
+  embalo nos degraus (`skipFlowing`, `flowReach`) e nado correndo; **5:40** também com o passo largo do corpo dele
+  (`longStride`: sobe 1 bloco andando, como no mod dele; ligado de fábrica com o OK do LM, só na viagem por cima da terra).
+  Os dois chegaram no End.
+  `python3 -I compara_viagem.py` (scratchpad) compara as corridas; `RELOGIO` no log mede cada tipo de passo.
+- Volta do Nether: a corrida inteira do zero (tudo-t5) travou a 6 blocos do portal, sem bloco e com 40 tijolos do Nether que
+  não contavam. `isThrowaway` ganhou tijolo, nílio e fungo; `restocking()`/`gatherFirst()` saíram do `GoFortress` e valem pra
+  qualquer viagem no Nether (`Trek`, `EnterPortal`); sem parede encostada, pega o netherrack do chão (`rackFromFloor`).
+- Teste: `-PrunFilm=true` grava pelo comando de verdade e confere a volta do jogador (`[FILM]`); `-PrunWorn=true`;
+  `-PrunBack=x,y,z,tijolos` (com `-PrunLostPortal=3`): a volta pro portal; `-PrunNoStride=true` desliga o passo largo.
 
 **0.7.115** (LM 21/12: "Pode rodar sim + mod froggydude perseguindo ele (pra testar se fica legal de assistir ou se fica bem
 ruim)"; "Eles brigam de verdade?"; 22/12, sobre a prévia: "O vídeo em si ficou aceitável, e acho que uns 3 minutos e 50
