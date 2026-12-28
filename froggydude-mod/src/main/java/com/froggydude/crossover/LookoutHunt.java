@@ -42,7 +42,7 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = ModEntityTypes.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class LookoutHunt {
 
-    private enum Phase { CALM, CHASE, HIT, GETUP, DOWN, LEAVE }
+    private enum Phase { CALM, CHASE, HIT, GETUP, DOWN, BLASTED, LEAVE }
 
     /**
      * De quanto em quanto tempo o sapo aparece (LM 22/12: "uns 3 minutos e 50 segundos fica bom"), uns 10 s pra mais ou pra
@@ -89,6 +89,26 @@ public final class LookoutHunt {
     private static int cramped;
     private static boolean again;
 
+    /**
+     * A escopeta (LM 28/12: "jogando sapo longe (ragdoll) e pode deixar bem ferido o froggydude (mas não consegue matar)"): no
+     * máximo uma vez por onda, e só quando ele está perdendo (com pouca vida, ou no golpe que ia decidir a onda pro sapo). Vira o
+     * último golpe: o sapo voa, fica caído, e vai embora mancando. Na luta do dragão não: ele ia parar no vazio.
+     */
+    private static final int GUN = 40;
+    private static final float GUN_DMG = 0.45F, GUN_FLOOR = 0.1F;
+    private static boolean gun, gunNow;
+    private static long gunTry;
+
+    /** O comando de teste: ele saca no próximo golpe, sem esperar a hora. false = não tem caçada. */
+    public static boolean gunNow() {
+        return prey != null && (gunNow = true);
+    }
+
+    private static boolean wantsGun(Mob l) {
+        if (dragon(l) || step >= script.length()) return false;
+        return gunNow || gun && (l.getHealth() < l.getMaxHealth() * 0.4F && step > 1 || step == script.length() - 1 && script.charAt(step) == 'S');
+    }
+
     private static void nextBlow() {
         midSmash = lastFrog != LookoutHeld.MARRETA && RNG.nextInt(100) < 30;
         close = RNG.nextInt(100) < 55;
@@ -102,17 +122,25 @@ public final class LookoutHunt {
     public static void start(Mob lookout, int firstWave) {
         server = lookout.getServer();
         prey = lookout.getUUID();
+        free(lookout); // (o jogo caiu no meio de um golpe: ele foi salvo sem IA e sem peso)
         frog = null;
         TRAIL.clear();
         phase = Phase.CALM;
         t = 0;
         rest = firstWave;
         wave = 0;
-        stand = false;
+        stand = over = false;
         lookout.getPersistentData().putBoolean(SAVE_KEY, true); // o mundo fechou e abriu: ela continua (onJoin)
     }
 
     private static final String SAVE_KEY = "FroggyHunted";
+
+    /** Solta ele de vez: parado encarando o sapo ou num golpe, ele fica sem IA, e a onda seguinte nem começava (28/12: 7 min congelado). */
+    private static void free(Mob l) {
+        stand = false;
+        l.setNoAi(false);
+        l.setNoGravity(false);
+    }
 
     /** Tem uma caçada ligada. */
     public static boolean on() {
@@ -134,12 +162,14 @@ public final class LookoutHunt {
         }
         Mob l = lookout();
         if (l != null) {
-            l.setNoAi(false);
+            free(l);
+            LookoutHeld.arm(l, false);
             l.getPersistentData().remove(SAVE_KEY);
             LookoutRunner r = LookoutRunner.of(l);
             if (r != null) r.hunted(null);
         }
         prey = frog = null;
+        over = false;
     }
 
     /** Morreu (pra outro monstro): acabou a caçada. */
@@ -149,6 +179,19 @@ public final class LookoutHunt {
         FroggydudeEntity f = froggy();
         if (f != null) ((ServerLevel) f.level()).sendParticles(ParticleTypes.LARGE_SMOKE, f.getX(), f.getY() + 1D, f.getZ(), 30, 0.4D, 0.8D, 0.4D, 0.02D);
         stop();
+    }
+
+    /** O mundo vai fechar (antes de salvar): ninguém fica salvo no meio de um golpe, e o sapo da onda não sobra solto por aí. */
+    @SubscribeEvent
+    public static void onServerStopping(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        if (prey == null) return;
+        FroggydudeEntity f = froggy();
+        if (f != null) {
+            LookoutHeld.stop(f);
+            f.discard();
+        }
+        Mob l = lookout();
+        if (l != null) free(l);
     }
 
     /** O mundo fechou: a caçada não passa pro próximo. */
@@ -172,9 +215,21 @@ public final class LookoutHunt {
     /** Rede de segurança: nada do sapo mata o Lookout3D na caçada (ele cai e levanta). */
     @SubscribeEvent
     public static void onDamage(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
+        // na luta do dragão a cama, o sopro e as asas também pegam o sapo: voa longe, mas não morre no meio da caçada
+        if (event.getEntity() instanceof FroggydudeEntity f && hunts(f)) {
+            event.setAmount(Math.min(event.getAmount(), Math.max(0F, f.getHealth() - f.getMaxHealth() * 0.25F)));
+            return;
+        }
         if (!isPrey(event.getEntity()) || !(event.getSource().getEntity() instanceof FroggydudeEntity)) return;
         net.minecraft.world.entity.LivingEntity l = event.getEntity();
         event.setAmount(Math.min(event.getAmount(), Math.max(0F, l.getHealth() - l.getMaxHealth() * FLOOR)));
+    }
+
+    /** Preso num golpe em cima da poça do dragão: não machuca, ele não tem como sair (no teste foi de 229 pra 39 de vida). */
+    @SubscribeEvent
+    public static void onAttack(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
+        if (isPrey(event.getEntity()) && event.getEntity() instanceof Mob m && m.isNoAi()
+                && event.getSource().getDirectEntity() instanceof net.minecraft.world.entity.AreaEffectCloud) event.setCanceled(true);
     }
 
     /** O sapo da caçada (a câmera do teste enquadra os dois). null = calmaria. */
@@ -204,6 +259,7 @@ public final class LookoutHunt {
         Mob l = lookout();
         if (l == null) return; // no meio do portal (a cópia do outro lado chega no tick seguinte)
         t++;
+        if (t % 20 == 0) LookoutHeld.arm(l, true); // (atravessando um portal, o corpo do outro lado é outro)
         if (event.getServer().getTickCount() % 20 == 0 && l.onGround()
                 && (TRAIL.isEmpty() || TRAIL.peekFirst().distManhattan(l.blockPosition()) > 1)) {
             if (!TRAIL.isEmpty() && TRAIL.peekFirst().distManhattan(l.blockPosition()) > 40) TRAIL.clear(); // atravessou um portal
@@ -219,7 +275,16 @@ public final class LookoutHunt {
         }
         switch (phase) {
             case CALM -> {
+                if (over) { // o dragão morreu: acabou a caçada
+                    stop();
+                    return;
+                }
                 if (t % 20 == 0 && backs == 0 && l.getHealth() < l.getMaxHealth()) l.heal(l.getMaxHealth() * BREATH);
+                if (dragon(l)) { // na luta do dragão: o sapo vem toda vez que ele levanta voo
+                    LookoutRunner r = LookoutRunner.of(l);
+                    if (t >= 20 && t % 10 == 0 && r != null && r.dragonGap()) appear((ServerLevel) l.level(), l, false);
+                    return;
+                }
                 if (t >= rest && t % 20 == 0) appear((ServerLevel) l.level(), l, backs > 0);
             }
             case CHASE -> chase((ServerLevel) l.level(), l, f);
@@ -239,6 +304,10 @@ public final class LookoutHunt {
                     leave(l, f);
                 }
             }
+            case BLASTED -> { // levou o tiro da escopeta: ele voa, fica caído um tempo e levanta; o Lookout3D aproveita e corre
+                f.setTarget(null);
+                if (t > 5 && f.getFroggyState() != FroggyState.RAGDOLL || t > 400) leave(l, f);
+            }
             case LEAVE -> {
                 f.setTarget(null);
                 if (t % 20 == 1) {
@@ -248,7 +317,7 @@ public final class LookoutHunt {
                     f.getNavigation().moveTo(to.x, to.y, to.z, 1.6D);
                 }
                 boolean hidden = !l.hasLineOfSight(f);
-                if (t > 40 && hidden || t > 160) {
+                if (t > 40 && hidden || t > (l.level().dimension() == net.minecraft.world.level.Level.END ? 45 : 160)) {
                     if (!hidden) ((ServerLevel) f.level()).sendParticles(ParticleTypes.LARGE_SMOKE, f.getX(), f.getY() + 1D, f.getZ(), 30, 0.4D, 0.8D, 0.4D, 0.02D);
                     f.discard();
                     if (again) { // a mesma onda continua, quando ele sair do buraco
@@ -264,6 +333,31 @@ public final class LookoutHunt {
                 }
             }
         }
+    }
+
+    /**
+     * Na luta do dragão (LM 28/12: "e o froggydude atrapalhando? no manhunt não tem pausa para ficar parado olhando"): o sapo
+     * cai em cima dele cada vez que o dragão está no ar, 2 ou 3 trocas de golpe (briga comprida junto com o dragão matava ele).
+     */
+    private static boolean dragon(Mob l) {
+        LookoutRunner r = LookoutRunner.of(l);
+        return r != null && r.dragonHunt();
+    }
+
+    /** O dragão morreu: a caçada acaba quando o sapo sair de cena. */
+    private static boolean over;
+
+    /** O dragão morreu (o fim da caçada, escolha do LM): o sapo larga ele e some. */
+    public static void dragonDown() {
+        if (prey == null || over) return;
+        over = true;
+        Mob l = lookout();
+        FroggydudeEntity f = froggy();
+        if (l == null || f == null || phase == Phase.LEAVE) return;
+        LookoutHeld.stop(f);
+        l.setNoAi(false);
+        f.setFroggyState(FroggyState.IDLE);
+        leave(l, f);
     }
 
     /** O quanto o sapo já esquentou: 0 na primeira onda, 1 da quinta em diante (bate mais forte e ganha mais). */
@@ -290,6 +384,12 @@ public final class LookoutHunt {
         return sb.toString();
     }
 
+    /** Entre um pouso e outro do dragão: 2 ou 3 golpes, o último do sapo em 60% das vezes. */
+    private static String quick() {
+        String[] all = {"LS", "SLS", "SL", "LSS", "LSL"};
+        return all[RNG.nextInt(all.length)];
+    }
+
     private static void to(Phase p) {
         phase = p;
         t = 0;
@@ -297,7 +397,8 @@ public final class LookoutHunt {
 
     private static void calm(Mob l) {
         frog = null;
-        stand = again = false;
+        again = false;
+        free(l);
         cramped = 0;
         backs = 0;
         int since = server == null ? 0 : server.getTickCount() - waveAt;
@@ -311,6 +412,7 @@ public final class LookoutHunt {
         LookoutRunner r = LookoutRunner.of(l);
         if (r != null) r.hunted(null);
         f.setTarget(null);
+        free(l);
         to(Phase.LEAVE);
     }
 
@@ -327,9 +429,10 @@ public final class LookoutHunt {
     private static void appear(ServerLevel lv, Mob l, boolean again) {
         if (l.isInWater() || l.isInLava() || l.isNoAi() || lv.getBlockState(l.blockPosition()).is(Blocks.NETHER_PORTAL)) return;
         if (t < rest + 1200 && !room(lv, l)) return; // enfiado num túnel: espera ele sair pro aberto (até 1 min)
+        boolean near = dragon(l);
         java.util.List<BlockPos> spots = new java.util.ArrayList<>();
         for (int k = 0; k < 24; k++) {
-            double ang = RNG.nextDouble() * Math.PI * 2D, d = 20D + RNG.nextDouble() * 12D;
+            double ang = RNG.nextDouble() * Math.PI * 2D, d = near ? 11D + RNG.nextDouble() * 7D : 20D + RNG.nextDouble() * 12D;
             BlockPos g = ground(lv, Mth.floor(l.getX() + Math.cos(ang) * d), l.getBlockY(), Mth.floor(l.getZ() + Math.sin(ang) * d));
             if (g != null) spots.add(g);
         }
@@ -373,7 +476,8 @@ public final class LookoutHunt {
                 waveAt = lv.getServer().getTickCount();
                 // (LM 21/12: "eles brigam de verdade?") uma briga, não um tapa: 8 a 10 trocas de golpe (22/12: com uma onda a
                 // cada 3 min e 50 s, a briga é mais comprida), os dois batendo e apanhando; quem dá o último vence a onda
-                script = fight();
+                script = near ? quick() : fight();
+                gun = RNG.nextInt(100) < GUN;
                 lastPrey = lastFrog = 0;
                 nextBlow();
             }
@@ -420,11 +524,12 @@ public final class LookoutHunt {
         f.setAttackCooldown(20); // os golpes dele de sempre (prender e comer vivo) não: os da caçada vêm daqui
         // perdeu ele de vista: some e surge por outro lado, com a briga de onde parou (toda onda tem um vencedor: na prévia
         // uma acabou com os dois se perdendo). Só fora da vista do Lookout3D; e depois de BACKS vezes, desiste mesmo
-        if (t > CHASE_MAX && (!l.hasLineOfSight(f) || t > CHASE_MAX * 2)) {
+        boolean busy = dragon(l);
+        if (busy ? t > 200 : t > CHASE_MAX && (!l.hasLineOfSight(f) || t > CHASE_MAX * 2)) {
             LookoutRunner r = LookoutRunner.of(l);
             if (r != null) r.hunted(null);
             f.discard();
-            if (++backs > BACKS) {
+            if (busy || ++backs > BACKS) {
                 log("não pegou: desistiu da onda " + wave);
                 calm(l);
             } else {
@@ -482,18 +587,33 @@ public final class LookoutHunt {
      * (LM 22/12: "momentos sem briga ou tensão ou preparo": metade das corridas entre um golpe e outro era só isso).
      */
     private static boolean strike(ServerLevel lv, Mob l, FroggydudeEntity f, double d, boolean answer) {
+        Vec3 spot = null;
+        if (wantsGun(l) && lv.getGameTime() >= gunTry) {
+            spot = LookoutHeld.gunSpot(lv, f, l, p -> floor(lv, p));
+            if (spot == null) gunTry = lv.getGameTime() + 10L; // (a conta do voo não é de graça)
+        }
+        if (spot != null && LookoutHeld.start(lv, f, l, LookoutHeld.SHOTGUN, l.position(), spot)) {
+            script = script.substring(0, step) + "L";
+            move = lastPrey = LookoutHeld.SHOTGUN;
+            gun = gunNow = stand = false;
+            cramped = 0;
+            speed(f, 0F);
+            log("contato " + (step + 1) + ": o Lookout3D saca a escopeta, com " + Math.round(l.getHealth()) + " de vida, a " + String.format(java.util.Locale.ROOT, "%.1f", d));
+            to(Phase.HIT);
+            return true;
+        }
         boolean last = step == script.length() - 1, frogTurn = script.charAt(step) == 'S';
         int mv;
         if (frogTurn) {
             // a marreta: a do fim e, de vez em quando, uma no meio da briga (ele cai e levanta); sai de uns 4 blocos (o bote);
             // a mordida, colado
             // correndo atrás dele a 3 blocos sem alcançar pra morder: dá o bote da marreta
-            boolean smash = last || midSmash || !stand && t > 60 && d > 2.6D && lastFrog != LookoutHeld.MARRETA;
+            boolean smash = last || midSmash && !dragon(l) || !stand && t > 60 && d > 2.6D && lastFrog != LookoutHeld.MARRETA;
             if (d > (smash ? 4.8D : 2.6D)) return false;
             mv = smash ? LookoutHeld.MARRETA : LookoutHeld.MORDIDA;
         } else {
             if (close && d > 3D && t < 60) return false;
-            mv = preyMove(d);
+            mv = preyMove(d, dragon(l));
         }
         if (!arena(lv, f, l, Math.max(d, LookoutHeld.reach(mv)))) return false;
         if (!LookoutHeld.start(lv, f, l, mv, l.position())) return false;
@@ -510,12 +630,17 @@ public final class LookoutHunt {
     }
 
     /** O golpe do Lookout3D, pela distância, sem repetir o último (os compridos, de 8 a 10 s, saem menos). */
-    private static int preyMove(double d) {
+    private static int preyMove(double d, boolean dragon) {
         int[][] far = {{LookoutHeld.SLAM, 5}, {LookoutHeld.PIN, 2}},
                 near = {{LookoutHeld.BARRAGE, 4}, {LookoutHeld.SWING, 4}, {LookoutHeld.STOMP, 1}, {LookoutHeld.POWERHOLD, 1}};
+        if (dragon) { // na luta do dragão, só os curtos (4 a 5 s)
+            far = new int[][] {{LookoutHeld.SLAM, 1}};
+            near = new int[][] {{LookoutHeld.BARRAGE, 1}, {LookoutHeld.SWING, 1}, {LookoutHeld.SLAM, 1}};
+        }
         int[][] of = d > 3D ? far : near;
         int sum = 0;
         for (int[] m : of) if (m[0] != lastPrey) sum += m[1];
+        if (sum == 0) return of[0][0];
         int r = RNG.nextInt(sum);
         for (int[] m : of) {
             if (m[0] == lastPrey) continue;
@@ -583,6 +708,14 @@ public final class LookoutHunt {
             l.setNoAi(false);
         }
         boolean last = step + 1 >= script.length();
+        if (move == LookoutHeld.SHOTGUN) {
+            step = script.length();
+            f.setHealth(Math.max(f.getMaxHealth() * GUN_FLOOR, f.getHealth() - f.getMaxHealth() * GUN_DMG));
+            log("o Lookout3D venceu a onda " + wave + " na escopeta: ele com " + Math.round(l.getHealth()) + " de vida, o sapo com " + Math.round(f.getHealth())
+                    + ", a " + Math.round(f.distanceTo(l)) + " blocos, " + f.getFroggyState());
+            to(Phase.BLASTED);
+            return;
+        }
         if (frogHit) {
             float dmg = l.getMaxHealth() * (move != LookoutHeld.MARRETA ? BITE_DMG : last ? SMASH_DMG : MID_SMASH_DMG) * (1F + 0.6F * hard());
             l.setHealth(Math.max(l.getMaxHealth() * FLOOR, l.getHealth() - dmg));

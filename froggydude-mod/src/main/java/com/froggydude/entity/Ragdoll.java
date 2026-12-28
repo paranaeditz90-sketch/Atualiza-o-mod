@@ -122,6 +122,8 @@ public final class Ragdoll {
         long talkAt;
         long gunSeen = Long.MIN_VALUE;
         boolean melee;
+        /** Quanto tempo ele fica deitado sozinho. */
+        int alone = ALONE;
     }
 
     // ---------------------------------------------------------------- começa
@@ -200,6 +202,13 @@ public final class Ragdoll {
         return true;
     }
 
+    /** A escopeta do Lookout3D (crossover.LookoutHeld): voa pra dir, mais forte que o tiro comum, e fica "lie" ticks caído. */
+    public static void blast(FroggydudeEntity f, Vec3 dir, float speed, float up, int lie) {
+        f.beginRagdoll(new Params(f.level().getGameTime(), (float) dir.x, (float) dir.z, speed, up, f.getRandom().nextInt(), -1L, -1L), null);
+        Run run = f.ragdollRun();
+        if (run != null) run.alone = lie;
+    }
+
     // ---------------------------------------------------------------- apanhando
 
     /** Depois do super.hurt (machucou): bala nele deitado conta; golpe de perto levanta ele na hora. */
@@ -276,7 +285,7 @@ public final class Ragdoll {
         if (run.shots > 0 && now - run.lastShot >= AFTER_SHOT && !speaking(f)) rise = true;
         if (run.talk == 2 && run.shots == 0 && now - run.talkAt >= VoiceLine.SHOOT_ME.ticks + AFTER_TALK) rise = true;
         long quiet = now - Math.max(p.lieAt(), Math.max(run.gunSeen, run.talkAt));
-        if (lay >= MIN_LIE && run.shots == 0 && quiet >= ALONE) rise = true;
+        if (lay >= MIN_LIE && run.shots == 0 && quiet >= run.alone) rise = true;
         if (lay >= MAX_LIE) rise = true;
         if (rise) {
             f.brainLog("ragdoll: levantando (" + run.shots + " balas caído, " + lay + " ticks deitado)");

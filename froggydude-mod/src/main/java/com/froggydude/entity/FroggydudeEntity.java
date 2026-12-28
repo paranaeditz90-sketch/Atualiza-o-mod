@@ -613,6 +613,7 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     }
 
     /** Morrendo: "no, no, noooo" (corta o que estiver falando). */
+    @Nullable
     @Override
     protected SoundEvent getDeathSound() {
         if (this.level() instanceof ServerLevel server) {
@@ -624,7 +625,10 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
             speakingLine = line;
             voiceSound = null;
             vocalCooldown = line.ticks + 10;
-            return ModSounds.VOICE.get(line).get();
+            // (v0.7.117) toca aqui, no volume das outras falas e no tom dele. Devolvendo o som, o jogo tocava pela metade
+            // do volume e com o tom sorteado (a voz saía fina ou grossa)
+            this.playSound(ModSounds.VOICE.get(line).get(), VoiceSituation.DEATH.volume(), 1.0F);
+            return null;
         }
         return ModSounds.DEATH.get();
     }
@@ -2302,6 +2306,9 @@ public class FroggydudeEntity extends Monster implements GeoEntity {
     public void remove(RemovalReason reason) {
         // sumiu no meio da refeição (descarregou, /kill): o bicho que estava comendo levanta
         if (!this.level().isClientSide && feedTarget != null) FeedLock.release(feedTarget);
+        // (v0.7.117) sumiu no meio do golpe final (Pacífico, /froggydude invocar, outro mod limpando): solta a vítima e
+        // avisa o cliente que a cena acabou. Antes ninguém avisava e a tela ficava preta com a pessoa viva
+        if (!this.level().isClientSide && finishing) finisherGoal.vanish();
         // (v0.7.29) sumiu sem morrer (foi embora depois do manhunt, trocado por outro FroggyDude): o que ele roubou
         // não some junto (descarregar o pedaço do mapa não conta: a barriga vai salva com ele). (v0.7.34) Nem quando o
         // diretor de tensão tira ele do mundo pra voltar depois (a barriga vai guardada junto: leaveQuietly)

@@ -65,6 +65,13 @@ public class ModSounds {
     public static final RegistryObject<SoundEvent> TASTE = register("froggydude.taste");
     /** Esforço do salto de sapo. */
     public static final RegistryObject<SoundEvent> LEAP = register("froggydude.leap");
+    /**
+     * O tiro da escopeta do Lookout3D, em três camadas (sons do Minecraft, com "preload": já abertos antes do primeiro tiro; o estalo bate
+     * no pico no instante zero. LM 28/12: "os sons de tiro não deveriam sair no exato momento onde a arma atira?").
+     */
+    public static final RegistryObject<SoundEvent> GUN_CRACK = register("froggydude.gun_crack");
+    public static final RegistryObject<SoundEvent> GUN_BOOM = register("froggydude.gun_boom");
+    public static final RegistryObject<SoundEvent> GUN_ECHO = register("froggydude.gun_echo");
     /** Montado em cima da vítima. */
     public static final RegistryObject<SoundEvent> PIN = register("froggydude.pin");
     /** Fase 2: gemendo e reclamando de dor enquanto corre ("freaking spicy"). */
@@ -100,7 +107,7 @@ public class ModSounds {
      * nos trancos da animação); o pacote de voz põe o som original inteiro (3,4 s de gemido
      * com os ossos estalando, o mesmo no short da fase 2, na versão longa e no "horror mod").
      */
-    public static final RegistryObject<SoundEvent> CONTORT = register("froggydude.contort");
+    public static final RegistryObject<SoundEvent> CONTORT = register("froggydude.contort", 48F);
     /**
      * Os estalos e os gemidos que a contorção toca por conta própria (no mod: o CRACK e o
      * HURT). O pacote de voz cala os dois, porque o som original já traz tudo; senão
@@ -172,6 +179,15 @@ public class ModSounds {
     private static RegistryObject<SoundEvent> register(String name) {
         return SOUNDS.register(name,
                 () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(ModEntityTypes.MOD_ID, name)));
+    }
+
+    /**
+     * Com o alcance fixo (blocos). (v0.7.117) A distância do sounds.json não valia: quem decide pra quem mandar o som é o
+     * servidor, e ele só olha o volume (16 blocos vezes o volume).
+     */
+    private static RegistryObject<SoundEvent> register(String name, float range) {
+        return SOUNDS.register(name,
+                () -> SoundEvent.createFixedRangeEvent(new ResourceLocation(ModEntityTypes.MOD_ID, name), range));
     }
 
     public static void register(IEventBus modBus) {

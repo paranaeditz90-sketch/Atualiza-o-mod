@@ -186,7 +186,19 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
         } else if (captureMouthKnown && entity.getFroggyState() == FroggyState.TONGUE_THROW) {
             // soltou no arremesso: a língua mole cai e volta pra boca
             CaptureRender.drawLoose(poseStack, bufferSource, entity, captureMouth, partialTick, packedLight);
+        } else if (captureMouthKnown && liveTongue(entity, partialTick) && entity.level().getEntity(entity.heldBy()) instanceof net.minecraft.world.entity.LivingEntity l) {
+            Vec3 d = l.getPosition(partialTick).subtract(entity.getPosition(partialTick)).multiply(1D, 0D, 1D);
+            if (d.lengthSqr() > 0.01D) {
+                CaptureRender.drawLive(poseStack, bufferSource, captureMouth, d.normalize(),
+                        com.froggydude.crossover.GunTongue.points(entity.heldTime(partialTick), (float) d.length()), packedLight);
+            }
         }
+    }
+
+    /** A língua viva da cena da escopeta está pra fora. */
+    private static boolean liveTongue(FroggydudeEntity e, float partial) {
+        return e.heldMove() == com.froggydude.crossover.LookoutHeld.SHOTGUN && e.getFroggyState() == FroggyState.DUEL
+                && com.froggydude.crossover.GunTongue.out(e.heldTime(partial));
     }
 
     /** (v0.7.33) Segurando alguém lá em cima: desenha se der pra ver ele OU a vítima (a língua liga os dois). */
@@ -194,6 +206,7 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
     public boolean shouldRender(FroggydudeEntity entity, net.minecraft.client.renderer.culling.Frustum frustum,
                                 double camX, double camY, double camZ) {
         if (super.shouldRender(entity, frustum, camX, camY, camZ)) return true;
+        if (liveTongue(entity, 0F)) return true;
         if (!CaptureRender.capturing(entity)) return false;
         net.minecraft.world.entity.Entity v = entity.level().getEntity(entity.getCaptureId());
         return v != null && frustum.isVisible(entity.getBoundingBoxForCulling().minmax(v.getBoundingBox().inflate(0.8D)));
@@ -372,7 +385,7 @@ public class FroggydudeRenderer extends GeoEntityRenderer<FroggydudeEntity> {
             poseStack.popPose();
         }
         if (!isReRender && "head".equals(bone.getName())
-                && (CaptureRender.capturing(animatable) || animatable.getFroggyState() == FroggyState.TONGUE_THROW)) {
+                && (CaptureRender.capturing(animatable) || animatable.getFroggyState() == FroggyState.TONGUE_THROW || liveTongue(animatable, partialTick))) {
             // (v0.7.33) onde a boca está no mundo (o tronco, a cabeça olhando pra cima, tudo da animação)
             poseStack.pushPose();
             RenderUtils.prepMatrixForBone(poseStack, bone);

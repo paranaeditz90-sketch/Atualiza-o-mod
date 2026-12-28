@@ -73,6 +73,8 @@ public final class Tutorial {
     /** Ainda não aconteceu nada: sem manhunt e sem o FroggyDude no mundo. */
     static boolean waiting(MinecraftServer server, ServerPlayer p) {
         if (p.isSpectator()) return false;
+        // (v0.7.117) servidor dedicado sem OP: o comando não existe pra ela, então não manda digitar
+        if (!com.froggydude.command.FroggyCommand.canUse(p)) return false;
         FroggyWorldData data = FroggyWorldData.get(server);
         return !data.manhuntActive && !data.froggyAlive && FroggyKeeper.find(server) == null;
     }

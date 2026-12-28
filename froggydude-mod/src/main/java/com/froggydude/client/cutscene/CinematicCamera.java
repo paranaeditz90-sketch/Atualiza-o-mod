@@ -433,7 +433,8 @@ public final class CinematicCamera {
         if (entry.ended()) {
             return mc.player.isDeadOrDying() || mc.level.getGameTime() - entry.endedAt < 30;
         }
-        return true;
+        // (v0.7.117) a cena já devia ter acabado e ela está viva: o aviso do fim não veio. Devolve a tela
+        return mc.player.isDeadOrDying() || entry.t(0F) < Finisher.END + 60;
     }
 
     @SubscribeEvent

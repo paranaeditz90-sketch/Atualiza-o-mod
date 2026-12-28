@@ -37,12 +37,17 @@ public final class ModNetwork {
     }
 
     public static void register() {
+        // (v0.7.117) todo pacote que só o servidor manda diz isso: sem a direção, um cliente mexido mandava eles de volta e,
+        // num mundo aberto em LAN, prendia quem abriu o mundo no chão
         CHANNEL.registerMessage(0, FroggyShakePacket.class,
-                FroggyShakePacket::encode, FroggyShakePacket::decode, FroggyShakePacket::handle);
+                FroggyShakePacket::encode, FroggyShakePacket::decode, FroggyShakePacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(1, ArmStatePacket.class,
-                ArmStatePacket::encode, ArmStatePacket::decode, ArmStatePacket::handle);
+                ArmStatePacket::encode, ArmStatePacket::decode, ArmStatePacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(2, BloodFxPacket.class,
-                BloodFxPacket::encode, BloodFxPacket::decode, BloodFxPacket::handle);
+                BloodFxPacket::encode, BloodFxPacket::decode, BloodFxPacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(3, GoreLevelPacket.class,
                 GoreLevelPacket::encode, GoreLevelPacket::decode, GoreLevelPacket::handle,
                 java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_SERVER));
@@ -59,11 +64,14 @@ public final class ModNetwork {
         CHANNEL.registerMessage(7, AntiCheatPacket.class,
                 AntiCheatPacket::encode, AntiCheatPacket::decode, AntiCheatPacket::handle);
         CHANNEL.registerMessage(8, NoEscapePacket.class,
-                NoEscapePacket::encode, NoEscapePacket::decode, NoEscapePacket::handle);
+                NoEscapePacket::encode, NoEscapePacket::decode, NoEscapePacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(9, SkyRagePacket.class,
-                SkyRagePacket::encode, SkyRagePacket::decode, SkyRagePacket::handle);
+                SkyRagePacket::encode, SkyRagePacket::decode, SkyRagePacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(10, EscapePacket.class,
-                EscapePacket::encode, EscapePacket::decode, EscapePacket::handle);
+                EscapePacket::encode, EscapePacket::decode, EscapePacket::handle,
+                java.util.Optional.of(net.minecraftforge.network.NetworkDirection.PLAY_TO_CLIENT));
         // (v0.7.102) FroggyDude vs Lookout3D (só com o mod dele; o pacote existe sempre, vazio sem ele)
         CHANNEL.registerMessage(11, DuelPacket.class,
                 DuelPacket::encode, DuelPacket::decode, DuelPacket::handle,

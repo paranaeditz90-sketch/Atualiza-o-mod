@@ -78,7 +78,10 @@ final class RunPlan {
         BED("camas"),
         // (etapa 4c) os olhos jogados mostram onde fica a fortaleza do End; os outros completam o portal
         STRONGHOLD("a fortaleza do End"),
-        END("o End");
+        END("o End"),
+        // (etapa 6) o dragão, com as camas; e o portal de saída que ele abre
+        DRAGON("o dragão"),
+        FINISH("zerar o jogo");
 
         final String label;
 
@@ -94,14 +97,14 @@ final class RunPlan {
     static final Thing[] GOALS = {Thing.WOOD_PICK, Thing.STONE_PICK, Thing.STONE_SWORD, Thing.BUCKET, Thing.SHIELD,
             Thing.BUCKET2, Thing.FLINT_STEEL, Thing.WATER_BUCKET, Thing.PORTAL, Thing.NETHER,
             Thing.FORTRESS, Thing.BLAZE_ROD,
-            Thing.PEARL, Thing.EYE, Thing.OVERWORLD, Thing.BED, Thing.STRONGHOLD, Thing.END};
+            Thing.PEARL, Thing.EYE, Thing.OVERWORLD, Thing.BED, Thing.STRONGHOLD, Thing.END, Thing.DRAGON, Thing.FINISH};
     /**
      * Onde começa cada etapa em {@link #GOALS} (a 2 começa no segundo balde; a 3, na fortaleza; a 4, nas pérolas; a 5, na
-     * fortaleza do End).
+     * fortaleza do End; a 6, no dragão).
      * (v0.7.111, LM 17/12: "Um lookout3d fazendo Speedrun de verdade. Rápido") sem a picareta e a espada de ferro: o
      * speedrunner não faz (a de pedra dá conta, e quebrou ele faz outra); são 5 barras a menos pra minerar e fundir.
      */
-    private static final int STAGE2 = 5, STAGE3 = 10, STAGE4 = 12, STAGE5 = 16;
+    private static final int STAGE2 = 5, STAGE3 = 10, STAGE4 = 12, STAGE5 = 16, STAGE6 = 18;
     /** As varas de blaze que a etapa junta (14 olhos do Ender = 14 pós = 7 varas). */
     static final int RODS = 7;
     /**
@@ -200,6 +203,15 @@ final class RunPlan {
 
         /** Completa a moldura com os olhos e entra. */
         LookoutRunner.Objective enterEnd();
+
+        /** O dragão deste mundo já morreu. */
+        boolean dragonDead();
+
+        /** Espera o dragão pousar e explode as camas na cabeça dele. */
+        LookoutRunner.Objective slayDragon();
+
+        /** Entra no portal de saída. */
+        LookoutRunner.Objective leaveEnd();
     }
 
     private final Doer doer;
@@ -213,7 +225,7 @@ final class RunPlan {
     private final java.util.EnumSet<Thing> achieved = java.util.EnumSet.noneOf(Thing.class);
     private static final java.util.EnumSet<Thing> KEEP = java.util.EnumSet.of(Thing.STONE_PICK, Thing.STONE_SWORD,
             Thing.IRON_PICK, Thing.IRON_SWORD, Thing.SHIELD, Thing.FORTRESS, Thing.BLAZE_ROD, Thing.PEARL, Thing.EYE,
-            Thing.OVERWORLD, Thing.BED, Thing.END);
+            Thing.OVERWORLD, Thing.BED, Thing.END, Thing.DRAGON, Thing.FINISH);
     private final List<String> path = new ArrayList<>();
     private String text = "";
 
@@ -326,15 +338,15 @@ final class RunPlan {
 
     /**
      * Em que etapa ele está: 1 (ferro), 2 (portal), 3 (fortaleza e blazes), 4 (pérolas, olhos, a volta e as camas),
-     * 5 (a fortaleza do End e entrar nele); 6 = fez tudo o que sabe.
+     * 5 (a fortaleza do End e entrar nele), 6 (o dragão); 7 = fez tudo o que sabe.
      */
     int stage() {
         for (int i = 0; i < GOALS.length; i++) {
             if (!achieved.contains(GOALS[i]) && !owned(GOALS[i]) && needed(i)) {
-                return i < STAGE2 ? 1 : i < STAGE3 ? 2 : i < STAGE4 ? 3 : i < STAGE5 ? 4 : 5;
+                return i < STAGE2 ? 1 : i < STAGE3 ? 2 : i < STAGE4 ? 3 : i < STAGE5 ? 4 : i < STAGE6 ? 5 : 6;
             }
         }
-        return 6;
+        return 7;
     }
 
     /**
@@ -342,7 +354,8 @@ final class RunPlan {
      * portal aceso, o que era só pra fazer o portal (balde de água, isqueiro) também não.
      */
     private boolean needed(int i) {
-        if (doer.inEnd()) return GOALS[i] == Thing.END; // não tem volta
+        if (achieved.contains(Thing.FINISH)) return false; // zerou: não recomeça
+        if (doer.inEnd()) return i >= STAGE6 - 1; // não tem volta
         if (doer.inNether()) return i >= STAGE3 - 1; // o Nether e o que vem depois
         // de volta com os olhos do Ender: o Nether ficou pra trás (o portal aceso aqui não chama ele de volta pra lá)
         if (achieved.contains(Thing.EYE)) return i >= STAGE4;
@@ -373,7 +386,7 @@ final class RunPlan {
             case FLINT -> s -> s.is(Items.FLINT);
             case FLINT_STEEL -> s -> s.is(Items.FLINT_AND_STEEL);
             case WATER_BUCKET -> s -> s.is(Items.WATER_BUCKET);
-            case PORTAL, NETHER, FORTRESS, OVERWORLD, STRONGHOLD, END -> s -> false;
+            case PORTAL, NETHER, FORTRESS, OVERWORLD, STRONGHOLD, END, DRAGON, FINISH -> s -> false;
             case BLAZE_ROD -> s -> s.is(Items.BLAZE_ROD);
             case PEARL -> s -> s.is(Items.ENDER_PEARL);
             case POWDER -> s -> s.is(Items.BLAZE_POWDER);
@@ -406,7 +419,7 @@ final class RunPlan {
 
     /** TESTE: as metas das etapas antes desta ficam conquistadas (o teste que começa no meio do jogo). */
     void doneUpTo(int stage) {
-        int end = stage <= 2 ? STAGE2 : stage == 3 ? STAGE3 : stage == 4 ? STAGE4 : stage == 5 ? STAGE5 : GOALS.length;
+        int end = stage <= 2 ? STAGE2 : stage == 3 ? STAGE3 : stage == 4 ? STAGE4 : stage == 5 ? STAGE5 : stage == 6 ? STAGE6 : GOALS.length;
         for (int i = 0; i < end; i++) achieved.add(GOALS[i]);
     }
 
@@ -434,6 +447,8 @@ final class RunPlan {
             case BED -> doer.items().count(item(t)) >= BEDS;
             case STRONGHOLD -> doer.atEndPortal();
             case END -> doer.inEnd();
+            case DRAGON -> doer.inEnd() && doer.dragonDead();
+            case FINISH -> achieved.contains(Thing.DRAGON) && !doer.inEnd();
             default -> doer.items().count(item(t)) > 0;
         };
     }
@@ -588,6 +603,10 @@ final class RunPlan {
                 return doer.findStronghold();
             case END:
                 return doer.enterEnd();
+            case DRAGON:
+                return doer.slayDragon();
+            case FINISH:
+                return doer.leaveEnd();
             case PEARL: // o enderman solta 0 ou 1 pérola: caça até ter as do plano
                 return doer.huntEndermen(EYES - doer.items().count(item(Thing.EYE)));
             case POWDER: // 1 vara = 2 pós

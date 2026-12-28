@@ -66,6 +66,19 @@ public final class FroggyCommand {
         return s.hasPermission(2) || s.getServer().isSingleplayer();
     }
 
+    /** Essa pessoa consegue usar o /froggydude? (o aviso do tutorial só vai pra quem consegue) */
+    public static boolean canUse(ServerPlayer p) {
+        return player(p.createCommandSourceStack());
+    }
+
+    /** O manhunt de sobreviver X dias, em português e em inglês (a página do CurseForge é em inglês). */
+    private static LiteralArgumentBuilder<CommandSourceStack> survival(String name, String days) {
+        return Commands.literal(name)
+                .executes(c -> manhunt(c.getSource(), ManhuntMode.SOBREVIVENCIA, FroggyConfig.get(FroggyConfig.MANHUNT_DIAS)))
+                .then(Commands.argument(days, IntegerArgumentType.integer(1, 100))
+                        .executes(c -> manhunt(c.getSource(), ManhuntMode.SOBREVIVENCIA, IntegerArgumentType.getInteger(c, days))));
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> d) {
         d.register(Commands.literal("froggydude").requires(FroggyCommand::player)
                 .then(Commands.literal("invocar").requires(FroggyCommand::admin).executes(c -> summon(c.getSource())))
@@ -80,12 +93,8 @@ public final class FroggyCommand {
                 .then(Commands.literal("manhunt")
                         .then(Commands.literal("speedrun")
                                 .executes(c -> manhunt(c.getSource(), ManhuntMode.SPEEDRUN, 0)))
-                        .then(Commands.literal("sobrevivencia")
-                                .executes(c -> manhunt(c.getSource(), ManhuntMode.SOBREVIVENCIA,
-                                        FroggyConfig.get(FroggyConfig.MANHUNT_DIAS)))
-                                .then(Commands.argument("dias", IntegerArgumentType.integer(1, 100))
-                                        .executes(c -> manhunt(c.getSource(), ManhuntMode.SOBREVIVENCIA,
-                                                IntegerArgumentType.getInteger(c, "dias")))))
+                        .then(survival("sobrevivencia", "dias"))
+                        .then(survival("survival", "days"))
                         .then(Commands.literal("iniciar")
                                 .executes(c -> manhunt(c.getSource(), FroggyConfig.get(FroggyConfig.MANHUNT_MODO),
                                         FroggyConfig.get(FroggyConfig.MANHUNT_DIAS))))
@@ -316,6 +325,7 @@ public final class FroggyCommand {
                 .then(Commands.literal("parar").executes(c -> runStop(c.getSource())))
                 .then(Commands.literal("pensamento").executes(c -> runThought(c.getSource())))
                 .then(Commands.literal("cacada").executes(c -> huntToggle(c.getSource())))
+                .then(Commands.literal("escopeta").executes(c -> huntGun(c.getSource())))
                 .then(Commands.literal("filmar").executes(c -> filmToggle(c.getSource())));
     }
 
@@ -344,6 +354,16 @@ public final class FroggyCommand {
         }
         com.froggydude.crossover.LookoutHunt.start(lookout, 20 * 60);
         src.sendSuccess(() -> t("hunt3d.on"), false);
+        return 1;
+    }
+
+    /** Ele saca a escopeta no próximo golpe da caçada (pra ver sem esperar a hora). */
+    private static int huntGun(CommandSourceStack src) {
+        if (!com.froggydude.crossover.LookoutHunt.gunNow()) {
+            src.sendFailure(t("hunt3d.nohunt"));
+            return 0;
+        }
+        src.sendSuccess(() -> t("hunt3d.gun"), false);
         return 1;
     }
 
@@ -478,18 +498,17 @@ public final class FroggyCommand {
         ServerPlayer p = src.getPlayerOrException();
         var st = FroggyWorldData.get(src.getServer()).brain.memory(p.getUUID(), p.getScoreboardName()).study;
         long now = p.serverLevel().getGameTime();
-        StringBuilder sb = new StringBuilder();
-        sb.append(String.format(Locale.ROOT, "Medo: %.0f/100, paranoia agora: %.0f", st.fear(now),
-                com.froggydude.player.Paranoia.score(p)));
-        if (st.places.isEmpty()) sb.append("\nAinda não sabe onde tu passa o tempo.");
+        MutableComponent out = t("study.fear", String.format(Locale.ROOT, "%.0f", st.fear(now)),
+                String.format(Locale.ROOT, "%.0f", (double) com.froggydude.player.Paranoia.score(p)));
+        if (st.places.isEmpty()) out.append("\n").append(t("study.nothing"));
         for (var q : st.places) {
-            sb.append(String.format(Locale.ROOT, "\n%s em %d %d %d: %d volta(s), %s, peso %.1f%s", q.kind.name().toLowerCase(Locale.ROOT),
-                    q.pos.getX(), q.pos.getY(), q.pos.getZ(), q.visits,
-                    q.gap > 0 ? String.format(Locale.ROOT, "volta a cada %.0f s (%.0f%% da hora)", q.gap / 20F, q.due(now) * 100F) : "sem ritmo ainda",
-                    q.weight, q.roofed ? ", com teto" : ""));
+            MutableComponent rhythm = q.gap > 0 ? t("study.rhythm", String.format(Locale.ROOT, "%.0f", q.gap / 20F),
+                    String.format(Locale.ROOT, "%.0f%%", q.due(now) * 100F)) : t("study.no_rhythm");
+            out.append("\n").append(t(q.roofed ? "study.place_roof" : "study.place", t("study.kind." + q.kind.name().toLowerCase(Locale.ROOT)),
+                    q.pos.getX() + " " + q.pos.getY() + " " + q.pos.getZ(), q.visits, rhythm,
+                    String.format(Locale.ROOT, "%.1f", q.weight)));
         }
-        String text = sb.toString();
-        src.sendSuccess(() -> Component.literal(text), false);
+        src.sendSuccess(() -> out, false);
         return 1;
     }
 
@@ -533,6 +552,7 @@ public final class FroggyCommand {
 
     private static int summon(CommandSourceStack src) throws CommandSyntaxException {
         ServerPlayer p = src.getPlayerOrException();
+        if (peaceful(src)) return 0;
         FroggydudeEntity f = FroggyKeeper.spawnNear(p, 4.0D, 6.0D, FroggyKeeper.Sight.IN_VIEW, -1F);
         if (f == null) {
             src.sendFailure(t("no_ground"));
@@ -542,8 +562,22 @@ public final class FroggyCommand {
         return 1;
     }
 
+    /** (v0.7.117) No Pacífico o jogo apaga monstro no mesmo tick: avisa, em vez de dizer que ele chegou. */
+    private static boolean peaceful(CommandSourceStack src) {
+        if (src.getLevel().getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL) return false;
+        src.sendFailure(t("peaceful"));
+        return true;
+    }
+
     private static int manhunt(CommandSourceStack src, ManhuntMode mode, int days) throws CommandSyntaxException {
         ServerPlayer p = src.getPlayerOrException();
+        if (peaceful(src)) return 0;
+        // no meio do golpe final a vítima morre em seguida, e a caçada começava já perdida
+        FroggydudeEntity f = FroggyKeeper.find(src.getServer());
+        if (f != null && f.isFinishing()) {
+            src.sendFailure(t("manhunt_finishing"));
+            return 0;
+        }
         Manhunt.start(p, mode, Math.max(1, days));
         int head = FroggyConfig.get(FroggyConfig.VANTAGEM_SEGUNDOS);
         Component goal = mode == ManhuntMode.SPEEDRUN ? t("manhunt_goal_dragon") : t("manhunt_goal_days", days);

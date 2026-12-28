@@ -52,6 +52,7 @@ public class ModForgeEvents {
      */
     @SubscribeEvent
     public static void onClone(PlayerEvent.Clone event) {
+        com.froggydude.crossover.LookoutFilm.carry(event.getOriginal(), event.getEntity());
         if (event.isWasDeath()) return;
         if (ArmLoss.isArmless(event.getOriginal())) {
             event.getEntity().getPersistentData().putBoolean("froggydude.armless", true);

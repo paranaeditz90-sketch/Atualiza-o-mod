@@ -75,6 +75,8 @@ public final class RunScene {
      * perto, com o que teria no fim da etapa 3 (as varas de blaze) e um pouco de comida.
      */
     private static final int WARPED = Integer.getInteger("froggydude.runWarped", -1);
+    /** -PrunDragon=true: a etapa 6: ele chega no End, na plataforma, com as 5 camas e o que tinha na corrida inteira. */
+    private static final boolean DRAGON = Boolean.getBoolean("froggydude.runDragon");
     @Nullable
     private static BlockPos netherSpot;
     private static int doneAt = -1;
@@ -101,7 +103,7 @@ public final class RunScene {
             mc.options.hideGui = false;
             return;
         }
-        if (NETHER >= 0 || WARPED >= 0 || full) {
+        if (NETHER >= 0 || WARPED >= 0 || DRAGON || full) {
             cmd(mc, "gamemode creative");
             cmd(mc, "effect give @s minecraft:invisibility infinite 0 true");
             cmd(mc, "effect give @s minecraft:night_vision infinite 0 true"); // (o vídeo do túnel saía preto)
@@ -129,7 +131,7 @@ public final class RunScene {
         if (server == null) return false;
         // atravessando pro Nether (e na volta) o cliente perde a visão noturna, e o servidor acha que ele ainda tem: o vídeo
         // da corrida inteira saiu preto dali em diante
-        if (!FILM && t > 100 && t % 40 == 0 && (NETHER >= 0 || WARPED >= 0 || Boolean.getBoolean("froggydude.runFull"))
+        if (!FILM && t > 100 && t % 40 == 0 && (NETHER >= 0 || WARPED >= 0 || DRAGON || Boolean.getBoolean("froggydude.runFull"))
                 && !mc.player.hasEffect(net.minecraft.world.effect.MobEffects.NIGHT_VISION)) {
             cmd(mc, "effect clear @s minecraft:night_vision");
             cmd(mc, "effect give @s minecraft:night_vision infinite 0 true");
@@ -137,16 +139,19 @@ public final class RunScene {
         if (FILM && t == 40 + LENGTH - 60) cmd(mc, "froggydude lookout filmar"); // para: a volta
         if (FILM && t == 40 + LENGTH - 20) server.execute(() -> filmCheck(server, "depois"));
         if (t == 40) server.execute(() -> {
-            if (NETHER >= 0 || WARPED >= 0) toNether(server);
+            if (DRAGON) toEnd(server);
+            else if (NETHER >= 0 || WARPED >= 0) toNether(server);
             else spawn(server);
         });
+        if (Boolean.getBoolean("froggydude.runGunNow") && t % 100 == 0) server.execute(com.froggydude.crossover.LookoutHunt::gunNow);
         if (t == 80 && (NETHER >= 0 || WARPED >= 0)) server.execute(() -> spawnNether(server));
+        if (DRAGON && t == 120) server.execute(() -> spawnEnd(server));
         if (MOBS_AT > 0 && t == MOBS_AT) server.execute(() -> mobs(server));
         if (SENSES && (t == 200 || t == 300 || t == 320 || t == 650 || t == 1000)) {
             int step = t;
             server.execute(() -> sensesStep(server, step));
         }
-        if (t > 40 + LENGTH || (doneAt > 0 && t > doneAt + 140 && !SENSES) || (POSE && t > 340)) {
+        if (t > 40 + LENGTH || (doneAt > 0 && t > doneAt + 140 && !SENSES) || (POSE && t > (Boolean.getBoolean("froggydude.runGun") ? 330 : 340))) {
             on = false;
             if (mc.getCameraEntity() == cam) mc.setCameraEntity(mc.player);
             cam = null;
@@ -201,6 +206,33 @@ public final class RunScene {
         if (near != null) {
             body.moveTo(near.getX() + 0.5D, near.getY(), near.getZ() + 0.5D, 0F, 0F);
             p.teleportTo(lv, near.getX() + 0.5D, near.getY() + 3D, near.getZ() + 0.5D, p.getYRot(), p.getXRot());
+        }
+        if (Boolean.getBoolean("froggydude.runGun")) { // um chao de deserto vermelho no alto, como no video
+            net.minecraft.core.BlockPos c = new net.minecraft.core.BlockPos(body.getBlockX(), 180, body.getBlockZ());
+            var rr = net.minecraft.util.RandomSource.create(7L);
+            for (int x = -22; x <= 22; x++) for (int z = -22; z <= 22; z++) {
+                if (x * x + z * z > 22 * 22) continue;
+                int h = x * x + z * z > 13 * 13 ? (int) ((Math.sqrt(x * x + z * z) - 13D) * 0.55D) : 0;
+                for (int y = 0; y <= h; y++) lv.setBlock(c.offset(x, y - 1, z), (h > 0 && y == h && (x + z) % 5 != 0 ? net.minecraft.world.level.block.Blocks.SMOOTH_SANDSTONE : net.minecraft.world.level.block.Blocks.ORANGE_TERRACOTTA).defaultBlockState(), 2);
+                if (h == 0 && x * x + z * z > 40 && rr.nextInt(26) == 0) {
+                    lv.setBlock(c.offset(x, 0, z), net.minecraft.world.level.block.Blocks.DEAD_BUSH.defaultBlockState(), 2);
+                }
+            }
+            float turned = Float.parseFloat(System.getProperty("froggydude.gunYaw", "0"));
+            body.moveTo(c.getX() + 0.5D, c.getY(), c.getZ() - 10.5D, turned, 0F);
+            body.setYBodyRot(turned);
+            body.setYHeadRot(turned);
+            com.froggydude.crossover.LookoutHeld.arm(body, true);
+            var f = ModEntityTypes.FROGGYDUDE.get().create(lv);
+            com.froggydude.world.FroggyWorldData.get(server).introDone = true;
+            f.moveTo(c.getX() + 0.5D, c.getY(), c.getZ() - 5.7D, 180F, 0F);
+            f.finalizeSpawn(lv, lv.getCurrentDifficultyAt(c), net.minecraft.world.entity.MobSpawnType.COMMAND, null, null);
+            f.setPersistenceRequired();
+            f.setNoAi(true);
+            lv.addFreshEntity(f);
+            gunFrog = f.getUUID();
+            p.teleportTo(lv, c.getX() + 0.5D, c.getY() + 3D, c.getZ() + 0.5D, 0F, 0F);
+            lv.setDayTime(3000L);
         }
         body.setPersistenceRequired();
         lv.addFreshEntity(body);
@@ -376,6 +408,47 @@ public final class RunScene {
         p.getAbilities().flying = true;
         p.onUpdateAbilities();
         p.setNoGravity(true); // a câmera de criativo esbarra nele: fica parada lá em cima (não cai nele nem empurra)
+    }
+
+    private static void toEnd(MinecraftServer server) {
+        ServerLevel end = server.getLevel(net.minecraft.world.level.Level.END);
+        if (end == null) return;
+        ServerLevel.makeObsidianPlatform(end);
+        ServerPlayer p = server.getPlayerList().getPlayers().get(0);
+        p.teleportTo(end, 100.5D, 55D, 0.5D, 90F, 20F);
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+        p.setNoGravity(true);
+    }
+
+    private static void spawnEnd(MinecraftServer server) {
+        ServerLevel end = server.getLevel(net.minecraft.world.level.Level.END);
+        Mob body = end == null ? null : Lookout3DCompat.create(end);
+        if (body == null) {
+            CineTest.markPublic("sem o lookout3d");
+            return;
+        }
+        body.moveTo(100.5D, 49D, 0.5D, 90F, 0F);
+        body.setPersistenceRequired();
+        end.addFreshEntity(body);
+        bodyId = body.getId();
+        bodyUuid = body.getUUID();
+        LookoutRunner.start(body);
+        LookoutRunner r = LookoutRunner.of(body);
+        if (r == null) return;
+        // o que ele levava na corrida inteira que chegou no End (22/12)
+        net.minecraft.world.item.Item[] one = {net.minecraft.world.item.Items.STONE_SWORD, net.minecraft.world.item.Items.SHIELD,
+                net.minecraft.world.item.Items.STONE_PICKAXE, net.minecraft.world.item.Items.CRAFTING_TABLE, net.minecraft.world.item.Items.WATER_BUCKET};
+        for (net.minecraft.world.item.Item it : one) r.give(new net.minecraft.world.item.ItemStack(it));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE, 53));
+        r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLED_DEEPSLATE, 29));
+        for (int i = 0; i < Integer.getInteger("froggydude.runDragonBeds", 5); i++) r.give(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHITE_BED));
+        r.testDoneUpTo(6);
+        ServerPlayer p = server.getPlayerList().getPlayers().get(0);
+        if (FILM) server.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4), "froggydude lookout filmar");
+        int hunt = Integer.getInteger("froggydude.runFroggy", 0);
+        if (hunt > 0) com.froggydude.crossover.LookoutHunt.start(body, hunt);
+        System.out.println("[RUN-STAT] no End com " + r.inventory());
     }
 
     /** Ele nasce no lugar escolhido, com o que teria no fim da etapa 2, e começa a jogar. */
@@ -599,6 +672,10 @@ public final class RunScene {
                 pose(body);
                 return;
             }
+            int life = Integer.getInteger("froggydude.runDragonLife", 0); // o fim da luta sem a luta inteira
+            if (life > 0 && server.getTickCount() % 20 == 0 && body.level() instanceof ServerLevel e) {
+                for (var dr : e.getDragons()) if (dr.getHealth() > life) dr.setHealth(life);
+            }
             LookoutRunner r = LookoutRunner.of(body);
             if (HUD && r != null && server.getTickCount() % 5 == 0) {
                 hud = new String[] {"PENSA: " + r.thought(), "PLANO: " + r.planText(), "VÊ: " + r.seen(), "OUVE: " + r.heard(),
@@ -618,7 +695,25 @@ public final class RunScene {
     }
 
     /** As poses, uma de cada vez: quebrando (o braço batendo sem parar), agachado pondo bloco, escudo levantado. */
+    @Nullable
+    private static java.util.UUID gunFrog;
+    /** O tick do teste em que a cena da escopeta começa. */
+    static final int GUN_AT = 80;
+
     private static void pose(Mob body) {
+        if (Boolean.getBoolean("froggydude.runGun")) {
+            body.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            body.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, net.minecraft.world.item.ItemStack.EMPTY);
+            if (gunFrog != null && ((ServerLevel) body.level()).getEntity(gunFrog) instanceof com.froggydude.entity.FroggydudeEntity f) {
+                if (t >= GUN_AT) {
+                    gunFrog = null;
+                    f.setNoAi(false);
+                    System.out.println("[ARMA] começou: " + com.froggydude.crossover.LookoutHeld.start((ServerLevel) body.level(), f, body,
+                            com.froggydude.crossover.LookoutHeld.SHOTGUN, body.position()));
+                }
+            }
+            return;
+        }
         if (t >= 60 && t < 140) body.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
         if (t == 140) body.setShiftKeyDown(true);
         if (t == 158) body.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
@@ -687,6 +782,7 @@ public final class RunScene {
     public static final class Camera {
         /** Distância e ângulos que a câmera testa em volta dele (0 = atrás, 35 = atrás à direita; inclinação pra cima). */
         private static final double DIST = 5.0D;
+        private static final boolean GUN = Boolean.getBoolean("froggydude.runGun");
         private static final float[] OFFS = {35F, -35F, 0F, 70F, -70F, 110F, -110F, 150F, -150F, 180F};
         private static final float[] PITCHES = {14F, 34F, 54F};
         private static float baseYaw, off = 35F, wantOff = 35F, pitch = 14F, wantPitch = 14F;
@@ -724,6 +820,13 @@ public final class RunScene {
             Entity target = mc.level.getEntity(bodyId);
             if (target == null) return;
             float partial = event.renderTickTime;
+            for (var e : mc.level.getEntitiesOfClass(com.froggydude.entity.FroggydudeEntity.class, target.getBoundingBox().inflate(30D))) {
+                if (e.heldMove() != com.froggydude.crossover.LookoutHeld.SHOTGUN || t == lastYawT || t % 4 != 0 || !(target instanceof net.minecraft.world.entity.LivingEntity le)) continue;
+                lastYawT = t;
+                double dx = e.getX() - le.getX(), dz = e.getZ() - le.getZ();
+                System.out.printf("[ARMA] c=%.0f certo=%.0f giro=%.0f corpo=%.0f cabeca=%.0f longe=%.1f%n", e.heldTime(partial), Mth.wrapDegrees(Mth.atan2(dz, dx) * Mth.RAD_TO_DEG - 90D),
+                        Mth.wrapDegrees(le.getYRot()), Mth.wrapDegrees(le.yBodyRot), Mth.wrapDegrees(le.yHeadRot), Math.sqrt(dx * dx + dz * dz));
+            }
             Vec3 at = target.getPosition(partial);
             float bodyYaw = target instanceof net.minecraft.world.entity.LivingEntity le
                     ? Mth.rotLerp(partial, le.yBodyRotO, le.yBodyRot) : target.getYRot();
@@ -774,6 +877,7 @@ public final class RunScene {
                 pitch = wantPitch = 10F;
                 baseYaw = bodyYaw;
             }
+            if (GUN && gunCamera(mc, target, partial)) return;
             double curFree = free(mc, aim, aim.add(dir(baseYaw + off, pitch).scale(DIST)));
             boolean cramped = curFree < 1.6D;
             if (!POSE && (frame++ % 5 == 0 || cramped)) {
@@ -821,9 +925,9 @@ public final class RunScene {
             pitch += Mth.clamp(wantPitch - pitch, -2F, 2F);
             Vec3 dir = dir(baseYaw + off, pitch);
             double free = free(mc, aim, aim.add(dir.scale(DIST + more)));
-            Vec3 want = aim.add(dir.scale(Math.max(0.3D, Math.min(POSE ? 3.2D : DIST + more, free - 0.35D))));
+            Vec3 want = aim.add(dir.scale(Math.max(0.3D, Math.min(POSE ? (GUN ? 1.95D : 3.2D) : DIST + more, free - 0.35D))));
             boolean closer = camPos != null && want.distanceTo(aim) < camPos.distanceTo(aim) - 0.2D;
-            camPos = camPos == null || closer || camPos.distanceTo(want) > 24D ? want : camPos.lerp(want, 0.15D);
+            camPos = camPos == null || GUN || closer || camPos.distanceTo(want) > 24D ? want : camPos.lerp(want, 0.15D);
             if (cam == null || cam.level() != mc.level) {
                 cam = new CutsceneCamera(ModEntityTypes.CUTSCENE_CAMERA.get(), mc.level);
                 cam.setId(-91_7996);
@@ -841,6 +945,70 @@ public final class RunScene {
             cam.yRotO = cy;
             cam.xRotO = cp;
             if (mc.getCameraEntity() != cam) mc.setCameraEntity(cam);
+        }
+
+        private static int frogId = -1;
+        private static float gunT0 = Float.NaN;
+        private static int lastYawT;
+        private static Vec3 look;
+
+        /** Os planos da prévia da escopeta: {de onde, pra onde} (x = lado, y = altura, z = pra frente do Lookout3D, a partir dele). */
+        private static boolean gunCamera(Minecraft mc, Entity l, float partial) {
+            com.froggydude.entity.FroggydudeEntity f = null;
+            for (var e : mc.level.getEntitiesOfClass(com.froggydude.entity.FroggydudeEntity.class, l.getBoundingBox().inflate(40D))) f = e;
+            if (f == null) return false;
+            float c = f.heldMove() == com.froggydude.crossover.LookoutHeld.SHOTGUN ? f.heldTime(partial) : Float.NaN;
+            if (!Float.isNaN(c)) gunT0 = mc.level.getGameTime() + partial - c;
+            c = Float.isNaN(gunT0) ? t + partial - GUN_AT : mc.level.getGameTime() + partial - gunT0;
+            Vec3 o = new Vec3(l.getX(), 180D, Mth.floor(l.getZ()) + 0.5D), fp = f.getPosition(partial);
+            if (t != lastYawT && t % 6 == 0 && l instanceof net.minecraft.world.entity.LivingEntity le) {
+                lastYawT = t;
+                System.out.printf("[ARMA] c=%.0f giro=%.0f corpo=%.0f cabeca=%.0f (certo 0)%n", c, le.getYRot(), le.yBodyRot, le.yHeadRot);
+            }
+            Vec3 from, to;
+            double fov = 0D;
+            if (c < 13F) { // sacando: de frente-esquerda dele, chegando
+                from = o.add(1.9D, 1.6D, 1.6D - 0.01D * c);
+                to = o.add(0D, 1.35D, 0D);
+            } else if (c < 47F) { // os três tiros: de lado, os dois no quadro
+                from = o.add(5.4D, 1.9D, 1.6D);
+                to = o.add(0D, 2.35D, 2.7D);
+            } else if (c < 60F) { // girando a arma: de perto, como no vídeo de referência
+                from = o.add(1.75D, 1.75D, 1.75D);
+                to = o.add(-0.1D, 1.45D, 0.35D);
+            } else if (c < 88F) { // o bote e o tiro: por trás do ombro dele, e o sapo voando pra longe
+                from = o.add(-1.7D, 2.0D, -2.6D);
+                to = o.add(0D, 1.3D, 3D);
+                Vec3 want = fp.add(0D, 0.8D, 0D);
+                to = to.lerp(want, Mth.clamp((c - 80F) / 5F, 0F, 0.75F));
+            } else if (c < 104F) { // engatilha: de perto, do lado da arma
+                from = o.add(-2.2D, 1.7D, 1.7D);
+                to = o.add(0D, 1.35D, 0D);
+            } else { // o sapo caído na frente, ele guardando a arma lá atrás
+                from = fp.add(1.6D, 0.9D, 3.4D);
+                to = fp.add(0D, 0.45D, 0D).lerp(o.add(0D, 1.2D, 0D), 0.25D);
+            }
+            if (cam == null || cam.level() != mc.level) {
+                cam = new CutsceneCamera(ModEntityTypes.CUTSCENE_CAMERA.get(), mc.level);
+                cam.setId(-91_7996);
+            }
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            Vec3 d = to.subtract(from);
+            float cy = (float) (Mth.atan2(d.z, d.x) * Mth.RAD_TO_DEG) - 90F, cp = (float) -(Mth.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)) * Mth.RAD_TO_DEG);
+            for (int s : com.froggydude.crossover.LookoutHeld.impacts(com.froggydude.crossover.LookoutHeld.SHOTGUN)) { // o tranco do tiro na câmera
+                float k = c - s;
+                if (k >= 0F && k < 6F) cp += (1F - k / 6F) * 1.6F * Mth.sin(k * 2.6F);
+            }
+            cam.setPos(from.x, from.y - cam.getEyeHeight(), from.z);
+            cam.xo = cam.xOld = cam.getX();
+            cam.yo = cam.yOld = cam.getY();
+            cam.zo = cam.zOld = cam.getZ();
+            cam.setYRot(cy);
+            cam.setXRot(cp);
+            cam.yRotO = cy;
+            cam.xRotO = cp;
+            if (mc.getCameraEntity() != cam) mc.setCameraEntity(cam);
+            return true;
         }
 
         /** Pra onde a câmera sai dele: atrás do corpo (yaw do corpo + o ângulo), inclinada pra cima p graus. */

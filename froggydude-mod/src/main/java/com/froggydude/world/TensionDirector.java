@@ -668,8 +668,14 @@ public final class TensionDirector {
         return put >= 6;
     }
 
+    /** (v0.7.117) A regra mobGriefing desligada: ninguém mexe nos blocos, nem ele nos sinais. */
+    private static boolean mayTouch(ServerLevel level) {
+        return level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+    }
+
     /** Uma tocha dela, longe da vista, se apaga (some com uma fumacinha). */
     private static boolean torchOut(ServerLevel level, FroggyWorldData data, ServerPlayer prey, RandomSource r) {
+        if (!mayTouch(level)) return false;
         BlockPos center = prey.blockPosition();
         List<BlockPos> torches = new ArrayList<>();
         for (BlockPos p : findBlocks(level, center, 24, 8, st -> st.is(Blocks.TORCH) || st.is(Blocks.WALL_TORCH))) {
@@ -688,6 +694,7 @@ public final class TensionDirector {
 
     /** A porta que ela fechou (ou uma da casa dela), longe da vista, aparece aberta: range. */
     private static boolean openDoor(ServerLevel level, FroggyWorldData data, ServerPlayer prey, RandomSource r) {
+        if (!mayTouch(level)) return false;
         PreyStudy st = study(data, prey);
         List<BlockPos> doors = new ArrayList<>();
         BlockPos last = st.lastDoor(level.dimension().location().toString());
@@ -753,6 +760,7 @@ public final class TensionDirector {
 
     /** Uma placa "I SEE YOU" (letra vermelha que brilha no escuro), perto da casa dela ou no caminho, longe da vista. */
     private static boolean placard(ServerLevel level, FroggyWorldData data, ServerPlayer prey, RandomSource r) {
+        if (!mayTouch(level)) return false;
         PreyStudy st = study(data, prey);
         BlockPos home = st.home(level.dimension().location().toString());
         List<BlockPos> tries = new ArrayList<>();

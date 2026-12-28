@@ -78,7 +78,7 @@ minecraft {
                 property 'froggydude.cineTest', 'true'
             }
             // (v0.7.107) o teste do Lookout3D jogando (cinetest RunScene)
-            ['runTicks', 'runMobs', 'runShield', 'runPose', 'runFar', 'runSenses', 'runHud', 'runAt', 'runKit', 'runUntil', 'runNether', 'runNetherAt', 'runWarped', 'runSmelt', 'runBeds', 'runLostPortal', 'runFull', 'runFroggy', 'runEnd', 'runWorn', 'runFilm', 'runNoStride', 'runBack'].each { k ->
+            ['runTicks', 'runMobs', 'runShield', 'runPose', 'runFar', 'runSenses', 'runHud', 'runAt', 'runKit', 'runUntil', 'runNether', 'runNetherAt', 'runWarped', 'runSmelt', 'runBeds', 'runLostPortal', 'runFull', 'runFroggy', 'runEnd', 'runWorn', 'runFilm', 'runNoStride', 'runBack', 'runDragon', 'runDragonBeds', 'runDragonLife', 'runGun', 'runGunNow', 'gunYaw'].each { k ->
                 if (project.hasProperty(k)) property "froggydude.${k}", project.property(k)
             }
             // Entrar com outro nome (ex.: -PplayerName=FroggyDudeMC pro easter egg, ver client.EasterEgg)
@@ -203,6 +203,7 @@ tasks.named('processResources', ProcessResources).configure {
             geckolib_version: geckolib_version,
     ]
     inputs.properties replaceProperties
+    filteringCharset = 'UTF-8' // sem isso, numa máquina que não é UTF-8 a descrição do mod sai "vÃ­deos"
 
     filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
         expand replaceProperties + [project: project]

@@ -17,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -63,7 +64,11 @@ public final class HuntCamera {
     /** Desde quando ele não aparece no mundo do cliente (atravessando o portal). */
     private static float gone = -1F;
 
-    private enum Shot { FROG_FACE, PREY_FACE, PREY_EYES, FROG_EYES, SIDE, GROUND, HERO_FROG, HERO_PREY, FOLLOW }
+    private enum Shot { FROG_FACE, PREY_FACE, PREY_EYES, FROG_EYES, SIDE, GROUND, HERO_FROG, HERO_PREY, FOLLOW, GUN, GUN_BACK }
+
+    /** Os planos da escopeta, por parte (e o de reserva, se o lugar não deixa). */
+    private static final Shot[][] GUN_CUTS = {{Shot.GUN, Shot.HERO_PREY}, {Shot.GUN_BACK, Shot.SIDE}, {Shot.GUN, Shot.HERO_PREY}, {Shot.GUN_BACK, Shot.SIDE}, {Shot.GUN, Shot.PREY_FACE}};
+    private static int gunPart = -1;
 
     /**
      * O que está acontecendo: nada pra mostrar (a câmera de sempre), o sapo acabou de surgir, a perseguição (uma tomada só,
@@ -185,7 +190,84 @@ public final class HuntCamera {
             calm = false;
             return;
         }
+        EnderDragon dragon = null;
+        for (EnderDragon d : mc.level.getEntitiesOfClass(EnderDragon.class, prey.getBoundingBox().inflate(110D))) if (!d.isRemoved()) dragon = d;
+        if (dragon != null) {
+            View v = withDragon(mc, prey, dragon, partial, now);
+            if (v != null) {
+                calm = false;
+                put(mc, filmCam, v, now);
+                return;
+            }
+        }
+        dragonAt = -100F;
         calmly(mc, filmCam, prey, partial, now);
+    }
+
+    /** O ângulo em volta dele (graus), a distância, a altura e pra onde a câmera aponta na luta do dragão; e quando foi. */
+    private static float dragonAng, dragonAt = -100F;
+    private static double dragonDist, dragonUp;
+    @Nullable
+    private static Vec3 dragonDir;
+
+    /**
+     * A luta com o dragão (LM: a câmera cortava o bicho na hora boa): baixa, atrás dele, do lado contrário do dragão, olhando
+     * pra cima: ele embaixo, o dragão atrás e por cima dele. Uma tomada só, girando devagar.
+     */
+    @Nullable
+    private static View withDragon(Minecraft mc, LivingEntity prey, EnderDragon dragon, float partial, float now) {
+        Vec3 head = prey.getPosition(partial).add(0D, prey.getBbHeight() * 0.87D, 0D);
+        Vec3 beast = dragon.getPosition(partial);
+        boolean close = beast.distanceTo(head) < 28D;
+        // de perto o meio é entre a cabeça e o corpo dele (as asas aparecem); voando, o corpo
+        Vec3 face = beast.add(dragon.head.position().subtract(dragon.position()));
+        Vec3 mark = close ? beast.add(face).scale(0.5D).add(0D, 1.5D, 0D) : beast.add(0D, 1D, 0D);
+        Vec3 off = head.subtract(mark).multiply(1D, 0D, 1D);
+        if (off.lengthSqr() < 1D) return null;
+        float base = (float) (Mth.atan2(off.z, off.x) * Mth.RAD_TO_DEG);
+        boolean first = now < dragonAt || now - dragonAt > 20F || dragonDir == null;
+        float dt = first ? 0F : Mth.clamp(now - dragonAt, 0F, 3F);
+        float want = base;
+        double wantDist = 0D, wantUp = 0D, best = -1.0E9D;
+        for (float turn : new float[] {24F, -24F, 48F, -48F, 80F, -80F, 5F}) {
+            for (double dist : new double[] {5.4D, 4.2D, 3.1D}) {
+                for (double up : new double[] {-0.5D, 0.3D, 1.2D}) {
+                    Vec3 pos = around(head, base + turn, dist, up);
+                    if (!clear(mc, head, pos, null)) continue;
+                    double sc = dist * 0.5D - up * 0.5D - Math.abs(turn) * 0.02D;
+                    if (!first) sc -= Math.abs(Mth.wrapDegrees(base + turn - dragonAng)) * 0.03D;
+                    if (sc > best) {
+                        best = sc;
+                        want = base + turn;
+                        wantDist = dist;
+                        wantUp = up;
+                    }
+                }
+            }
+        }
+        if (best < -1.0E8D) return null;
+        if (first) {
+            dragonAng = want;
+            dragonDist = wantDist;
+            dragonUp = wantUp;
+        }
+        dragonAt = now;
+        dragonAng += Mth.clamp(Mth.wrapDegrees(want - dragonAng), -3.5F * dt, 3.5F * dt);
+        dragonDist += (wantDist - dragonDist) * Math.min(1D, dt * 0.1D);
+        dragonUp += (wantUp - dragonUp) * Math.min(1D, dt * 0.1D);
+        Vec3 pos = around(head, dragonAng, dragonDist, dragonUp);
+        if (!clear(mc, head, pos, null)) { // uma quina no caminho: chega mais perto dele
+            HitResult hit = mc.level.clip(new ClipContext(head, pos, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
+            double room = hit.getType() == HitResult.Type.MISS ? dragonDist : hit.getLocation().distanceTo(head) - 0.3D;
+            if (room < 1D) return null;
+            pos = head.add(pos.subtract(head).normalize().scale(room));
+        }
+        Vec3 him = head.subtract(0D, 0.4D, 0D).subtract(pos).normalize(), it = mark.subtract(pos).normalize();
+        // os dois no quadro: ele embaixo, o dragão em cima; longe demais um do outro, ele manda e o dragão só puxa a câmera
+        double pull = him.dot(it) > 0.45D ? 0.5D : 0.22D;
+        Vec3 aim = him.scale(1D - pull).add(it.scale(pull)).normalize();
+        dragonDir = first ? aim : dragonDir.add(aim.subtract(dragonDir).scale(Math.min(1D, dt * 0.16D))).normalize();
+        return new View(pos, pos.add(dragonDir.scale(6D)), close ? 80F : 72F, 0F);
     }
 
     /** Sem caçada: atrás dele, uma tomada só, girando devagar em volta quando algo tapa. */
@@ -227,6 +309,12 @@ public final class HuntCamera {
     @SubscribeEvent
     public static void onHand(RenderHandEvent event) {
         if (filming()) event.setCanceled(true);
+    }
+
+    /** O corpo de quem filma vai junto da câmera, voando: não aparece no quadro. */
+    @SubscribeEvent
+    public static void onRenderPlayer(net.minecraftforge.client.event.RenderPlayerEvent.Pre event) {
+        if (filming() && event.getEntity() == Minecraft.getInstance().player) event.setCanceled(true);
     }
 
     @SubscribeEvent
@@ -300,6 +388,13 @@ public final class HuntCamera {
         } else if (now >= endAt && !soon && b != Beat.CHASE && !(move == 0 && b == Beat.HIT)) {
             cut = true;
         }
+        // a escopeta tem os planos certos: ele sacando, a língua por trás do ombro dele, o giro da arma, o tiro que joga o sapo longe, e ele engatilhando
+        int part = move != LookoutHeld.SHOTGUN || b != Beat.HIT ? -1 : t < 20F ? 0 : t < 45F ? 1 : t < 67F ? 2 : t < 90F ? 3 : 4;
+        if (part >= 0) {
+            cut = shot == null || part != gunPart;
+            face = false;
+        }
+        gunPart = part;
         // no golpe o desenho sai do lugar da criatura (o sapo jogado longe): o jogo achava que ele estava fora da tela e não
         // desenhava, e a câmera filmava a parede
         frog.noCulling = prey.noCulling = b != Beat.QUIET;
@@ -309,7 +404,7 @@ public final class HuntCamera {
         }
         for (int tries = 0; tries < 14; tries++) {
             if (cut) {
-                shot = pick(b, frogHits, strike || n == 0, face, tries);
+                shot = part >= 0 && tries < 4 ? GUN_CUTS[part][tries / 2] : pick(b, frogHits, strike || n == 0, face, tries);
                 side = RNG.nextBoolean() ? 1F : -1F;
                 dutch = (RNG.nextFloat() * 2F - 1F) * (b == Beat.HIT ? 5F : 2F);
                 cutAt = now;
@@ -337,7 +432,7 @@ public final class HuntCamera {
             if (inside || v != null && crowded(mc, v.pos, v.aim, shot == Shot.PREY_EYES ? prey : shot == Shot.FROG_EYES ? frog : null,
                     switch (shot) {
                         case FROG_FACE, HERO_FROG, PREY_EYES -> frog;
-                        case PREY_FACE, HERO_PREY, FROG_EYES, FOLLOW -> prey;
+                        case PREY_FACE, HERO_PREY, FROG_EYES, FOLLOW, GUN, GUN_BACK -> prey;
                         default -> null;
                     }) && !(shot == Shot.SIDE || shot == Shot.GROUND) || v != null && (shot == Shot.SIDE || shot == Shot.GROUND) && hugged(mc, v.pos, prey, frog)) v = null;
             if (v != null) {
@@ -417,6 +512,7 @@ public final class HuntCamera {
             default -> windup ? (frogHits ? new float[] {2F, 0F, 1F, 0F, 4F, 0F, 3F, 0F, 0F} : new float[] {0F, 1F, 0F, 1F, 4F, 0F, 0F, 3F, 0F})
                     : frogHits ? new float[] {2F, 2F, 2F, 0F, 5F, 1F, 1F, 0F, 0F} : new float[] {2F, 1F, 0F, 1F, 5F, 1F, 0F, 2F, 0F};
         };
+        w = java.util.Arrays.copyOf(w, Shot.values().length); // (o plano da escopeta não entra no sorteio)
         float sum = 0F;
         for (Shot s : Shot.values()) {
             if (b != Beat.SIGHT && LAST.contains(s) && tries < 6) w[s.ordinal()] = 0F;
@@ -491,6 +587,23 @@ public final class HuntCamera {
                 Vec3 pos = pp.subtract(u.scale(Math.min(1.5D, 0.9D + sep * 0.2D))).add(r.scale(1.6D)).add(0D, 0.35D, 0D);
                 // (a mira entre a cabeça e o peito: abaixado no golpe, só a cabeça deixava a tela no céu)
                 return clear(mc, ph.at, pos, frog) ? new View(pos, ph.at.lerp(pp.add(0D, 0.9D, 0D), 0.4D), 74F - push, dutch) : null;
+            }
+            case GUN -> { // a escopeta: de perto, na frente e do lado esquerdo dele (o lado aberto quando ele mira)
+                Vec3 left = new Vec3(-u.z, 0D, u.x), aim = pp.add(0D, 1.4D, 0D).subtract(u.scale(0.35D));
+                for (int k = 0; k < 2; k++) {
+                    Vec3 pos = pp.subtract(u.scale(1.75D)).add(left.scale(k == 0 ? 1.75D : -1.75D)).add(0D, 1.75D, 0D);
+                    if (clear(mc, ph.at, pos, frog)) return new View(pos, aim, 68F - push, 0F);
+                }
+                return null;
+            }
+            case GUN_BACK -> { // por trás do ombro direito dele, como no vídeo: o sapo com a língua inteira no quadro; e depois voando pra longe
+                Vec3 left = new Vec3(-u.z, 0D, u.x);
+                Vec3 aim = gunPart == 1 ? pp.lerp(fp, 0.8D).add(0D, 2.7D, 0D) : fp.add(0D, 1.1D, 0D);
+                for (int k = 0; k < 2; k++) {
+                    Vec3 pos = pp.add(u.scale(1.6D)).add(left.scale(k == 0 ? -1.45D : 1.45D)).add(0D, gunPart == 1 ? 1.75D : 2.1D, 0D);
+                    if (clear(mc, ph.at, pos, frog)) return new View(pos, aim, 78F - push, 0F);
+                }
+                return null;
             }
             case FOLLOW -> {
                 return follow(mc, prey, pp, u, fh, since == 0F, now);

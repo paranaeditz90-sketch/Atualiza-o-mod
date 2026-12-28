@@ -59,7 +59,7 @@ public final class LookoutPoseFx {
 
     private static final String ENTITY = "com.pkfl.lookout3d.entity.LookOutEntity";
     /** Os ossos mexidos e o quanto (graus) foi somado em cada eixo, pra devolver certinho. */
-    private static final String[] BONES = {"rightArm", "waist", "leftLeg", "rightLeg", "leftArm"};
+    private static final String[] BONES = {"rightArm", "waist", "leftLeg", "rightLeg", "leftArm", "head2"};
     private static final float[][] ADDED = new float[BONES.length][3];
     private static boolean applied;
     private static boolean broken;
@@ -99,15 +99,19 @@ public final class LookoutPoseFx {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         float partial = event.getPartialTick();
-        float swing = 0F, crouch = 0F, block = 0F;
+        float swing = 0F, crouch = 0F, block = 0F, hands = Float.NaN;
         for (Entity e : mc.level.entitiesForRendering()) {
             if (!(e instanceof LivingEntity le) || !ENTITY.equals(e.getClass().getName())) continue;
             float a = le.getAttackAnim(partial);
             if (a > swing) swing = a;
             if (e.isShiftKeyDown()) crouch = 1F;
             if (blocking(le)) block = 1F;
+            float c = LookoutGun.clockOf(le, partial);
+            if (c >= 0F && c < LookoutGun.END) hands = c;
         }
-        if (swing <= 0F && crouch <= 0F && block <= 0F) return;
+        LookoutGun.clock = hands;
+        boolean gun = LookoutGun.inHands();
+        if (swing <= 0F && crouch <= 0F && block <= 0F && !gun) return;
         if (!init()) return;
         // o balanço do braço do jogador (HumanoidModel.setupAttackAnimation), em graus
         float f1 = 1F - swing;
@@ -122,7 +126,73 @@ public final class LookoutPoseFx {
         // defendendo: o braço esquerdo vai pra frente do peito, onde o escudo fica (o escudo levantado é desenhado preso
         // no corpo, não no braço: o balanço da caminhada do modelo dele entortava o escudo quando ele andava pra trás)
         if (block > 0F) add(4, SIGN * 45F, 0F, 0F);
+        if (gun) { // mirando: o tronco de lado, a cabeça continua no alvo, e os braços do modelo somem (LookoutGun desenha os dobrados)
+            add(1, LookoutGun.lean(), LookoutGun.twist(), 0F);
+            add(5, LookoutGun.head(), -LookoutGun.twist(), 0F);
+            hideArms();
+        }
         applied = true;
+    }
+
+    @Nullable
+    private static java.util.List<Object[]> hidden;
+    private static final java.util.Map<String, java.util.List<float[]>> ARM = new java.util.HashMap<>();
+    @Nullable
+    private static Field quadsOf, dataOf;
+
+    @SuppressWarnings("unchecked")
+    private static java.util.List<Object> quadsOf(String bone) throws ReflectiveOperationException {
+        Object b = byName == null ? null : byName.get(bone);
+        if (b == null) return java.util.List.of();
+        if (quadsOf == null) {
+            quadsOf = b.getClass().getDeclaredField("quads");
+            quadsOf.setAccessible(true);
+        }
+        return (java.util.List<Object>) quadsOf.get(b);
+    }
+
+    private static void hideArms() {
+        if (hidden != null) return;
+        for (int i = 0; i < 4; i++) armQuads(i % 2 == 0, i > 1);
+        java.util.List<Object[]> out = new java.util.ArrayList<>();
+        try {
+            for (String n : new String[] {"rightArm", "rightSleeve", "leftArm", "leftSleeve"}) {
+                java.util.List<Object> q = quadsOf(n);
+                if (q.isEmpty()) continue;
+                out.add(new Object[] {q, new java.util.ArrayList<>(q)});
+                q.clear();
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            broken = true;
+        }
+        hidden = out;
+    }
+
+    /** Os lados do braço dele em pixels do corpo (r, u, f e a textura), pro LookoutGun dobrar no cotovelo. */
+    static java.util.List<float[]> armQuads(boolean right, boolean lower) {
+        return ARM.computeIfAbsent((right ? "right" : "left") + (lower ? "Sleeve" : "Arm"), n -> {
+            java.util.List<float[]> out = new java.util.ArrayList<>();
+            try {
+                for (Object q : quadsOf(n)) {
+                    if (dataOf == null) {
+                        dataOf = q.getClass().getDeclaredField("data");
+                        dataOf.setAccessible(true);
+                    }
+                    float[] d = (float[]) dataOf.get(q);
+                    if (d.length != 20) continue;
+                    float[] p = d.clone();
+                    for (int i = 0; i < 4; i++) {
+                        p[i * 5] = d[i * 5] * 16F;
+                        p[i * 5 + 1] = d[i * 5 + 1] * 16F;
+                        p[i * 5 + 2] = -d[i * 5 + 2] * 16F;
+                    }
+                    out.add(p);
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                broken = true;
+            }
+            return out;
+        });
     }
 
     private static boolean blocking(LivingEntity le) {
@@ -153,6 +223,12 @@ public final class LookoutPoseFx {
         for (Entity e : mc.level.entitiesForRendering()) {
             if (!(e instanceof LivingEntity le) || !ENTITY.equals(e.getClass().getName()) || e.isInvisible()) continue;
             ItemStack main = le.getMainHandItem(), off = le.getOffhandItem();
+            LookoutGun.clock = LookoutGun.clockOf(le, partial);
+            if (!Float.isNaN(LookoutGun.clock)) {
+                if (buf == null) buf = mc.renderBuffers().bufferSource();
+                LookoutGun.draw(event.getPoseStack(), event.getCamera().getPosition(), le, partial, buf);
+                if (LookoutGun.inHands()) continue;
+            }
             boolean drawMain = !main.isEmpty() && !disarm(le);
             if (!drawMain && off.isEmpty()) continue;
             if (buf == null) buf = mc.renderBuffers().bufferSource();
@@ -238,7 +314,7 @@ public final class LookoutPoseFx {
 
     /** Um ponto do modelo dele (coordenadas do Blockbench, em pixel) no mundo, com a pose de agora; null = não deu. */
     @Nullable
-    private static Vec3 point(LivingEntity le, float partial, String bone, float x, float y, float z) {
+    static Vec3 point(LivingEntity le, float partial, String bone, float x, float y, float z) {
         try {
             if (worldPoint == null) {
                 worldPoint = Class.forName("com.pkfl.lookout3d.client.rig.RigAnimator", true, LookoutPoseFx.class.getClassLoader())
@@ -275,6 +351,16 @@ public final class LookoutPoseFx {
     public static void onRenderStageEnd(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || !applied) return;
         applied = false;
+        if (hidden != null) {
+            for (Object[] h : hidden) {
+                @SuppressWarnings("unchecked")
+                java.util.List<Object> q = (java.util.List<Object>) h[0];
+                @SuppressWarnings("unchecked")
+                java.util.List<Object> was = (java.util.List<Object>) h[1];
+                if (q.isEmpty()) q.addAll(was);
+            }
+            hidden = null;
+        }
         for (int i = 0; i < BONES.length; i++) {
             float[] r = restOf(BONES[i]);
             if (r != null) for (int k = 0; k < 3 && k < r.length; k++) r[k] -= ADDED[i][k];

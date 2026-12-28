@@ -524,6 +524,7 @@ public final class HeldPose {
         int move = f.heldMove();
         if (move == 0 || move >= 0x40 || f.level().getEntity(f.heldBy()) == null) return false;
         float t = f.heldTime(partial);
+        if (move == com.froggydude.crossover.LookoutHeld.SHOTGUN) return f.getFroggyState() == com.froggydude.entity.FroggyState.DUEL && tongueBody(proc, t);
         if (body(move, t) == null) return false;
         float[] v = react(move, t, limbs(move, t));
         set(proc.getBone("right_arm"), v[0], 0F, v[1]);
@@ -532,6 +533,41 @@ public final class HeldPose {
         set(proc.getBone("left_leg"), v[5], 0F, 0F);
         set(proc.getBone("head"), v[6], headTurn(move, t), 0F);
         return true;
+    }
+
+    /**
+     * A língua viva da escopeta: é ele que joga ela (LM 28/12: "como se nem tivesse ação pelo froggydude"). Tudo sai do ângulo dela na boca:
+     * pro alto, ele joga o tronco e a cabeça pra trás; na chicotada, vai todo pra frente. As pernas abertas, os braços soltos, e um tranco
+     * em cada tiro que ela leva.
+     */
+    private static boolean tongueBody(AnimationProcessor<FroggydudeEntity> proc, float t) {
+        float w = ease((t - com.froggydude.crossover.GunTongue.OUT + 2F) / 4F) * (1F - ease((t - com.froggydude.crossover.GunTongue.IN + 3F) / 4F));
+        if (w <= 0F) return false;
+        float up = com.froggydude.crossover.GunTongue.at(t)[1], sway = com.froggydude.crossover.GunTongue.sway(t), hit = 0F;
+        for (int s : com.froggydude.crossover.LookoutHeld.GUN_SHOTS) if (t >= s) hit = Math.max(hit, Math.min(1F, (t - s) / 0.8F) * (1F - ease((t - s - 1F) / 5F)));
+        float back = Mth.clamp((up - 45F) / 55F, -0.8F, 1.1F); // -0,8 = chicoteando pra frente; 1 = jogado pra trás
+        float lean = -17F * back - 9F * hit, whip = Math.max(0F, -back);
+        toward(proc.getBone("waist"), w, lean, -0.55F * sway, 5F * Mth.sin(t * 0.33F + 0.6F));
+        toward(proc.getBone("head"), w, -com.froggydude.crossover.GunTongue.head(t) - lean * 0.6F - 12F * hit, 0.3F * sway, -0.3F * sway);
+        float wave = t * 0.52F;
+        toward(proc.getBone("right_arm"), w, -18F + 26F * Mth.sin(wave) + 48F * whip, 0F, 64F + 15F * Mth.sin(wave + 1.3F) + 24F * hit);
+        toward(proc.getBone("left_arm"), w, -18F + 26F * Mth.sin(wave + 2.6F) + 48F * whip, 0F, -64F - 15F * Mth.sin(wave + 3.6F) - 24F * hit);
+        toward(proc.getBone("right_leg"), w, 9F * back + 6F, 0F, 11F);
+        toward(proc.getBone("left_leg"), w, 9F * back - 8F, 0F, -11F);
+        return true;
+    }
+
+    private static float ease(float x) {
+        x = Mth.clamp(x, 0F, 1F);
+        return x * x * (3F - 2F * x);
+    }
+
+    /** Leva o osso da animação de agora pro ângulo pedido (graus, no sentido do json), o tanto w. */
+    private static void toward(@Nullable CoreGeoBone b, float w, float x, float y, float z) {
+        if (b == null) return;
+        b.setRotX(Mth.lerp(w, b.getRotX(), -x * Mth.DEG_TO_RAD));
+        b.setRotY(Mth.lerp(w, b.getRotY(), -y * Mth.DEG_TO_RAD));
+        b.setRotZ(Mth.lerp(w, b.getRotZ(), z * Mth.DEG_TO_RAD));
     }
 
     /** Graus no sentido do json das animações (o do jogador); o GeckoLib guarda X e Y com o sinal trocado. */

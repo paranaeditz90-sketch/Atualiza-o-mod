@@ -96,6 +96,11 @@ public final class LookoutFilm {
         return null;
     }
 
+    /** (v0.7.117) Morreu filmando (vazio, /kill): o corpo novo leva a marca de onde e como estava, e volta ao renascer. */
+    public static void carry(net.minecraft.world.entity.player.Player from, net.minecraft.world.entity.player.Player to) {
+        if (from.getPersistentData().contains(BACK)) to.getPersistentData().put(BACK, from.getPersistentData().getCompound(BACK));
+    }
+
     /** Para de filmar e volta pro lugar, a dimensão e o modo de antes. */
     public static boolean stop(ServerPlayer p) {
         boolean was = FILMING.remove(p.getUUID()) != null;

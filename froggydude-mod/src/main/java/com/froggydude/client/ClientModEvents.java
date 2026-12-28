@@ -71,6 +71,7 @@ public class ClientModEvents {
             com.froggydude.client.cutscene.CinematicCamera.renderOverlay(gfx, partial, w, h);
             com.froggydude.client.cutscene.DuelCamera.renderOverlay(gfx, partial, w, h); // (v0.7.102)
             JumpscareView.render(gfx, partial, w, h);
+            NoEscapeClient.renderOverlay(gfx, w, h);
         });
     }
 

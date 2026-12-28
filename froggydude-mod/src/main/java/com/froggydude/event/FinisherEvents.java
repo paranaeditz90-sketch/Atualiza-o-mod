@@ -102,7 +102,34 @@ public class FinisherEvents {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && FinisherTracker.isVictim(p) && p.isAlive() && ranAway(p)) {
+            p.getPersistentData().putBoolean(FLED, true);
+        }
         FinisherTracker.clear(event.getEntity());
+    }
+
+    /** (v0.7.117) Saiu do jogo no meio do golpe final: morre quando voltar (antes voltava vivo, com 1 de vida e sem o braço). */
+    private static final String FLED = "FroggyFledFinisher";
+
+    /**
+     * Saiu porque quis? A internet que caiu e o servidor que fechou não contam. Se o jogo travou no mundo de um jogador, o
+     * mundo volta do último salvamento, sem a marca.
+     */
+    private static boolean ranAway(ServerPlayer p) {
+        net.minecraft.network.chat.Component why = p.connection == null ? null : p.connection.connection.getDisconnectedReason();
+        String key = why != null && why.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t ? t.getKey() : "";
+        return !key.equals("disconnect.timeout") && !key.equals("multiplayer.disconnect.server_shutdown");
+    }
+
+    /** Voltou: ele termina o que começou (depois dos 3 s em que o jogo não deixa quem acabou de entrar levar dano). */
+    @SubscribeEvent
+    public static void onReturn(net.minecraftforge.event.TickEvent.PlayerTickEvent event) {
+        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || event.player.tickCount % 20 != 0 || event.player.tickCount < 80
+                || !(event.player instanceof ServerPlayer p) || !p.getPersistentData().contains(FLED)) return;
+        p.getPersistentData().remove(FLED);
+        if (!p.isAlive() || p.isCreative() || p.isSpectator()) return;
+        p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("froggydude.fled_finisher").withStyle(net.minecraft.ChatFormatting.RED));
+        p.hurt(com.froggydude.entity.ai.FroggyFinisherGoal.devoured(p.serverLevel(), com.froggydude.world.FroggyKeeper.find(p.server)), Float.MAX_VALUE);
     }
 
     @SubscribeEvent

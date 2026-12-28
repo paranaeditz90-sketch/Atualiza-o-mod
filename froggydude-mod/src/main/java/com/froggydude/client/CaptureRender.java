@@ -266,6 +266,42 @@ public final class CaptureRender {
         ribbon(vc, poseStack.last(), mouth, c1, c2, end, last[1], W / 2F * (1F - 0.4F * k), light, light);
     }
 
+    /** A mesma fita, mais escura por baixo (medido no vídeo do LM, no sol). */
+    private static final int[][] TONE_LIVE = {{104, 31, 35}, {204, 62, 60}, {246, 96, 90}};
+    private static int[][] tones = TONE;
+
+    /**
+     * A língua viva da escopeta (crossover.GunTongue): um gomo reto por trecho, dobrando nas juntas, como no vídeo. fwd = pra onde o sapo olha
+     * (no chão); a boca no espaço do poseStack, como em draw.
+     */
+    static void drawLive(PoseStack poseStack, MultiBufferSource buffers, Vector3f mouth, Vec3 fwd, float[][] p, int light) {
+        VertexConsumer vc = buffers.getBuffer(RenderType.entityCutoutNoCull(WHITE));
+        Vec3 from = new Vec3(mouth.x, mouth.y, mouth.z);
+        Vector3f side = new Vector3f((float) fwd.z, 0F, (float) -fwd.x), prev = new Vector3f(mouth), u = new Vector3f(), v = new Vector3f(), w = new Vector3f();
+        int n = p.length - 1;
+        tones = TONE_LIVE;
+        for (int i = 0; i < n; i++) {
+            Vec3 e = com.froggydude.crossover.GunTongue.world(from, fwd, p[i + 1]);
+            Vector3f to = new Vector3f((float) e.x, (float) e.y, (float) e.z);
+            u.set(to).sub(prev);
+            float len = u.length();
+            if (len > 1.0E-4F) {
+                u.div(len);
+                w.set(side).sub(u.x * side.dot(u), u.y * side.dot(u), u.z * side.dot(u));
+                if (w.lengthSquared() < 1.0E-6F) w.set(0F, 0F, 1F);
+                w.normalize();
+                w.cross(u, v);
+                float s = i / (float) (n - 1), hw = 0.14F + 0.03F * s, ht = 0.058F - 0.012F * s; // (LM 28/12: "ficou extremamente grossa")
+                box(vc, poseStack.last(), prev, u, v, w, i == 0 ? -0.12F : -0.05F, len + 0.05F, -ht, ht, -hw, hw, 2, light);
+                if (i == n - 1) { // a ponta fechada
+                    quad(vc, poseStack.last(), prev, v, -ht, ht, w, -hw, hw, u, len + 0.05F, TONE_LIVE[1], light);
+                }
+            }
+            prev.set(to);
+        }
+        tones = TONE;
+    }
+
     private static void bezier(Vector3f p0, Vector3f p1, Vector3f p2, Vector3f p3, float t, Vector3f out) {
         float a = 1F - t;
         float b0 = a * a * a, b1 = 3F * a * a * t, b2 = 3F * a * t * t, b3 = t * t * t;
@@ -306,12 +342,12 @@ public final class CaptureRender {
             float w0 = part == 0 ? wLo : part == 1 ? c1 : c2, w1 = part == 0 ? c1 : part == 1 ? c2 : wHi;
             int shift = part == 1 ? 0 : 1;
             // em cima e embaixo da fita (a grossura)
-            quad(vc, pose, o, a0, lo0, hi0, aw, w0, w1, at, tHi, TONE[Math.max(0, up - shift)], light);
-            quad(vc, pose, o, a0, lo0, hi0, aw, w0, w1, at, tLo, TONE[Math.max(0, down - shift)], light);
+            quad(vc, pose, o, a0, lo0, hi0, aw, w0, w1, at, tHi, tones[Math.max(0, up - shift)], light);
+            quad(vc, pose, o, a0, lo0, hi0, aw, w0, w1, at, tLo, tones[Math.max(0, down - shift)], light);
         }
         // as duas beiradas de fora (de lado ela não some: aparece uma tirinha)
-        quad(vc, pose, o, a0, lo0, hi0, at, tLo, tHi, aw, wHi, TONE[Math.max(0, tone(aw.x, aw.y, aw.z) - 1)], light);
-        quad(vc, pose, o, a0, lo0, hi0, at, tLo, tHi, aw, wLo, TONE[Math.max(0, tone(-aw.x, -aw.y, -aw.z) - 1)], light);
+        quad(vc, pose, o, a0, lo0, hi0, at, tLo, tHi, aw, wHi, tones[Math.max(0, tone(aw.x, aw.y, aw.z) - 1)], light);
+        quad(vc, pose, o, a0, lo0, hi0, at, tLo, tHi, aw, wLo, tones[Math.max(0, tone(-aw.x, -aw.y, -aw.z) - 1)], light);
     }
 
     /** 2 claro / 1 médio / 0 escuro, pela luz do jogo nos mobs (0,4 + 0,6 x as duas luzes). */

@@ -311,6 +311,15 @@ public class FroggyFinisherGoal extends Goal {
     }
 
     /** Acabou antes da hora (ele morreu, a vítima saiu): se já tinha arrancado algo, ela não sobrevive. */
+    /**
+     * (v0.7.117) Ele sumiu do mundo sem morrer (Pacífico, trocado por outro): a cena acaba e a vítima fica viva. Não tem mais
+     * quem coma ela.
+     */
+    public void vanish() {
+        anyLimb = false;
+        stop();
+    }
+
     private void abort(boolean byDeath) {
         if (done) return;
         done = true;

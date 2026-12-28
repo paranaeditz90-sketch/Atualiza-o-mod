@@ -1,4 +1,4 @@
-# Froggydude - v0.7.116: a caçada ao Lookout3D e a câmera de vídeo (sobre a v0.7.115)
+# Froggydude - v0.7.117: o dragão, a escopeta do Lookout3D e os bugs da caça (sobre a v0.7.116)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,50 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.116) (LM 22/12: "só falta mais ação mesmo, tipo mais luta entre eles", "depois que usa o martelo nem
+O que testar agora (v0.7.117) (LM 28/12: "Acelera a viagem primeiro, depois o dragão"; "tá ótimo. Mas e o froggydude
+atrapalhando? no manhunt não tem pausa para ficar parado olhando"). A luta precisa do mod LookOut3D; os consertos, não:
+- **O Lookout3D mata o dragão e zera o jogo (etapa 6):** `/froggydude lookout zerar` agora vai até o fim. No End ele corre
+  pro meio da ilha, espera o dragão pousar, bate na cabeça dele com a espada (pulando, golpe crítico) e, quando falta pouco
+  pro dragão fugir, explode uma cama na cara dele. Morto o dragão, entra no portal e volta pro mundo normal.
+  - Desvia do sopro roxo, da bola de fogo e do vento das asas. Os cristais ele deixa.
+  - Ajudas nossas: o dragão enxerga ele (o do jogo só enxerga jogador) e pousa mais cedo, em vez de voar minutos à toa.
+- **Com a caçada ligada (`lookout cacada`), o sapo cai em cima dele toda vez que o dragão levanta voo:** 2 ou 3 golpes de
+  cada vez. Quando o sapo larga, o dragão já desce. Enquanto os dois brigam, o dragão fica no ar e não se cura (senão a
+  luta não acabava nunca). Dragão morto, acaba a caçada.
+  - Ninguém fica parado olhando: esperando, ele corre em volta do pilar.
+- **`/froggydude lookout filmar`:** na luta do dragão a câmera fica baixa, atrás dele, com o dragão por cima. Teu personagem
+  não aparece mais voando no quadro.
+- **A escopeta do Lookout3D** (do vídeo "Battle of the FREAKS"; LM 28/12): na caçada ele anda com ela nas costas. Quando está
+  perdendo a briga, no máximo uma vez por onda e nem em toda onda, ele saca. Pra ver sem esperar: **`/froggydude lookout escopeta`**
+  com a caçada ligada (ele saca no próximo golpe em que tiver espaço).
+  - Três tiros seguidos na língua do sapo. Ela é imune: a ponta estoura, encolhe e cresce de novo, sem parar de se mexer.
+  - Ele gira a arma na mão, o sapo dá o bote e leva o último tiro no corpo: voa longe (uns 10 a 20 blocos), mole, e fica caído.
+  - Tira quase metade da vida do sapo, mas nunca mata. Na luta do dragão ele não usa (o sapo ia parar no vazio).
+  - O som do tiro sai junto com o clarão. Com `lookout filmar`, a câmera fica atrás do ombro dele, como no vídeo.
+  - No celular: conferir se a arma e a língua aparecem com a cor certa e se o som não atrasa.
+- **`/froggydude manhunt survival [dias]`**: o mesmo que `sobrevivencia`, pra quem joga em inglês.
+
+Consertos (uma caça aos bugs de ponta a ponta no mod inteiro):
+- **Tela preta presa (grave, já estava na versão do CurseForge):** se o FroggyDude sumia no meio do golpe final (mundo no
+  Pacífico, `/froggydude invocar`, outro mod limpando), a tela ficava preta com o jogador vivo. Agora a cena acaba, a tela
+  volta e o jogador escapa vivo.
+- **Pacífico:** `invocar` e `manhunt` avisam que ele não existe no Pacífico, em vez de dizer que ele chegou.
+- **Servidor dedicado:** o aviso "digite /froggydude manhunt..." só vai pra quem pode usar o comando.
+- **LAN:** um visitante com o jogo mexido conseguia prender no chão quem abriu o mundo. Agora o jogo recusa.
+- Manhunt no meio do golpe final: recusa com aviso (antes começava já perdido).
+- O corte preto do "sem saída" agora aparece (só o silêncio funcionava).
+- Modo invasão: com `mobGriefing` desligado, ele não apaga tocha, não abre porta nem põe placa.
+- A fala de quando ele morre toca no volume das outras e com o tom certo (saía mais baixa e com o tom sorteado); a
+  contorção se ouve a 48 blocos.
+- Filmando e morreu (vazio, `/kill`): ao renascer volta ao modo de antes, não fica no criativo.
+- `/froggydude estudo` em inglês e português; a descrição do mod nos dois idiomas, sem letra trocada.
+- **Caçada: o Lookout3D congelava pra sempre** se o sapo desistisse da briga por falta de espaço com os dois colados (e a caçada
+  parava junto). Agora ele sai correndo. Fechar o mundo no meio de um golpe também não salva mais ele parado.
+- Nos golpes do Lookout3D, o corpo dele às vezes ficava uns 50 graus torto, virado pro lado errado. Agora segue a cabeça.
+- Sair do jogo no meio do golpe final não salva mais: ao voltar, ele termina o que começou. Se foi a internet que caiu ou o servidor
+  que fechou, não conta.
+
+O que tinha pra testar na v0.7.116 (LM 22/12: "só falta mais ação mesmo, tipo mais luta entre eles", "depois que usa o martelo nem
 deveria ficar uivando"; aprovou os dois comandos). Precisa do mod LookOut3D e de um Lookout3D jogando
 (`/froggydude lookout zerar`):
 - **`/froggydude lookout cacada`** (de novo, desliga): o FroggyDude caça o Lookout3D em ondas. A primeira vem 1 minuto depois;

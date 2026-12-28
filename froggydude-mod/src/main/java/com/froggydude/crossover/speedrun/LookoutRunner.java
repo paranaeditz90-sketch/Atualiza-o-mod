@@ -34,6 +34,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.Spider;
 import net.minecraft.world.entity.monster.Witch;
@@ -814,6 +816,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         if (hopWait > 0) hopWait--;
         if (attackWait > 0) attackWait--;
         // preso por um golpe do sapo (LookoutHeld põe NoAI) ou num ato do mod dele (atordoado, rindo...): espera
+        if (objective instanceof SlayDragon sd) sd.dragonTick(); // (o dragão não espera a briga com o sapo acabar)
         why = "ato";
         if (body.isNoAi() || !idleAct()) {
             stopMining();
@@ -845,9 +848,13 @@ public final class LookoutRunner implements RunPlan.Doer {
         if (age % 20 == 0) memory.forget(level, now);
         // derramou a lava da moldura: a água vai antes de qualquer coisa (senão a lava escorre pelo lugar todo); são
         // uns poucos ticks
-        boolean midCast = objective instanceof BuildPortal bp && bp.midCast();
+        boolean midCast = objective instanceof BuildPortal bp && bp.midCast() || objective instanceof SlayDragon sd && sd.busy();
         if (objective instanceof EnterEnd && !inEnd() && touchesEndPortal()) { // antes da lava: ela fica embaixo do portal
             travelToEnd();
+            return;
+        }
+        if (objective instanceof LeaveEnd && inEnd() && touchesEndPortal()) {
+            travelHome();
             return;
         }
         // caiu na lava (o Lookout3D não queima: o mod dele é imune a fogo; o jogador morreria): antes de tudo (menos a
@@ -873,7 +880,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         }
         why = "comendo";
         if (!midCast && eating()) return;
-        if (!midCast) noticeSounds(now);
+        if (!midCast && !(objective instanceof SlayDragon)) noticeSounds(now); // (na luta do dragão tudo é barulho)
         why = "som";
         // ouviu algo que não está vendo: vira a cabeça pra lá sem parar (o jogador mexe a câmera andando; parar 1 s a cada
         // barulho, no Nether barulhento, era metade do tempo parado: LM 17/12, "ele pensa demais parado"). Só o perigo
@@ -1292,7 +1299,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             return false;
         }
         // esperando a próxima leva da gaiola do blaze (até 40 s) ele não está empacado: ela tem o tempo dela
-        if (++wdTicks < (objective instanceof HuntBlazes hb && hb.atSpawner != null ? 1200 : 600)) return false;
+        if (++wdTicks < (objective instanceof SlayDragon ? 3600 : objective instanceof HuntBlazes hb && hb.atSpawner != null ? 1200 : 600)) return false;
         wdTicks = 0;
         think("empacado em \"" + objective.name() + "\": desisti, pensando de novo");
         objective.giveUp(); // o alvo que travou fica de lado (senão o plano manda pro mesmo lugar)
@@ -3770,6 +3777,650 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
         }
         return best;
+    }
+
+    // ------------------------------------------------------------------ (etapa 6) o dragão
+
+    /** Está na luta do dragão, já no meio da ilha (a caçada muda de ritmo: {@code LookoutHunt}). */
+    public boolean dragonFight() {
+        return objective instanceof SlayDragon sd && sd.arrived && level instanceof ServerLevel sl && RunDragon.find(sl) != null;
+    }
+
+    /** No End atrás do dragão (já na luta ou ainda indo pro meio da ilha). */
+    public boolean dragonHunt() {
+        return objective instanceof SlayDragon && inEnd();
+    }
+
+    /** A hora do sapo: o dragão no ar, e já pousou uma vez desde a última briga com o sapo (senão ele não fazia mais nada). */
+    public boolean dragonGap() {
+        if (!dragonFight() || !(level instanceof ServerLevel sl) || !(objective instanceof SlayDragon sd)) return false;
+        if (!sd.landed && age - sd.frogAt < 600) return false;
+        EnderDragon d = RunDragon.find(sl);
+        return d != null && !d.isDeadOrDying() && (RunDragon.in(d, EnderDragonPhase.HOLDING_PATTERN) || RunDragon.in(d, EnderDragonPhase.STRAFE_PLAYER)
+                || RunDragon.in(d, EnderDragonPhase.LANDING_APPROACH) || RunDragon.in(d, EnderDragonPhase.TAKEOFF));
+    }
+
+    @Override
+    public boolean dragonDead() {
+        return level instanceof ServerLevel sl && inEnd() && RunDragon.dead(sl);
+    }
+
+    @Override
+    public Objective slayDragon() {
+        return new SlayDragon();
+    }
+
+    @Override
+    public Objective leaveEnd() {
+        return new LeaveEnd();
+    }
+
+    /** Onde ele fica (os pés), pra que lado, e a cama: o pé dela a 2 blocos e a cabeceira (que explode) a 3. */
+    private record BedSpot(BlockPos stand, Direction dir, int up) {
+        BlockPos cover() {
+            return stand.relative(dir);
+        }
+
+        /** up = 1: em cima de um bloco (mais perto da cabeça do dragão: 65 de dano em vez de 50). */
+        BlockPos foot() {
+            return stand.relative(dir, 2).above(up);
+        }
+
+        BlockPos head() {
+            return stand.relative(dir, 3).above(up);
+        }
+    }
+
+    /**
+     * O dragão: espera de longe ele pousar (descendo, ele roda em volta do pilar varrendo tudo com a cabeça e as asas), corre
+     * até a cabeça dele e bate com a espada; quando falta pouco pros 50 de dano que fazem ele fugir (o jogo), explode uma
+     * cama na cara dele e, se der tempo, outra enquanto ele levanta voo. Um bloco na frente segura a explosão. Com pouca vida,
+     * vai direto nas camas. Os cristais ele deixa (LM: arco só se achar um).
+     * (Medido nos testes de 28/12: só com camas, 2 por pouso dão 100 de dano; o dragão recupera uns 30 até voltar.)
+     */
+    private final class SlayDragon implements Objective {
+        final RunDragon eyes = new RunDragon();
+        @Nullable
+        Trek trek;
+        @Nullable
+        BedSpot spot;
+        /** A cama já posta no chão (a explosão espera a cabeça do dragão). */
+        @Nullable
+        BedSpot placed;
+        /** O dragão já pousou depois da última briga com o sapo; e quando ela foi. */
+        boolean landed = true;
+        int frogAt;
+        /** O dano mínimo da cama pra valer: 40; sem lugar assim, aceita 26. */
+        double least = 40D;
+        int sincePlaced, sinceBoom = 99, sinceAct, beds, cuts, dodge, wallTries, sinceUp = 99, noReach;
+        /** Quanto ele já apanhou neste pouso (passou de 50, vai embora) e a vida dele no tick de antes. */
+        float sat, lastLife = -1F;
+        final Set<Long> eaten = new HashSet<>();
+        /** O corpo do dragão pousado (cabeça, pescoço, tronco): quebra o bloco em que encosta (no teste, 5 camas em meio segundo). */
+        List<net.minecraft.world.phys.AABB> flesh = List.of();
+
+        private boolean touchesHim(BlockPos p) {
+            if (eaten.contains(p.asLong())) return true;
+            var cell = new net.minecraft.world.phys.AABB(p);
+            for (var b : flesh) if (b.intersects(cell)) return true;
+            return false;
+        }
+        /** A cama que ficou no lugar errado (o dragão pousou virado pra outro lado): busca de volta quando ele voar. */
+        @Nullable
+        BlockPos leftBed;
+        @Nullable
+        Vec3 dodgeTo;
+        boolean arrived;
+
+        @Override
+        public String name() {
+            return "o dragão (camas " + inv.count(st -> st.is(ItemTags.BEDS)) + ")";
+        }
+
+        /** Com a cama na mão ou no chão e o dragão em cima: nada de comer nem de olhar pro lado. */
+        boolean busy() {
+            EnderDragon d = level instanceof ServerLevel sl ? RunDragon.find(sl) : null;
+            return arrived && d != null && (RunDragon.sitting(d) || RunDragon.in(d, EnderDragonPhase.LANDING) || sinceBoom < 30);
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            wings = List.of();
+            if (!inEnd() || !(level instanceof ServerLevel sl)) return false;
+            EnderDragon d = RunDragon.find(sl);
+            if (d == null && RunDragon.dead(sl)) return true;
+            BlockPos perch = RunDragon.perch(sl);
+            Vec3 mid = Vec3.atBottomCenterOf(perch);
+            sincePlaced++;
+            sinceBoom++;
+            sinceAct++;
+            if (verbose && d != null && !RunDragon.in(d, EnderDragonPhase.HOLDING_PATTERN) && !RunDragon.in(d, EnderDragonPhase.STRAFE_PLAYER)
+                    && d.position().distanceToSqr(mid) < 40D * 40D) {
+                Vec3 h = d.head.position().subtract(mid);
+                System.out.println(String.format(java.util.Locale.ROOT, "[VOO] %d %s cabeça %.2f %.2f %.2f corpo a %.1f vida %.0f", age,
+                        d.getPhaseManager().getCurrentPhase().getPhase(), h.x, h.y, h.z, d.position().distanceTo(mid), d.getHealth()));
+            }
+            if (verbose && sinceBoom <= 40 && sinceBoom % 4 == 0 && d != null) {
+                System.out.println(String.format(java.util.Locale.ROOT, "[DRAGAO] %d +%d %s cabeça a %.1f, vida %.0f, cama %s", age, sinceBoom,
+                        d.getPhaseManager().getCurrentPhase().getPhase(), d.head.position().distanceTo(body.position()), d.getHealth(), placed != null));
+            }
+            double far = Math.sqrt(sqr(mid.x - body.getX()) + sqr(mid.z - body.getZ()));
+            if (far > 40D || trek != null) {
+                arrived = false;
+                if (trek == null) {
+                    trek = new Trek(perch);
+                    think("indo pro meio da ilha: uns " + Math.max(10, Math.round(far / 10D) * 10) + " blocos");
+                }
+                Boolean r = trek.tick(AWAY + 2D);
+                if (r == null) return null;
+                trek = null;
+                if (r == Boolean.FALSE) {
+                    rest = 20;
+                    return false;
+                }
+            }
+            if (d == null) { // ainda não apareceu (o jogo cria quando o meio da ilha carrega)
+                think("procurando o dragão");
+                lookAround();
+                return null;
+            }
+            if (!arrived) {
+                arrived = true;
+                spot = null;
+            }
+            if (RunDragon.in(d, EnderDragonPhase.DYING) || d.isDeadOrDying()) {
+                think("matei o dragão!");
+                stopMoving();
+                lookAt(d.position(), 20F);
+                return null;
+            }
+            boolean sitting = RunDragon.sitting(d), leaving = RunDragon.in(d, EnderDragonPhase.TAKEOFF);
+            if (placed != null && !(level.getBlockState(placed.head()).getBlock() instanceof net.minecraft.world.level.block.BedBlock)) {
+                if (verbose) System.out.println("[DRAGAO] " + age + " a cama sumiu em " + placed.head().toShortString());
+                eaten.add(placed.head().asLong()); // o corpo do dragão quebra o que encosta: ali não põe de novo
+                placed = spot = null;
+            }
+            int left = inv.count(st -> st.is(ItemTags.BEDS));
+            wings = sitting ? RunDragon.wings(d) : List.of();
+            flesh = RunDragon.flesh(d);
+            Vec3 head = d.head.position();
+            if (sitting || leaving && sinceUp < 24 && head.distanceTo(body.position()) < 12D) {
+                if (placed != null) return waitAndBlow(d, sitting);
+                boolean strong = body.getHealth() > body.getMaxHealth() * 0.4F;
+                if (sitting && hunter == null) landed = true;
+                // a espada até perto dos 50: a cama fecha a conta e é a que manda ele embora
+                // (não alcança em 2 s, no meio das crateras: vai de cama. No teste ele ficou 1 min embaixo da cabeça, sem bater)
+                if (sitting && strong && sat < 42F && noReach < 40 || sitting && left == 0 && canSword()) return swordAt(d);
+                if (left > 0 && (sitting || sinceUp < 10)) return putBed(d, head);
+            }
+            if (!sitting && !leaving) {
+                sat = 0F;
+                noReach = 0;
+                eaten.clear(); // da próxima vez ele pousa virado pra outro lado
+            }
+            spot = null;
+            if (placed != null) { // sobrou no chão: busca depois
+                leftBed = placed.foot();
+                placed = null;
+            }
+            if (dodging()) return null;
+            if (!sitting && !leaving && !RunDragon.in(d, EnderDragonPhase.LANDING) && (collecting() || leftBed != null && fetchBed())) return null;
+            return keepAway(d, perch, far);
+        }
+
+        /** O que corre sempre, até com ele preso num golpe do sapo: o dragão enxergando ele e a conta do que apanhou no pouso. */
+        void dragonTick() {
+            EnderDragon d = level instanceof ServerLevel sl && inEnd() ? RunDragon.find(sl) : null;
+            if (d == null) return;
+            if (RunDragon.in(d, EnderDragonPhase.DYING) || d.isDeadOrDying()) {
+                com.froggydude.crossover.LookoutHunt.dragonDown();
+                return;
+            }
+            // enquanto o sapo está em cima dele, o dragão fica no ar e não se cura (os dois juntos: a luta não acabava nunca)
+            // o caminho passa por fora do sopro (senão ele entrava, saía, entrava de novo); com o dragão pousado, a cabeça vale o risco
+            breath = RunDragon.sitting(d) || inBreath(body.blockPosition()) ? List.of() : clouds();
+            eyes.see(d, body, arrived && hunter == null, rng);
+            if (hunter != null && lastLife >= 0F && d.getHealth() > lastLife) d.setHealth(lastLife);
+            if (lastLife >= 0F && d.getHealth() < lastLife) sat += lastLife - d.getHealth();
+            lastLife = d.getHealth();
+            sinceUp = RunDragon.in(d, EnderDragonPhase.TAKEOFF) ? sinceUp + 1 : 0;
+        }
+
+        /** Tem vida pra espada (ela custa uns 2 de vida por golpe; no teste ele parava com 64 e ficava olhando). */
+        private boolean canSword() {
+            return body.getHealth() > body.getMaxHealth() * 0.12F;
+        }
+
+        /** A que distância do pilar ele espera (a cabeça do dragão varre até uns 13 blocos em volta, descendo). */
+        private static final double AWAY = 17D;
+
+        /** Longe do pilar, olhando o dragão, até ele pousar. */
+        @Nullable
+        private Boolean keepAway(EnderDragon d, BlockPos perch, double far) {
+            think(RunDragon.in(d, EnderDragonPhase.LANDING) ? "ele está descendo: esperando pousar" : "de longe, esperando o dragão pousar");
+            if (far < AWAY - 1D) {
+                Boolean r = follow("longe do pilar", new RunPath.Goal() {
+                    @Override
+                    public boolean done(BlockPos f) {
+                        return h(f) <= 0D && !inBreath(f);
+                    }
+
+                    @Override
+                    public double h(BlockPos f) {
+                        return Math.max(0D, AWAY - Math.sqrt(sqr(f.getX() - perch.getX()) + sqr(f.getZ() - perch.getZ()))) * 4.6D;
+                    }
+                });
+                if (r == null) return null;
+                clearPath();
+            }
+            // (LM 28/12: "não tem pausa pra ficar parado olhando") o dragão voando ou descendo: corre em volta do pilar, de olho nele
+            if (round == null || body.blockPosition().distManhattan(round) < 4 || ++roundTicks > 100) {
+                double ang = Math.atan2(body.getZ() - perch.getZ(), body.getX() - perch.getX()) + (roundLeft ? 0.7D : -0.7D);
+                round = perch.offset((int) Math.round(Math.cos(ang) * (AWAY + 2D)), 0, (int) Math.round(Math.sin(ang) * (AWAY + 2D)));
+                roundTicks = 0;
+                if (inBreath(round)) roundLeft = !roundLeft;
+            }
+            Boolean ran = follow("em volta " + round.asLong(), xzGoal(round, 2.5D));
+            if (ran == Boolean.FALSE) roundLeft = !roundLeft; // tapado por ali: pro outro lado
+            if (ran != null) round = null;
+            soundLook = d.head.position();
+            soundLookTicks = 3;
+            return null;
+        }
+
+        @Nullable
+        private BlockPos round;
+        private int roundTicks;
+        private boolean roundLeft;
+
+        /** Vai pro lugar, põe o bloco na frente e a cama (ele está pousado, ou acabou de levantar voo). */
+        @Nullable
+        private Boolean putBed(EnderDragon d, Vec3 head) {
+            if (spot == null || !works(spot) || RunDragon.blast(spot.head().getCenter(), head) < least) {
+                BedSpot was = spot;
+                least = 40D;
+                spot = chooseSpot(head);
+                if (spot == null) {
+                    least = 26D;
+                    spot = chooseSpot(head);
+                }
+                if (spot == null) { // nada: espada; e com pouca vida, corre em volta (parado olhando ele ficou 40 s)
+                    if (RunDragon.sitting(d) && canSword()) return swordAt(d);
+                    think("sem lugar pra cama perto da cabeça dele");
+                    BlockPos perch = RunDragon.perch((ServerLevel) level);
+                    return keepAway(d, perch, Math.sqrt(sqr(perch.getX() + 0.5D - body.getX()) + sqr(perch.getZ() + 0.5D - body.getZ())));
+                }
+                if (!spot.equals(was)) clearPath();
+            }
+            if (!body.blockPosition().equals(spot.stand())) {
+                think("indo pôr a cama na cara do dragão");
+                Boolean r = follow("cama " + spot.stand().asLong(), atGoal(spot.stand()));
+                if (r == Boolean.FALSE) {
+                    gaveUp.add(spot.stand().asLong());
+                    spot = null;
+                }
+                if (r != Boolean.TRUE) return null;
+            }
+            stopMoving();
+            Vec3 at = Vec3.atBottomCenterOf(spot.foot());
+            lookAt(at, 60F);
+            if (sinceAct < 2 || !aimed(at, 35F)) return null; // um clique a cada 2 ticks (o jogador rápido)
+            ItemStack wall = throwaway();
+            // a explosão de antes abriu um buraco: tampa embaixo da cama nova (a cama não fica no ar)
+            if (free(spot.foot().below())) {
+                hold(wall);
+                sinceAct = 0;
+                if (!place(spot.foot().below(), wall)) spot = null;
+                return null;
+            }
+            if (level.getBlockState(spot.cover()).canBeReplaced() && !wall.isEmpty() && wallTries < 4) {
+                wallTries++; // (não deu, ele põe a cama sem o bloco)
+                sinceAct = 0;
+                hold(wall);
+                if (body.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(spot.cover()))) { // o corpo na beirada: um passo pra trás
+                    moveTo(Vec3.atBottomCenterOf(spot.stand()), false);
+                    return null;
+                }
+                place(spot.cover(), wall);
+                return null;
+            }
+            ItemStack bed = inv.first(st -> st.is(ItemTags.BEDS));
+            hold(bed);
+            layBed(spot, bed);
+            sinceAct = 0;
+            placed = spot;
+            sincePlaced = wallTries = 0;
+            think("cama posta");
+            return null;
+        }
+
+        /** A cama está no chão: explode quando a cabeça dele está em cima (e o último dano já passou). */
+        @Nullable
+        private Boolean waitAndBlow(EnderDragon d, boolean sitting) {
+            Vec3 boom = placed.head().getCenter();
+            double hit = RunDragon.blast(boom, d.head.position());
+            if (!inReach(placed.head()) && !inReach(placed.foot())) { // a explosão de antes (ou o dragão) empurrou ele
+                follow("cama " + placed.stand().asLong(), atGoal(placed.stand()));
+                return null;
+            }
+            stopMoving();
+            lookAt(boom, 60F);
+            if (sincePlaced < 4) return null;
+            if (sitting && hit < least - 6D) { // ele virou a cabeça: esta fica, põe outra no lugar certo
+                leftBed = placed.foot();
+                placed = null;
+                spot = null;
+                return null;
+            }
+            // (levantando voo cada tick ele está mais longe: vai a que der; e o jogo não conta dois danos iguais em meio segundo)
+            if (hit < 10D || d.invulnerableTime > 10 && beds > 0 && sinceBoom < 12) return null;
+            // com o bloco na frente a explosão não pega ele; sem o bloco e com pouca vida ele morria junto: larga a cama e vai de
+            // espada (no teste ele ficou 50 s parado do lado da cama posta, com o dragão quase morto)
+            if (body.getHealth() < body.getMaxHealth() * 0.15F && free(placed.cover())) {
+                leftBed = placed.foot();
+                placed = null;
+                return sitting && canSword() ? swordAt(d) : null;
+            }
+            float before = d.getHealth(), mine = body.getHealth();
+            blow(placed);
+            eyes.hit();
+            beds++;
+            if (verbose) {
+                System.out.println("[DRAGAO] " + age + " cama " + beds + ": dragão " + before + " -> " + d.getHealth() + " (conta " + (int) hit
+                        + "), ele " + mine + " -> " + body.getHealth() + ", fase " + d.getPhaseManager().getCurrentPhase().getPhase());
+            }
+            think("cama " + beds + " explodiu na cara do dragão (" + Math.round(d.getHealth()) + " de vida)");
+            placed = null;
+            sinceBoom = 0;
+            return null;
+        }
+
+        /** Chega na cabeça dele pousado e bate com a espada. */
+        @Nullable
+        private Boolean swordAt(EnderDragon d) {
+            ItemStack weapon = inv.bestWeapon();
+            hold(weapon);
+            Vec3 head = d.head.getBoundingBox().getCenter();
+            lookAt(head, 60F);
+            think("batendo na cabeça do dragão");
+            var bite = d.head.getBoundingBox();
+            if (bite.distanceToSqr(body.getEyePosition()) > 2.9D * 2.9D) {
+                if (bite.distanceToSqr(body.getEyePosition()) < 7D * 7D) noReach++; // (correndo até lá não conta)
+                // pelo caminho de verdade (reto, ele parava na beira da cratera das camas)
+                Boolean r = follow("cabeça do dragão " + BlockPos.containing(head).asLong(), new RunPath.Goal() {
+                    @Override
+                    public boolean done(BlockPos f) {
+                        double out = Math.sqrt(sqr(f.getX() + 0.5D - head.x) + sqr(f.getZ() + 0.5D - head.z));
+                        return out >= 1.9D && h(f) <= 0D && !underWings(f);
+                    }
+
+                    @Override
+                    public double h(BlockPos f) {
+                        return Math.max(0D, Math.sqrt(bite.distanceToSqr(new Vec3(f.getX() + 0.5D, f.getY() + 1.62D, f.getZ() + 0.5D))) - 2.5D) * 4.6D;
+                    }
+                });
+                if (r == Boolean.FALSE) noReach += 10;
+                if (r != null) chase(new Vec3(head.x, body.getY(), head.z), false); // já é ali: mais um passinho
+                return null;
+            }
+            noReach = 0;
+            clearPath();
+            body.setSprinting(false);
+            // o golpe crítico do jogador: pula quando a espada está quase pronta e bate caindo (1,5 x)
+            if (attackWait == 5 && body.onGround() && headroom()) body.getJumpControl().jump();
+            boolean rising = !body.onGround() && body.getDeltaMovement().y > 0D;
+            if (attackWait > 0 || rising || !aimed(head, 30F)) return null;
+            boolean crit = !body.onGround();
+            body.swing(InteractionHand.MAIN_HAND, true);
+            double dmg = weapon.isEmpty() ? 1D : 1D + weapon.getAttributeModifiers(EquipmentSlot.MAINHAND)
+                    .get(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE).stream()
+                    .mapToDouble(net.minecraft.world.entity.ai.attributes.AttributeModifier::getAmount).sum();
+            // o dragão só aceita dano de jogador ou de explosão: o golpe dele entra como explosão, com o dano da arma
+            float before = d.getHealth();
+            d.hurt(d.head, level.damageSources().explosion(body, body), (float) (crit ? dmg * 1.5D : dmg));
+            if (crit && level instanceof ServerLevel sl) {
+                sl.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT, head.x, head.y, head.z, 12, 0.4D, 0.4D, 0.4D, 0.3D);
+                sl.playSound(null, body.blockPosition(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.PLAYERS, 1F, 1F);
+            }
+            cuts++;
+            if (verbose) System.out.println("[DRAGAO] " + age + " espada " + cuts + ": dragão " + before + " -> " + d.getHealth() + ", ele " + body.getHealth() + ", neste pouso " + sat);
+            attackWait = RunCombat.cooldownOf(weapon);
+            return null;
+        }
+
+        private boolean works(BedSpot s) {
+            if (touchesHim(s.head()) || touchesHim(s.foot())) return false;
+            return free(s.stand()) && free(s.stand().above()) && !free(s.stand().below())
+                    && free(s.foot()) && free(s.head()) && (!free(s.foot().below()) || fillable(s.foot().below()));
+        }
+
+        /** Dá pra pôr um bloco ali (encostado em outro), e ele tem bloco. */
+        private boolean fillable(BlockPos p) {
+            if (throwawayCount() < 2) return false;
+            for (Direction dir : Direction.values()) if (dir != Direction.UP && !free(p.relative(dir))) return true;
+            return false;
+        }
+
+        private List<net.minecraft.world.entity.AreaEffectCloud> clouds() {
+            return level.getEntitiesOfClass(net.minecraft.world.entity.AreaEffectCloud.class, body.getBoundingBox().inflate(16D, 5D, 16D));
+        }
+
+        /** A poça roxa do dragão em cima desse lugar. */
+        private boolean inBreath(BlockPos p) {
+            for (var c : clouds()) if (sqr(c.getX() - p.getX() - 0.5D) + sqr(c.getZ() - p.getZ() - 0.5D) < sqr(c.getRadius() + 0.8D)) return true;
+            return false;
+        }
+
+        /** Busca de volta a cama que ficou no lugar errado. false = desistiu dela. */
+        private boolean fetchBed() {
+            if (!(level.getBlockState(leftBed).getBlock() instanceof net.minecraft.world.level.block.BedBlock) || gaveUp.contains(leftBed.asLong())) {
+                leftBed = null;
+                return false;
+            }
+            if (inBreath(leftBed)) return false;
+            think("pegando de volta a cama que sobrou");
+            if (!inReach(leftBed)) {
+                Boolean r = follow("cama velha " + leftBed.asLong(), mineGoal(leftBed));
+                if (r == Boolean.FALSE) gaveUp.add(leftBed.asLong());
+                return true;
+            }
+            stopMoving();
+            Boolean m = mine(leftBed);
+            if (m == Boolean.TRUE) collect(leftBed, 60);
+            else if (m == Boolean.FALSE) gaveUp.add(leftBed.asLong());
+            return true;
+        }
+
+        private boolean free(BlockPos p) {
+            BlockState st = level.getBlockState(p);
+            return st.getFluidState().isEmpty() && (st.isAir() || st.canBeReplaced());
+        }
+
+        /** O melhor lugar em volta da cabeça dele: a cama que mais machuca, perto de onde ele está, fora da mordida. */
+        @Nullable
+        private BedSpot chooseSpot(Vec3 head) {
+            BedSpot best = null;
+            double bestScore = 0D;
+            Vec3 me = body.position();
+            BlockPos c = BlockPos.containing(head);
+            for (BlockPos f : BlockPos.betweenClosed(c.offset(-6, -5, -6), c.offset(6, 0, 6))) {
+                if (!free(f) || free(f.below()) || gaveUp.contains(f.asLong()) || underWings(f)) continue;
+                double out = Math.sqrt(sqr(f.getX() + 0.5D - head.x) + sqr(f.getZ() + 0.5D - head.z));
+                if (out < 2.2D) continue; // a cabeça dele machuca quem encosta
+                for (Direction dir : Direction.Plane.HORIZONTAL) {
+                    for (int up = 0; up <= 1; up++) {
+                        BedSpot s = new BedSpot(f.immutable(), dir, up);
+                        double hit = RunDragon.blast(s.head().getCenter(), head);
+                        if (hit < least || !works(s)) continue;
+                        double score = hit * 1.5D - Math.sqrt(me.distanceToSqr(Vec3.atBottomCenterOf(f))) * 6D - (free(s.foot().below()) ? 3D : 0D);
+                        if (score > bestScore) {
+                            bestScore = score;
+                            best = s;
+                        }
+                    }
+                }
+            }
+            return best;
+        }
+
+        /** Sai de cima do sopro roxo e da frente da bola de fogo do dragão. */
+        private boolean dodging() {
+            if (dodgeTo != null && --dodge > 0 && safeAhead(dodgeTo) && body.position().distanceToSqr(dodgeTo) > 1D) {
+                moveTo(dodgeTo, true);
+                return true;
+            }
+            dodgeTo = null;
+            if (inBreath(body.blockPosition())) { // sai pelo caminho de verdade (reto, ele batia na parede da cratera e morria lá dentro)
+                think("saindo do sopro do dragão");
+                var all = clouds();
+                Boolean r = follow("fora do sopro", new RunPath.Goal() {
+                    @Override
+                    public boolean done(BlockPos f) {
+                        return h(f) <= 0D;
+                    }
+
+                    @Override
+                    public double h(BlockPos f) {
+                        double most = 0D;
+                        for (var c : all) most = Math.max(most, c.getRadius() + 1.6D - Math.sqrt(sqr(c.getX() - f.getX() - 0.5D) + sqr(c.getZ() - f.getZ() - 0.5D)));
+                        return most * 4.6D;
+                    }
+                });
+                if (r == Boolean.TRUE) clearPath();
+                return r != Boolean.FALSE;
+            }
+            Vec3 me = body.position();
+            Vec3 bad = null;
+            double reach = 0D;
+            for (var ball : level.getEntitiesOfClass(net.minecraft.world.entity.projectile.DragonFireball.class, body.getBoundingBox().inflate(20D))) {
+                Vec3 v = ball.getDeltaMovement();
+                Vec3 to = me.subtract(ball.position());
+                if (v.lengthSqr() < 1.0E-4D || to.normalize().dot(v.normalize()) < 0.9D) continue;
+                bad = me.add(v.multiply(1D, 0D, 1D).normalize().yRot(rng.nextBoolean() ? 1.4F : -1.4F)); // pro lado, não pra trás
+                reach = 5D;
+            }
+            if (bad == null) return false;
+            Vec3 away = me.subtract(bad).multiply(1D, 0D, 1D);
+            away = away.lengthSqr() < 0.01D ? new Vec3(1D, 0D, 0D) : away.normalize();
+            for (float turn : new float[] {0F, 0.8F, -0.8F, 1.6F, -1.6F}) {
+                Vec3 to = bad.add(away.yRot(turn).scale(reach + 1.5D));
+                to = new Vec3(to.x, me.y, to.z);
+                if (!safeSpot(to)) continue;
+                dodgeTo = to;
+                dodge = 40;
+                clearPath();
+                think("desviando do sopro do dragão");
+                moveTo(to, true);
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /** O vento das asas do dragão pousado: quem passa ali é jogado a 15 blocos (o jogo). Vazio = não tem dragão pousado. */
+    private List<net.minecraft.world.phys.AABB> wings = List.of();
+
+    /** As poças do sopro do dragão por perto, pro caminho passar por fora (vazio = não tem, ou ele já está dentro de uma). */
+    private List<net.minecraft.world.entity.AreaEffectCloud> breath = List.of();
+
+    private boolean nearBreath(BlockPos f) {
+        for (var c : breath) if (!c.isRemoved() && sqr(c.getX() - f.getX() - 0.5D) + sqr(c.getZ() - f.getZ() - 0.5D) < sqr(c.getRadius() + 1.3D)) return true;
+        return false;
+    }
+
+    private boolean underWings(BlockPos f) {
+        if (wings.isEmpty()) return false;
+        var me = new net.minecraft.world.phys.AABB(f.getX() + 0.1D, f.getY(), f.getZ() + 0.1D, f.getX() + 0.9D, f.getY() + 1.9D, f.getZ() + 0.9D);
+        for (var w : wings) if (w.intersects(me)) return true;
+        return false;
+    }
+
+    /** A cama no chão, como o jogador põe: o pé e a cabeceira pra frente. */
+    private void layBed(BedSpot s, ItemStack bed) {
+        if (!(bed.getItem() instanceof BlockItem bi)) return;
+        var facing = BlockStateProperties.HORIZONTAL_FACING;
+        var part = BlockStateProperties.BED_PART;
+        BlockState st = bi.getBlock().defaultBlockState().setValue(facing, s.dir());
+        level.setBlock(s.foot(), st.setValue(part, net.minecraft.world.level.block.state.properties.BedPart.FOOT), 3);
+        level.setBlock(s.head(), st.setValue(part, net.minecraft.world.level.block.state.properties.BedPart.HEAD), 3);
+        SoundType snd = st.getSoundType(level, s.foot(), body);
+        level.playSound(null, s.foot(), snd.getPlaceSound(), SoundSource.BLOCKS, (snd.getVolume() + 1F) / 2F, snd.getPitch() * 0.8F);
+        level.gameEvent(body, GameEvent.BLOCK_PLACE, s.foot());
+        body.swing(InteractionHand.MAIN_HAND, true);
+        bed.shrink(1);
+        save();
+    }
+
+    /** Deitar na cama no End: ela explode (o mesmo que o jogo faz com o jogador). */
+    private void blow(BedSpot s) {
+        body.swing(InteractionHand.MAIN_HAND, true);
+        level.removeBlock(s.head(), false);
+        if (level.getBlockState(s.foot()).getBlock() instanceof net.minecraft.world.level.block.BedBlock) level.removeBlock(s.foot(), false);
+        Vec3 c = s.head().getCenter();
+        level.explode(null, level.damageSources().badRespawnPointExplosion(c), null, c, 5F, true, Level.ExplosionInteraction.BLOCK);
+    }
+
+    /** O dragão morreu e o portal de saída abriu no meio da ilha: pula dentro. */
+    private final class LeaveEnd implements Objective {
+        int jump;
+
+        @Override
+        public String name() {
+            return "indo pro portal de saída";
+        }
+
+        @Override
+        @Nullable
+        public Boolean tick() {
+            if (!inEnd() || !(level instanceof ServerLevel sl)) return true;
+            BlockPos perch = RunDragon.perch(sl), lit = null;
+            double bestD = Double.MAX_VALUE;
+            for (BlockPos p : BlockPos.betweenClosed(perch.offset(-3, -8, -3), perch.offset(3, 0, 3))) {
+                if (!level.getBlockState(p).is(Blocks.END_PORTAL)) continue;
+                double dd = p.distToCenterSqr(body.position());
+                if (dd < bestD) {
+                    bestD = dd;
+                    lit = p.immutable();
+                }
+            }
+            if (lit == null) {
+                think("esperando o portal de saída abrir");
+                if (body.distanceToSqr(Vec3.atCenterOf(perch)) > 20D * 20D) follow("meio da ilha", xzGoal(perch, 10D));
+                else stopMoving();
+                return null;
+            }
+            BlockPos to = lit;
+            if (body.position().distanceToSqr(Vec3.atCenterOf(lit)) > 2.6D * 2.6D) {
+                Boolean r = follow("portal de saída " + lit.asLong(), nearGoal(lit.above(), 1.9D));
+                if (r != Boolean.TRUE) return r;
+            }
+            Vec3 c = Vec3.atCenterOf(to);
+            lookAt(c, 30F);
+            if (body.onGround() && body.horizontalCollision && ++jump > 4) {
+                jump = 0;
+                body.getJumpControl().jump();
+            }
+            body.getMoveControl().setWantedPosition(c.x, c.y, c.z, WALK);
+            return null;
+        }
+    }
+
+    /** O portal de saída: pro começo do mundo normal, como o jogador depois dos créditos. */
+    private void travelHome() {
+        if (!(level instanceof ServerLevel from)) return;
+        ServerLevel over = from.getServer().overworld();
+        think("zerei o jogo!");
+        save();
+        BlockPos spawn = over.getSharedSpawnPos();
+        over.getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.PORTAL, new net.minecraft.world.level.ChunkPos(spawn), 3, spawn);
+        Entity moved = body.changeDimension(over);
+        if (moved == null) {
+            think("o portal de saída não me levou");
+            return;
+        }
+        undoom(moved);
+        LOGGER.debug("[FroggyDude] Lookout3D jogando: zerou, voltou pro mundo normal em {}", moved.blockPosition());
     }
 
     // ------------------------------------------------------------------ (etapa 4) juntar comida
@@ -6799,6 +7450,7 @@ public final class LookoutRunner implements RunPlan.Doer {
 
         @Override
         public boolean avoid(BlockPos feet) {
+            if (underWings(feet) || nearBreath(feet)) return true;
             Long until = avoidUntil.get(feet.asLong());
             return until != null && until > level.getGameTime();
         }
@@ -7397,6 +8049,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         double bestD = Double.MAX_VALUE;
         for (RunMemory.Creature c : memory.recent(now, 60)) {
             if (!c.hostile || !(level.getEntity(c.id) instanceof Mob m) || !m.isAlive()) continue;
+            if (m instanceof EnderDragon) continue; // esse tem plano próprio (SlayDragon)
             if (m instanceof FroggydudeEntity || m.getClass().getName().toLowerCase(java.util.Locale.ROOT).contains("lookout")) {
                 continue;
             }
@@ -7424,7 +8077,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             }
         }
         if (best == null && recent && hurtBy instanceof Mob hm && hm.isAlive() && body.distanceTo(hm) < 16D
-                && !(hm instanceof FroggydudeEntity) && !(hm instanceof Blaze && !(objective instanceof HuntBlazes) && body.distanceTo(hm) > 3.5D)) {
+                && !(hm instanceof FroggydudeEntity) && !(hm instanceof EnderDragon) && !(hm instanceof Blaze && !(objective instanceof HuntBlazes) && body.distanceTo(hm) > 3.5D)) {
             best = hm;
         }
         return best;
@@ -7754,7 +8407,7 @@ public final class LookoutRunner implements RunPlan.Doer {
         // o morro inteiro virava ponte estreita)
         for (int k = 0, deep = overland ? 10 : 5; k < deep; k++) {
             BlockState st = level.getBlockState(q);
-            if (st.getFluidState().is(FluidTags.LAVA) || st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.MAGMA_BLOCK)) {
+            if (st.getFluidState().is(FluidTags.LAVA) || st.is(Blocks.FIRE) && !inEnd() || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.MAGMA_BLOCK)) {
                 return false;
             }
             if (!st.getFluidState().isEmpty() || !st.getCollisionShape(level, q).isEmpty()) return true; // parede, chão, água
@@ -7815,6 +8468,11 @@ public final class LookoutRunner implements RunPlan.Doer {
     /** (LookoutHunt) Quem está caçando ele agora (null = ninguém: volta a jogar). */
     public void hunted(@Nullable LivingEntity h) {
         hunter = h;
+        if (objective instanceof SlayDragon sd) {
+            sd.landed = false;
+            sd.frogAt = age;
+            if (h == null) sd.eyes.frogGone();
+        }
     }
 
     /**
@@ -7856,6 +8514,7 @@ public final class LookoutRunner implements RunPlan.Doer {
             clearPath();
         }
         Vec3 from = evadeFrom;
+        boolean round = dragonFight();
         RunPath.Goal away = new RunPath.Goal() {
             @Override
             public boolean done(BlockPos f) {
@@ -7864,8 +8523,12 @@ public final class LookoutRunner implements RunPlan.Doer {
 
             @Override
             public double h(BlockPos f) {
-                double dx = f.getX() + 0.5D - from.x, dz = f.getZ() + 0.5D - from.z;
-                return Math.max(0D, 38D - Math.sqrt(dx * dx + dz * dz)) * 4.6D;
+                double dx = f.getX() + 0.5D - from.x, dz = f.getZ() + 0.5D - from.z, d = Math.sqrt(dx * dx + dz * dz);
+                if (round) { // na luta do dragão: foge em volta do pilar, sem largar a ilha
+                    double c = Math.sqrt(sqr(f.getX()) + sqr(f.getZ()));
+                    return (Math.max(0D, 16D - d) + Math.max(0D, c - 32D) + Math.max(0D, 13D - c)) * 4.6D;
+                }
+                return Math.max(0D, 38D - d) * 4.6D;
             }
         };
         travelling = true;

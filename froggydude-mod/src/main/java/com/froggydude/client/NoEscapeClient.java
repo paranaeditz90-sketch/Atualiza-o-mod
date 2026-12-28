@@ -8,7 +8,6 @@
 package com.froggydude.client;
 
 import com.froggydude.init.ModEntityTypes;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -66,17 +65,13 @@ public final class NoEscapeClient {
         return true;
     }
 
-    /** Depois de tudo desenhado (antes de ir pra tela): o preto por cima do mundo e do HUD, até abrir a tela de morte. */
-    @SubscribeEvent
-    public static void onRenderTick(TickEvent.RenderTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !black()) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.screen != null) return; // a tela de morte preta já cuida
-        GuiGraphics g = new GuiGraphics(mc, mc.renderBuffers().bufferSource());
-        RenderSystem.disableDepthTest();
-        g.fill(0, 0, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight(), 0xFF000000);
-        g.flush();
-        RenderSystem.enableDepthTest();
+    /**
+     * O preto por cima do mundo e do HUD, até abrir a tela de morte. (v0.7.117) Desenhado junto do HUD, como o preto do golpe
+     * final (ClientModEvents): antes era no fim do quadro, quando o jogo já desfez a posição da tela, e nunca aparecia.
+     */
+    public static void renderOverlay(GuiGraphics g, int w, int h) {
+        if (!black() || Minecraft.getInstance().screen != null) return; // a tela de morte preta já cuida
+        g.fill(0, 0, w, h, 0xFF000000);
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

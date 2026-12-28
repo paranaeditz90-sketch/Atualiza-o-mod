@@ -61,8 +61,15 @@ public final class HeldBlood {
                 d = new float[] {f.heldSerial(), -1F};
                 DONE.put(f.getId(), d);
             }
-            if (t <= d[1]) continue;
             Entity other = mc.level.getEntity(f.heldBy());
+            // o Minecraft perde o giro de quem vira e logo anda (o pacote de posição corta a volta no meio): o corpo dele ficava uns 50
+            // graus torto o golpe inteiro. A cabeça chega certa: o corpo vai com ela (no golpe os dois apontam sempre pro mesmo lado)
+            if (other instanceof net.minecraft.world.entity.LivingEntity l) {
+                l.setYRot(l.yHeadRot);
+                l.yRotO = l.yBodyRotO = l.yHeadRotO;
+                l.yBodyRot = l.yHeadRot;
+            }
+            if (t <= d[1]) continue;
             hits(f, other, move, d[1], t);
             d[1] = t;
         }
@@ -101,6 +108,13 @@ public final class HeldBlood {
                     if (!in(hs[i], from, to)) continue;
                     boolean last = i == hs.length - 1;
                     BodyStains.splash(f, last || i % 2 == 0 ? Region.FACE : Region.CHEST, last ? 1.1F : 0.35F);
+                }
+            }
+            case LookoutHeld.SHOTGUN -> {
+                if (in(LookoutHeld.GUN_LAST, from, to)) {
+                    BodyStains.splash(f, Region.CHEST, 1.4F);
+                    BodyStains.splash(f, Region.FACE, 0.9F);
+                    BodyStains.splash(f, Region.BACK, 1.2F);
                 }
             }
             case LookoutHeld.SLAM -> {

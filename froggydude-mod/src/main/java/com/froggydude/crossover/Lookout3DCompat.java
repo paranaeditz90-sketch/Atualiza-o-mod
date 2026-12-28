@@ -62,7 +62,12 @@ public final class Lookout3DCompat {
             for (IModInfo m : ModList.get().getMods()) {
                 String id = m.getModId();
                 if (!id.toLowerCase(Locale.ROOT).contains("lookout")) continue;
-                if (best == null || id.equalsIgnoreCase("lookout3d")) best = id;
+                if (id.equalsIgnoreCase("lookout3d")) {
+                    best = id;
+                    break;
+                }
+                // (v0.7.117) outro nome: só vale se for mesmo do mod dele (um "lookout tower" qualquer não é)
+                if (best == null && hasHunter(id)) best = id;
             }
             if (best == null) {
                 // o id do mod pode não ter "lookout": procura pelas criaturas registradas
@@ -77,6 +82,16 @@ public final class Lookout3DCompat {
             modId = best;
         }
         return modId != null ? modId : standInId;
+    }
+
+    /** Tem uma criatura "lookout"/"hunter" nesse mod? */
+    private static boolean hasHunter(String id) {
+        for (ResourceLocation key : ForgeRegistries.ENTITY_TYPES.getKeys()) {
+            if (!key.getNamespace().equals(id)) continue;
+            String path = key.getPath().toLowerCase(Locale.ROOT);
+            if (path.contains("lookout") || path.contains("hunter")) return true;
+        }
+        return false;
     }
 
     public static boolean loaded() {

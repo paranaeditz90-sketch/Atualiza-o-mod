@@ -404,7 +404,8 @@ final class RunPath {
 
     static boolean passable(Level level, BlockPos p, BlockState st) {
         if (st.getFluidState().is(FluidTags.LAVA)) return false;
-        if (st.is(Blocks.FIRE) || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.COBWEB) || st.is(Blocks.SWEET_BERRY_BUSH)
+        // no End o fogo é só o das camas dele, e o corpo dele não queima: passa por cima (senão a luta com o dragão virava labirinto)
+        if (st.is(Blocks.FIRE) && level.dimension() != Level.END || st.is(Blocks.SOUL_FIRE) || st.is(Blocks.COBWEB) || st.is(Blocks.SWEET_BERRY_BUSH)
                 || st.is(Blocks.POWDER_SNOW) || st.is(Blocks.WITHER_ROSE)) return false;
         return st.getCollisionShape(level, p).isEmpty();
     }

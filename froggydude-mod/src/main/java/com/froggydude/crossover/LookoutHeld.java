@@ -48,7 +48,28 @@ public final class LookoutHeld {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /** Os golpes (iguais aos do cliente, HeldPose). */
-    public static final int STOMP = 1, PIN = 2, POWERHOLD = 3, BARRAGE = 4, SLAM = 5, SWING = 6;
+    public static final int STOMP = 1, PIN = 2, POWERHOLD = 3, BARRAGE = 4, SLAM = 5, SWING = 6, SHOTGUN = 7;
+    /**
+     * A escopeta: os três tiros seguidos na língua (LM 28/12: "a língua é imune a balas (só faz partículas)"), o bote do sapo e o tiro que
+     * pega ele no ar (client.cutscene.LookoutGun usa os mesmos ticks).
+     */
+    public static final int[] GUN_SHOTS = {24, 33, 42};
+    public static final int GUN_POUNCE = 69, GUN_LAST = 80;
+    /** Ele está com a escopeta (nas costas): vai pros clientes junto com os atributos dele, que o jogo já manda. */
+    private static final java.util.UUID ARMED = java.util.UUID.fromString("0b7d9d54-52c1-4a0e-8d1e-5f0b8f7a3c11");
+
+    public static boolean armed(net.minecraft.world.entity.LivingEntity l) {
+        var at = l.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        return at != null && at.getModifier(ARMED) != null;
+    }
+
+    public static void arm(net.minecraft.world.entity.LivingEntity l, boolean on) {
+        var at = l.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+        if (at == null || on == armed(l)) return;
+        if (on) at.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(ARMED, "escopeta nas costas", 0D,
+                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION));
+        else at.removeModifier(ARMED);
+    }
     /**
      * O contrário (o teste "você versa"): o FroggyDude fazendo os golpes dele NO Lookout3D, com o Lookout3D ficando
      * igual ao jogador que leva esses golpes (client.cutscene.PreyPose): a marreta (derrubado de bruços, os socos nas
@@ -82,6 +103,8 @@ public final class LookoutHeld {
         @Nullable
         Vec3 flyTo;
         int flyAt;
+        /** O tiro jogou o sapo longe: o corpo dele agora é da física (entity.Ragdoll). */
+        boolean away;
 
         Run(ServerLevel level, FroggydudeEntity froggy, Mob lookout, int move, Vec3 from, Vec3 to) {
             this.level = level;
@@ -123,6 +146,7 @@ public final class LookoutHeld {
             case BARRAGE -> 75;
             case SLAM -> 80;
             case SWING -> 100;
+            case SHOTGUN -> 128;
             case MARRETA -> SMASH_START + SMASH_HIT_TICKS[SMASH_HIT_TICKS.length - 1] + 20;
             case LINGUA -> EAT_SWALLOW + 15;
             case MORDIDA -> 60;
@@ -139,6 +163,7 @@ public final class LookoutHeld {
             case BARRAGE -> new int[] {8, 12, 16, 20, 24, 28, 32, 36, 38};
             case SLAM -> new int[] {25, 48};
             case SWING -> new int[] {23, 37, 52, 64};
+            case SHOTGUN -> new int[] {GUN_SHOTS[0], GUN_SHOTS[1], GUN_SHOTS[2], GUN_LAST};
             case MARRETA -> {
                 int[] at = new int[SMASH_HIT_TICKS.length + 1];
                 at[0] = POUNCE_LAND;
@@ -159,6 +184,7 @@ public final class LookoutHeld {
             case BARRAGE -> 1.03D;
             case SLAM -> 1.3D;
             case SWING -> 1.25D;
+            case SHOTGUN -> 4.5D; // de perto, ele pula pra trás enquanto saca
             case MARRETA -> 4.0D;
             case LINGUA -> 5.0D;
             case MORDIDA -> 1.7D;
@@ -176,10 +202,14 @@ public final class LookoutHeld {
      * pra ele. false = não deu (o mod dele mudou: sem a animação, nada acontece).
      */
     public static boolean start(ServerLevel level, FroggydudeEntity froggy, Mob lookout, int move, Vec3 from) {
-        stop(froggy);
         Vec3 d = new Vec3(from.x - froggy.getX(), 0D, from.z - froggy.getZ());
         Vec3 dir = d.lengthSqr() < 1.0E-4D ? new Vec3(0D, 0D, -1D) : d.normalize();
-        Vec3 to = froggy.position().add(dir.scale(reach(move)));
+        return start(level, froggy, lookout, move, from, froggy.position().add(dir.scale(move == SHOTGUN ? Math.max(reach(move), d.length()) : reach(move))));
+    }
+
+    /** O mesmo, com o lugar onde o Lookout3D fica já escolhido. */
+    static boolean start(ServerLevel level, FroggydudeEntity froggy, Mob lookout, int move, Vec3 from, Vec3 to) {
+        stop(froggy);
         Run r = new Run(level, froggy, lookout, move, from, to);
         lookout.setNoAi(true);
         lookout.setNoGravity(true);
@@ -199,6 +229,7 @@ public final class LookoutHeld {
             case BARRAGE -> act(lookout, "BARRAGE", 0);
             case SLAM -> act(lookout, "LEAP", 0);
             case SWING -> act(lookout, "SWING", 0);
+            case SHOTGUN -> act(lookout, "IDLE", 0);
             default -> false;
         };
         if (!ok) {
@@ -245,7 +276,7 @@ public final class LookoutHeld {
             int t = r.t();
             if (r.over) {
                 // golpe acabou: o sapo fica onde caiu, parado, até a cena soltar ou começar outro
-                hold(r.froggy, r.froggy.position());
+                if (!r.away) hold(r.froggy, r.froggy.position());
                 continue;
             }
             place(r, t);
@@ -262,6 +293,10 @@ public final class LookoutHeld {
     private static void place(Run r, int t) {
         if (froggyHits(r.move)) {
             placePrey(r, t);
+            return;
+        }
+        if (r.move == SHOTGUN) {
+            placeGun(r, t);
             return;
         }
         Vec3 l = r.to;
@@ -286,6 +321,33 @@ public final class LookoutHeld {
             hold(r.froggy, r.spot);
         }
         r.froggy.faceDirection(l.x - r.froggy.getX(), l.z - r.froggy.getZ());
+    }
+
+    /**
+     * A escopeta: ele pula pra trás sacando e atira na língua que vem vindo; o sapo recolhe ela, dá o bote e leva o último tiro no ar,
+     * na cara dele.
+     */
+    private static void placeGun(Run r, int t) {
+        float b = Mth.clamp(t / 9F, 0F, 1F);
+        double hop = r.from.distanceToSqr(r.to) > 0.25D ? 0.35D * Mth.sin(b * Mth.PI) : 0D, back = 0D;
+        for (int s : GUN_SHOTS) back += 0.06D * smooth((t - s) / 3D);
+        back += 0.35D * smooth((t - GUN_LAST) / 5D);
+        Vec3 l = r.from.lerp(r.to, smooth(b)).add(r.fwd.scale(-back)).add(0D, hop, 0D);
+        r.lookout.setPos(l.x, l.y, l.z);
+        r.lookout.setDeltaMovement(Vec3.ZERO);
+        r.lookout.fallDistance = 0F;
+        face(r.lookout, r.fwd.x, r.fwd.z);
+        if (r.away) return;
+        Vec3 f = r.spot;
+        r.froggy.setXRot(0F);
+        r.froggy.xRotO = 0F;
+        if (t > GUN_POUNCE) {
+            float k = (t - GUN_POUNCE) / (float) (GUN_LAST + 2 - GUN_POUNCE);
+            Vec3 at = r.to.add(r.fwd.scale(2.1D));
+            f = f.lerp(at, k).add(0D, 1.5D * Mth.sin(k * Mth.PI) + 0.35D * k, 0D);
+        }
+        hold(r.froggy, f);
+        r.froggy.faceDirection(-r.fwd.x, -r.fwd.z);
     }
 
     private static void hold(FroggydudeEntity f, Vec3 at) {
@@ -655,6 +717,28 @@ public final class LookoutHeld {
                 if (t == 48) slamFx(r, 1.6D, 1.0F);
                 if (t == 67) act(r.lookout, "IDLE", 0);
             }
+            case SHOTGUN -> {
+                if (t == 0) r.froggy.setDuelPose(FroggydudeEntity.DUEL_READY);
+                if (t == (int) GunTongue.OUT - 2) { // (o corpo dele inteiro se mexe com ela: client.cutscene.HeldPose)
+                    r.froggy.setDuelPose(FroggydudeEntity.DUEL_HELD);
+                    r.froggy.openMouth((int) (GunTongue.IN - GunTongue.OUT) + 4);
+                }
+                if (t == (int) GunTongue.OUT) r.froggy.onTongueOut();
+                for (int s : GUN_SHOTS) if (t == s - 1) tongueShot(r, s); // (1 tick antes: é o tempo de chegar em quem assiste, junto com o clarão)
+                if (t == 31 || t == 57) sound(r, r.froggy.position().add(0D, 1.6D, 0D), SoundEvents.PLAYER_ATTACK_SWEEP, 1.1F, 0.6F); // as chicotadas
+                if (t == GUN_SHOTS[2] + 5) r.froggy.speak(com.froggydude.entity.voice.VoiceSituation.DOWN_LOVE_PAIN); // nem sentiu
+                if (t == (int) GunTongue.IN - 1) r.froggy.setDuelPose(FroggydudeEntity.DUEL_CROUCH);
+                if (t == GUN_POUNCE) {
+                    r.froggy.setDuelPose(FroggydudeEntity.DUEL_POUNCE);
+                    sound(r, r.froggy.position(), com.froggydude.init.ModSounds.LEAP.get(), 1.4F, 1.0F);
+                }
+                if (t == GUN_LAST) {
+                    shot(r);
+                    r.away = true;
+                    r.froggy.setNoGravity(false);
+                    com.froggydude.entity.Ragdoll.blast(r.froggy, flight(r.level, r.froggy.position(), r.fwd).dir, GUN_PUSH, GUN_UP, 70);
+                }
+            }
             case SWING -> {
                 if (t == 5) r.froggy.setDuelPose(FroggydudeEntity.DUEL_HELD);
                 if (t == 23 || t == 37 || t == 52 || t == 64) slamFx(r, 1.7D, t == 64 ? 1.0F : 0.75F);
@@ -676,6 +760,83 @@ public final class LookoutHeld {
         BloodFx.spray(r.level, p, new Vec3(r.fwd.x * 0.4D, 1D, r.fwd.z * 0.4D), heavy ? 14 : 7, 0.25F + 0.2F * power);
         sound(r, p, heavy ? SoundEvents.PLAYER_ATTACK_CRIT : SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.0F, 0.8F + 0.2F * power);
         if (heavy) sound(r, p, SoundEvents.IRON_GOLEM_ATTACK, 0.9F, 0.8F);
+    }
+
+    /** O empurrão da escopeta: no aberto, uns 20 blocos. */
+    private static final float GUN_PUSH = 1.85F, GUN_UP = 0.68F;
+
+    /** Pra que lado o sapo voa mais longe (a até 40 graus da linha do tiro) e quantos blocos até bater ou cair. */
+    record Flight(Vec3 dir, double far) {
+    }
+
+    static Flight flight(ServerLevel level, Vec3 from, Vec3 fwd) {
+        Flight best = new Flight(fwd, -1D);
+        for (int deg : new int[] {0, 10, -10, 20, -20, 30, -30, 40, -40}) {
+            Vec3 d = fwd.yRot(deg * Mth.DEG_TO_RAD);
+            double far = flies(level, from, d);
+            if (far > best.far + 1.5D) best = new Flight(d, far);
+            if (best.far > 14D) break; // já é longe
+        }
+        return best;
+    }
+
+    /** A conta do voo (a física de uma criatura no ar), até uma parede ou o chão. */
+    private static double flies(ServerLevel level, Vec3 from, Vec3 d) {
+        double h = GUN_PUSH, v = GUN_UP, far = 0D;
+        Vec3 p = from;
+        for (int t = 0; t < 60; t++) {
+            for (int k = 0; k < 3; k++) { // em pedaços: num tick ele anda quase 2 blocos
+                p = p.add(d.x * h / 3D, v / 3D, d.z * h / 3D);
+                if (!level.isLoaded(net.minecraft.core.BlockPos.containing(p)) || !level.noCollision(new net.minecraft.world.phys.AABB(p.x - 0.3D, p.y, p.z - 0.3D, p.x + 0.3D, p.y + 1.8D, p.z + 0.3D))) return far;
+                far += h / 3D;
+            }
+            v = (v - 0.08D) * 0.98D;
+            h *= 0.91D;
+        }
+        return far;
+    }
+
+    /**
+     * Pra onde o Lookout3D pula enquanto saca: em volta do sapo, no ângulo mais perto de onde ele já está que tenha chão reto entre
+     * os dois e caminho livre pro sapo voar longe (num mato fechado ele batia no primeiro barranco, a 4 blocos). null = aqui não dá.
+     */
+    @Nullable
+    static Vec3 gunSpot(ServerLevel level, FroggydudeEntity froggy, Mob lookout, java.util.function.Predicate<net.minecraft.core.BlockPos> floor) {
+        Vec3 u = lookout.position().subtract(froggy.position()).multiply(1D, 0D, 1D);
+        if (u.lengthSqr() < 0.01D) return null;
+        double len = Math.max(reach(SHOTGUN), u.length());
+        u = u.normalize();
+        for (int k = 0; k < 13; k++) {
+            Vec3 d = u.yRot((k + 1) / 2 * 20 * (k % 2 == 0 ? 1 : -1) * Mth.DEG_TO_RAD);
+            boolean flat = true;
+            for (double q = -1D; q <= len + 1D && flat; q += 0.5D) {
+                flat = floor.test(net.minecraft.core.BlockPos.containing(froggy.getX() + d.x * q, froggy.getY() + 0.1D, froggy.getZ() + d.z * q));
+            }
+            // de onde ele vai levar o tiro (placeGun: no ar, na cara do Lookout3D)
+            if (flat && flight(level, froggy.position().add(d.scale(len - 2.4D)).add(0D, 1.1D, 0D), d.scale(-1D)).far > 9D) return froggy.position().add(d.scale(len));
+        }
+        return null;
+    }
+
+    /** O tiro pega na ponta da língua: voa pedaço, e ela nem sente. */
+    private static void tongueShot(Run r, int t) {
+        Vec3 mouth = r.froggy.position().add(0D, r.froggy.getBbHeight() * 0.88D, 0D).add(r.fwd.scale(-0.3D));
+        float[][] line = GunTongue.points(t, (float) r.froggy.position().subtract(r.lookout.position()).horizontalDistance());
+        Vec3 tip = GunTongue.world(mouth, r.fwd.scale(-1D), line[GunTongue.GOMOS]).lerp(GunTongue.world(mouth, r.fwd.scale(-1D), line[GunTongue.GOMOS - 1]), 0.5D);
+        r.level.sendParticles(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.PORKCHOP)),
+                tip.x, tip.y, tip.z, 45, 0.22D, 0.22D, 0.22D, 0.1D);
+        BloodFx.spray(r.level, tip, r.fwd.add(0D, 1.2D, 0D), 30, 0.3F, 0xD0585A);
+        sound(r, tip, SoundEvents.SLIME_SQUISH, 1.4F, 1.15F);
+        sound(r, tip, SoundEvents.SLIME_BLOCK_HIT, 1.2F, 0.7F);
+    }
+
+    /** O tiro pega no corpo, à queima-roupa: a carne voa pra trás dele (o som e o clarão da arma são do cliente, LookoutGun). */
+    private static void shot(Run r) {
+        Vec3 p = r.froggy.position().add(0D, 1.0D, 0D), away = r.fwd.add(0D, 0.45D, 0D);
+        BloodFx.burst(r.level, p, away, 70, 0.75F, BloodFx.RED, r.froggy);
+        BloodFx.spray(r.level, p, away, 40, 0.8F);
+        sound(r, p, SoundEvents.PLAYER_ATTACK_CRIT, 1.3F, 0.6F);
+        sound(r, p, SoundEvents.SLIME_SQUISH, 1.3F, 0.5F);
     }
 
     /** O abraço apertando: estalo e sangue saindo do corpo. */

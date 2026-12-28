@@ -9,9 +9,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 
 ---
 
-## Agora (22/12): o Lookout3D jogando até entrar no End, e a caçada do sapo em protótipo (0.7.115)
+## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock
 
-O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.116; o que
+O trabalho do crossover com o LookOut3D está no ramo **`claude/froggydude-vs-lookout3d`** (0.7.102 a 0.7.117; o que
 cada versão faz está no `froggydude-mod/NOTES.md`). Os jars de terceiros (LookOut3D, PlayerEngine) nunca entram no repo
 (ele é público): ficam só no scratchpad da sessão. O mod "borya" (mcfriend, Fabric) é All Rights Reserved: só como
 referência de comportamento, nunca o código, modelo, som ou fala (o LM está tentando a autorização do autor).
@@ -267,6 +267,51 @@ ele (ex: Matar uma ovelha ganha 2 Lãs)", escolheu "ovelha e pérola" e "5 camas
   cegas) e nenhuma em 7 min 30 s (c2); com o instinto 2 min 7 s (c6), 2 min 41 s (c5) e 3 min 57 s do ponto de volta, no
   gelo (c7b). Balde em cima da água: 12 ticks (era 600+). Etapa 2 conferida: 1 min 54 s (m10), sem nenhuma trava.
 - Falta medir: do zero até as camas, tudo seguido (a lã de passagem na etapa 1 só foi conferida por partes).
+
+**Vídeo novo do FroggyDude (27/12, canal FroggyDude Gaming): "Battle of the FREAKS", FroggyDude vs LookOut3D** (youtu.be/sNctvZcdOic,
+23 min 50 s, ~980 mil visualizações no 1º dia; o LM mandou em 28/12). É o nosso crossover, com os dois donos. Daqui só deu pra ler a
+fala e ver as miniaturas (o YouTube recusa o vídeo): o Lookout3D com uma **shotgun** (LM: 15:28; ~17:20 ele recarrega e o sapo toma
+dela), os aliados dele (o cachorro Jerry, o cavalo de pescoço comprido, o Warden), a família de sapos, os dois engolidos pelo cachorro
+gigante, a luta no cacto e o sapo ganhando no fim.
+- **Escopeta do Lookout3D: no mod (0.7.117), aprovada em 28/12** ("Sim, pode colocar a escopeta no mod"), depois de 4 prévias. Pedidos dele: o 3D
+  igual ao do vídeo, guardada nas costas, "jogando sapo longe (ragdoll) [...] mas não consegue matar", "a língua é imune a balas (só faz
+  partículas)", a língua viva "assim como no vídeo", mais fina, e o som "no exato momento onde a arma atira".
+  - `LookoutHeld.SHOTGUN` (o roteiro no servidor, 128 ticks; `gunSpot` acha pra onde ele pula com caminho livre pro voo; `Ragdoll.blast`),
+    `GunTongue` (a língua: tabela de tempos medida no vídeo; a mesma conta no servidor e no desenho), `LookoutGun` (a arma, os braços com
+    cotovelo, o clarão e os sons), `HeldPose.tongueBody`, `CaptureRender.drawLive`, planos `GUN` e `GUN_BACK` na `HuntCamera`.
+  - O modelo é `assets/froggydude/gun/shotgun.json`, gerado por `tools/shotgun/modelo.py` (cor por vértice, sem textura nova: Zalith).
+  - "Ele está com a arma" vai pro cliente como modificador de atributo de valor 0 (`LookoutHeld.arm`), sem pacote novo.
+  - Som com `"preload": true` no `sounds.json`: sem isso o primeiro tiro esperava o arquivo abrir.
+  - Regra na caçada (`wantsGun`): 40% das ondas, uma vez, com menos de 40% de vida ou no golpe que ia decidir pro sapo; nunca no End.
+  - Ideia que ficou de fora (está no vídeo dele): o sapo arrancar a arma com a língua.
+- Medido: som e clarão no mesmo quadro (7, 5 e 32 ms nos tiros 1, 2 e 4). Gravar som na nuvem com dois jogos ao mesmo tempo dá até 1 s de
+  atraso: gravar sozinho e com `-copyts`.
+
+**0.7.117** (LM 28/12: "Acelera a viagem primeiro, depois o dragão"; "tá ótimo. Mas e o froggydude atrapalhando? no manhunt não
+tem pausa para ficar parado olhando"): o dragão, a luta a três e a lista do caçador de bugs.
+- Etapa 6 (`STAGE6`, metas `DRAGON` e `FINISH`): `SlayDragon`/`LeaveEnd` no `LookoutRunner`, `RunDragon` (só contas e o dragão
+  enxergando ele). O dragão só aceita dano de jogador ou de explosão: a espada entra como `damageSources().explosion(body, body)`.
+  Espada (crítico pulando) até ~42 de dano no pouso, aí uma cama (o jogo manda o dragão embora com 50). Sem lugar pra cama de 40
+  de dano, aceita 26, e senão espada; com menos de 12% de vida, corre em volta. O corpo do dragão quebra a cama em que encosta
+  (`flesh`, `touchesHim`), as asas jogam longe (`underWings`), o sopro ele contorna (`inBreath`).
+- Ajudas (contadas pro LM): o dragão pousa 25 s depois que ele está pronto (`CIRCLE`), 6 s depois de levar cama (`ANGRY`), e logo
+  que o sapo larga ele (`frogGone`); durante a briga com o sapo o dragão fica no ar e não se cura (`dragonTick`).
+- Caçada no End (`LookoutHunt.dragon`): uma onda curta (`quick`, 2-3 golpes, só os de 4 a 5 s) a cada voo do dragão (`dragonGap`:
+  precisa ter pousado desde a última onda); preso num golpe em cima do sopro, não toma dano (`onAttack`).
+- Câmera do dragão (`HuntCamera.withDragon`); o corpo de quem filma não é desenhado.
+- Medido (luta a três, só o End): 2 vitórias em 2 com o sapo a 80% do dano (2 min 13 s e 2 min 5 s); com o dano inteiro, 1 em 2 (a
+  outra: ele não explodia a última cama com pouca vida e ia e voltava na beira do sopro; os dois consertados).
+- Bugs do caçador (relatório no scratchpad da sessão): tela preta quando o sapo some no golpe final (`FroggyFinisherGoal.vanish`
+  no `remove()`, e o cliente larga a cena 3 s depois do fim; **estava na 0.7.101 pública**); Pacífico (`FroggyCommand.peaceful`);
+  tutorial só pra quem pode (`FroggyCommand.canUse`); direção nos pacotes 0, 1, 2, 8, 9, 10; manhunt no golpe final; preto do
+  "sem saída" como overlay; `mobGriefing` no diretor; som da morte e alcance da contorção (`createFixedRangeEvent`: a distância
+  do sounds.json não vale, quem decide é o servidor); `LookoutFilm.carry`; `gradle.properties` é lido em latin-1 (acento com \u).
+- Lookout3D congelado (achado na corrida completa): `LookoutHunt.free` solta ele em todo fim de briga e antes de salvar o mundo. Corpo ~50° torto nos
+  golpes: o Minecraft perde o giro quando o pacote de posição chega logo depois; no golpe, o corpo segue a cabeça (`HeldBlood`).
+- Sair do jogo no meio do golpe final (LM 28/12: "Qual sua recomendação?"): morre 4 s depois de voltar (`FinisherEvents.FLED`); internet que
+  caiu e servidor que fechou não contam.
+- Teste: `-PrunDragon=true` (começa na plataforma do End com 5 camas), `-PrunDragonBeds=N`, `-PrunDragonLife=N`, com
+  `-PrunFroggy=N` a luta a três; `-PrunUntil=6`.
 
 **0.7.116** (LM 28/12: "Pode sim" pro commit e pro passo largo): os pedidos dele sobre a prévia 4 e os dois comandos.
 - `/froggydude lookout cacada` (`LookoutHunt.start/stop`, guardada no próprio Lookout3D: `FroggyHunted`) e `lookout filmar`
