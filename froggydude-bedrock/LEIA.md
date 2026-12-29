@@ -9,9 +9,11 @@ python3 tools/build.py                      # build/FroggyDude-Bedrock-<versão>
 BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um jogador falso (cenas: golpes, fase2, parede, camera, final,
                                                             # arvore, pausa, raio,
                                                             # bugs1-3, salva1 e 2, salva3 e 4, velho, longe, portas, agua, barco, regras, limite, adapta,
-                                                            # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config)
+                                                            # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config,
+                                                            # braco, braco2, entrada, sangue, luz; VIRGEM=1 = mundo que nunca teve ele)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
+node tools/teste/tela.mjs                   # o sangue na tela: todo código mandado existe no ui/hud_screen.json? some sozinho?
 node tools/teste/tremida.mjs                # quanto a câmera de quem apanha mexe: a marreta não pode passar das mordidas
 python3 tools/icones.py                     # só quando mudar um desenho das telas (precisa do Pillow)
 BDS=<servidor oficial> bash tools/teste/leitor.sh           # o jogo lê as animações? as 48 poses trocam? a conta da fita bate?
@@ -37,7 +39,9 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 - A câmera da cena não tem a sacudida de dano do Java (até 14 graus pra baixo a cada pancada de frente): o `presa.js` faz a
   conta. Medido na gravação do Java: descansa em 31, cai pra ~15 no soco e volta em 5 ticks.
 - `getTopmostBlock` **pula as folhas**: debaixo de uma árvore ele responde "o mais alto é o chão" (o bug do pulo do céu embaixo
-  da árvore, achado pelo LM). "Tem céu" é a luz do céu = 15, a conta do Java (`ceu()`).
+  da árvore, achado pelo LM). "Tem céu" é a luz do céu na máxima, a conta do Java (`ceu()`). **Mas aqui a luz do céu muda com a hora e a
+  chuva** (15 de dia, 4 de noite, 12 chovendo; no Java não): do 0.1.2 ao 0.1.7 ele nunca dava o pulo do céu de noite nem na chuva. A máxima
+  é a que está lá no alto naquela hora (cena `luz`).
 - `faceLocation` do raio volta só a fração: no topo de um bloco cheio vem 0, não 1. Usar `bateu()` (a vítima ia pra dentro do chão).
 - O andar do jogo leva uns 12 ticks pra pegar velocidade depois de cada golpe; o Java leva 4. Com o caminho limpo quem leva ele é o
   cérebro, em linha reta (`correReto`). Do empurrão no chão só rende 69% (pedindo 0,435 saía 0,30), e o andar do jogo soma por cima: um
@@ -70,6 +74,10 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 - **A vida máxima do jogador não muda por script:** a vida é segurada em 14 a cada tick e no `beforeEvents.entityHeal` (lá dentro ela já vem
   com a cura somada). O jogo cobra a fome da cura cancelada, então a comida é devolvida.
 - **Tremida soma com tremida** (`camerashake add`): o pouso + o bote + o soco davam 1,4 de força. O `derruba` para a anterior antes.
+- **Desenhar na tela do jogo:** script não consegue. Quem desenha é o `ui/hud_screen.json` (feito pelo `tools/tela.py`), que acende cada figura
+  se o título na tela tiver o código dela. O título é só código de cor ("§a§3"): se o desenho falhar, ninguém vê nada. Só dá pra ver de
+  verdade no celular: `/froggydude tela` mostra na hora.
+- **Procurar pedaço de nome em `typeId` é armadilha:** "raft" está dentro de "minec*raft*:player". Usar `_raft`.
 - **Telas:** o botão é cinza-claro (#c6c6c6) e fica verde no toque, então texto de botão vai sem código de cor (o §7 sumia). Cabem 2 linhas de
   uns 27 caracteres com ícone, e 172 pontos de altura sem rolar (cada botão tem 32). `label` só depois do último botão.
 - Cada jogador pode ver uma coisa diferente da mesma entidade: `setPropertyOverrideForEntity`, `spawnParticle` do jogador e
@@ -87,6 +95,11 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
    **Arrancar o braço (0.1.7, `/froggydude braco` testa na hora):** 50% na língua que ergue e 35% na flexão. Ele crava no ombro, arranca,
    larga a pessoa e come parado por 4,5 s. Quem perdeu fica com 7 corações, sem a mão esquerda e sangrando (até 3 corações) até morrer;
    se ele for matar essa pessoa depois, a cena final começa direto no braço direito (`scripts/braco.js`).
+   **A entrada (0.1.8, `/froggydude entrada` repete):** a primeira vez dele no mundo. Surge a 3,5-5 blocos na frente de quem joga, parado e
+   olhando; aos 2,5 s a câmera corta pra trás dele e ele uiva pro céu (`scripts/entrada.js`). Mundo que já tinha ele antes da V8 não faz.
+   **O sangue (0.1.8):** todo golpe que corta tira sangue de quem tem, cada bicho da sua cor; respinga e escorre na tela, que avermelha com
+   1 coração ou menos (Médio pra cima); ele vai se sujando a cada soco e a boca fica da cor do que comeu; seca em minutos, a água e a chuva
+   lavam (`scripts/sangue.js`, `scripts/tela.js`). `/froggydude tela` mostra o da tela na hora.
 3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
    do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
    aparece na primeira vez de cada um em cada mundo.
@@ -101,8 +114,7 @@ No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se
 
 | Falta | O que é | Já pronto no pacote |
 |---|---|---|
-| Entrada | 1 vez por mundo: surge parado, corta a câmera, uiva pro céu | pose intro, som do uivo |
-| Sangue na tela e na cara dele | respinga na tela, e ele vai se sujando a cada soco | nada |
+| Mancha de sangue na skin | onde o golpe pegou, em quem apanha e nele | nada (o jogo não deixa pintar a skin de um jogador; dá pra tentar com um item no corpo) |
 | Cabeça jogável | no fim da raiva ele monta e puxa a cabeça; dá pra se soltar | pose head_grab, som |
 | Raiva do céu e raiva 2 | 30% ao morrer ele sobe e mergulha; "FUJA! AGORA!" | poses sky_*, rage*, sons |
 | Faro e procura | segue o rastro, "I smell you", procura onde tu sumiu | falas SMELL, SEARCH, FOUND |

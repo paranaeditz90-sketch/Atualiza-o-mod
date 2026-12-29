@@ -10,6 +10,9 @@ export async function CENA(c) {
   prova("CONTROLE, tem que recusar: camera que nao existe", () => p.camera.setCamera("minecraft:naoexiste", {}));
   prova("CONTROLE, tem que recusar: lugar sem numero", () => p.camera.setCamera("minecraft:free", { location: { x: "a" } }));
   prova("some o HUD", () => p.onScreenDisplay.setHudVisibility(HudVisibility.Hide, [HudElement.TouchControls, HudElement.PaperDoll, HudElement.ToolTips]));
+  prova("some o HUD inteiro", () => p.onScreenDisplay.setHudVisibility(HudVisibility.Hide));
+  prova("o título do sangue na tela", () => (p.onScreenDisplay.setTitle("§r§o§r§v§3§a§1", { fadeInDuration: 0, stayDuration: 60, fadeOutDuration: 0 }), p.onScreenDisplay.setTitle("§r§o§r", { fadeInDuration: 0, stayDuration: 1, fadeOutDuration: 0 })));
+  prova("corte seco de câmera", () => p.camera.setCamera("minecraft:free", { location: { x: 1, y: 122, z: 1 }, rotation: { x: -64, y: 12 } }));
   prova("volta o HUD", () => p.onScreenDisplay.resetHudElementsVisibility());
   for (const t of ["Movement", "Camera", "Jump", "Sneak", "Dismount"]) prova("trava " + t, () => (p.inputPermissions.setPermissionCategory(Tecla[t], false), p.inputPermissions.setPermissionCategory(Tecla[t], true)));
   const pose = (n) => () => p.playAnimation("animation.froggydude." + n, { controller: "froggydude_vitima", blendOutTime: 0.1, stopExpression: "q.life_time<0", players: [p] });

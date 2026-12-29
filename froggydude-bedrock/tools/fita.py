@@ -21,7 +21,7 @@ ROSA = (226, 84, 108)                # o ponto (58,5; 17) da skin, de onde o Jav
 
 def png(pixels):
     h, w = len(pixels), len(pixels[0])
-    cru = b''.join(b'\0' + b''.join(bytes((*p, 255)) for p in l) for l in pixels)
+    cru = b''.join(b'\0' + b''.join(bytes(p if len(p) == 4 else (*p, 255)) for p in l) for l in pixels)
     parte = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
     return b'\x89PNG\r\n\x1a\n' + parte(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + parte(b'IDAT', zlib.compress(cru, 9)) + parte(b'IEND', b'')
 

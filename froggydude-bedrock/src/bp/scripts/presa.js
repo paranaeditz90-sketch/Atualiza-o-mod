@@ -120,7 +120,7 @@ export function confere() {
   for (const p of world.getAllPlayers()) {
     if (!tenta(() => p.hasTag(TAG), false)) continue;
     const r = presos.get(p.id);
-    if (r && vivo(p) && vivo(r.sapo.e) && r.sapo.segura(p) && dist(p.location, r.sapo.e.location) < 14) continue;
+    if (r && vivo(p) && vivo(r.sapo.e) && r.sapo.segura(p) && dist(p.location, r.sapo.e.location) < (r.sapo.estado === "INTRO" ? 30 : 14)) continue;
     presos.delete(p.id);
     livra(p);
   }

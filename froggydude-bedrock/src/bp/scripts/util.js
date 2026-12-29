@@ -55,6 +55,10 @@ export const livre = (dim, p) => vazado(tenta(() => dim.getBlock({ x: Math.floor
 const PASSA = /(grass$|fern|flower|sapling|torch|snow_layer|vine|button|lever|carpet|rail|bush|kelp|seagrass|sugar_cane|poppy|dandelion|tulip|rose|orchid|allium|bluet|daisy|cornflower|lily|mushroom$|web$|sign|banner|pressure_plate|tripwire|leaf_litter|petals)/;
 /**
  * Tem céu aberto em cima? A conta do Java (Level.canSeeSky): a luz do céu no bloco acima dos pés é a máxima. O getTopmostBlock
- * do Bedrock pula as folhas ("o mais alto é o chão"): com ele, debaixo de uma árvore ele dava o pulo do céu.
+ * do Bedrock pula as folhas ("o mais alto é o chão"): com ele, debaixo de uma árvore ele dava o pulo do céu. E aqui a luz do céu cai com a
+ * hora e a chuva (15 de dia, 4 de noite, 12 chovendo; no Java não): a máxima é a que está lá no alto, na mesma hora.
  */
-export const ceu = (dim, p) => tenta(() => dim.getSkyLightLevel({ x: Math.floor(p.x), y: Math.floor(p.y + 0.01) + 1, z: Math.floor(p.z) }), 0) >= 15;
+export const ceu = (dim, p) => tenta(() => {
+  const x = Math.floor(p.x), z = Math.floor(p.z), alto = dim.getSkyLightLevel({ x, y: dim.heightRange.max - 1, z });
+  return alto > 0 && dim.getSkyLightLevel({ x, y: Math.floor(p.y + 0.01) + 1, z }) >= alto;
+}, false);

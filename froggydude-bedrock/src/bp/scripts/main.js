@@ -1,24 +1,27 @@
 // Liga tudo: um FroggyDude por mundo, os eventos e os comandos.
 import { world, system, Difficulty } from "@minecraft/server";
-import { Sapo, mirando } from "./sapo.js";
+import { Sapo, chovendo, mirando } from "./sapo.js";
 import { registra } from "./comandos.js";
 import { confere, desfaz } from "./presa.js";
 import * as braco from "./braco.js";
+import { REGISTRO, chegou } from "./entrada.js";
 import { cobra, naCena, temTotem } from "./golpe_final.js";
+import { golpe, morte } from "./sangue.js";
+import * as tela from "./tela.js";
 import { aplica, esquece } from "./ajustes.js";
 import { aviso } from "./telas.js";
-import { ehJogador, tenta, vida } from "./util.js";
+import { ceu, ehJogador, tenta, vida } from "./util.js";
 
 export const TIPO = "froggydude:froggydude";
 /** id da entidade -> o cérebro dela */
 export const sapos = new Map();
 
-const REGISTRO = "froggydude:qual";
 /** Um por mundo (FroggyKeeper.onJoin): o recém-chegado fica e o de antes some; um velho que carrega com o mapa, se não é o do registro, some ele. */
 function adota(e, doMapa = false) {
   if (e.typeId !== TIPO || sapos.has(e.id)) return;
   const dono = world.getDynamicProperty(REGISTRO);
   if (doMapa && dono && dono !== e.id) return e.remove();
+  chegou(e, !!dono);
   world.setDynamicProperty(REGISTRO, e.id);
   for (const [id, s] of sapos) {
     s.acaba();
@@ -46,8 +49,13 @@ world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
   if (!initialSpawn) return void desfaz(p); // renasceu: o corpo inteiro de volta, se a pose do golpe final ainda estava nele
   system.runTimeout(() => tenta(() => (aplica(p), aviso(p))), 60);
 });
-world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId)));
+world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId), tela.saiu(ev.playerId)));
 world.beforeEvents.entityHeal.subscribe((ev) => ehJogador(ev.healedEntity) && braco.limitaCura(ev, (f) => system.run(f)));
+
+world.afterEvents.weatherChange.subscribe((ev) => {
+  const d = ev.dimension.includes(":") ? ev.dimension : "minecraft:" + ev.dimension;
+  ev.newWeather === "Clear" ? chovendo.delete(d) : chovendo.add(d);
+});
 
 // quem está mirando: puxando o arco ou o tridente, carregando a besta ou com ela carregada na mão (até atirar)
 const DE_LONGE = /:(bow|crossbow|trident)$/;
@@ -89,10 +97,12 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 world.afterEvents.entityHurt.subscribe((ev) => {
   const s = sapos.get(tenta(() => ev.hurtEntity.id));
   if (s) tenta(() => s.apanhou(ev.damageSource, ev.damage));
+  if (tenta(() => ev.damageSource.damagingEntity?.typeId) !== TIPO) tenta(() => golpe(ev.hurtEntity, ev.damageSource, ev.damage, system.currentTick)); // (o dos golpes dele é dele)
 });
 world.afterEvents.entityDie.subscribe((ev) => {
   const e = ev.deadEntity;
   if (ehJogador(e)) braco.devolve(e);
+  if (tenta(() => ev.damageSource.damagingEntity?.typeId) !== TIPO) tenta(() => morte(e, ev.damageSource));
   const s = sapos.get(e.id);
   if (s) {
     s.acaba(true);
@@ -157,6 +167,7 @@ system.runInterval(() => {
   } catch (err) {
     console.error(`[FroggyDude] braco: ${err}\n${err?.stack ?? ""}`);
   }
+  tenta(() => tela.pinta(agora, (p) => chovendo.has(p.dimension.id) && ceu(p.dimension, p.location)));
   if (agora % 10 === 0) {
     confere();
     cobra();

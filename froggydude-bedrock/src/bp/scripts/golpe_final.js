@@ -2,6 +2,7 @@
 // esquerdo, o direito e a cabeça, nessa ordem, e só então a vítima morre. A pose dela, os pedaços na boca e os tocos são
 // animações calculadas por tools/golpe_final.py; aqui ficam o relógio, a câmera, o sangue, os sons e o fim.
 import { world, EasingType, EntityDamageCause, EquipmentSlot, GameMode, HudVisibility } from "@minecraft/server";
+import { filmando } from "./tela.js";
 import { SONS } from "./gerado.js";
 import { cala, toca } from "./som.js";
 import { jato, jorra, poca } from "./sangue.js";
@@ -110,6 +111,7 @@ export class Final {
       posa(a, poses[falta ? 1 : 0], world.getAllPlayers().filter((q) => !!gore(q).corta === corta), 0);
     }
     this.escuro = gore(a).corta ? [] : ESCURO;
+    filmando(a, true); // a câmera está do lado de fora: nada na lente
     tenta(() => a.onScreenDisplay.setHudVisibility(HudVisibility.Hide));
     tenta(() => a.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0.05, fadeOutTime: 0.25 } }));
     sapo.voz.fala("PIN", true);
@@ -239,6 +241,7 @@ export class Final {
     const dim = this.sapo.dim;
     if (t === crava) {
       this.som("froggydude.bite", onde, 1, 1);
+      this.sapo.manchaBoca(0, 0.35);
       jato(dim, onde, soma(pra, { x: 0, y: 0.8, z: 0 }), 16, 4.4);
     } else if (t > crava && t < sai && (t - crava) % 3 === 0) jato(dim, onde, soma(pra, { x: 0, y: 1, z: 0 }), 8, 4);
   }
@@ -246,6 +249,7 @@ export class Final {
   arranca(onde, pra, forca, ticks) {
     const dim = this.sapo.dim, dir = soma(vezes(pra, 0.35), { x: 0, y: 1, z: 0 });
     this.arrancou = true;
+    this.sapo.suja(0.5);
     jato(dim, onde, dir, 38, 8.4); // (BloodFx.burst: 24 pedidos x 1,6)
     jato(dim, onde, dir, 5, 6.7, 2.2); // os nacos maiores
     jorra(dim, onde, dir, forca * 20, ticks); // (BloodFx.streamAt)
@@ -269,6 +273,7 @@ export class Final {
     tenta(() => a.removeTag(FUGIU)); // antes de morrer: a marca num morto iria com ele pro renascimento
     this.mata();
     cenas.delete(a.id);
+    filmando(a, false);
     tenta(() => a.camera.setFov());
     const h = sapo.e.getComponent("minecraft:health");
     tenta(() => h.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + vidaMax(sapo.e) * 0.25)));
@@ -285,6 +290,7 @@ export class Final {
     tenta(() => a.removeTag(FUGIU));
     if (this.arrancou && !vivoFica && vivo(a)) this.mata();
     cenas.delete(a.id);
+    filmando(a, false);
     solta(a);
     if (sapo.final === this) {
       sapo.final = null;

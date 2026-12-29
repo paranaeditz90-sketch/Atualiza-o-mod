@@ -1,6 +1,6 @@
 {"format_version":"1.10.0","particle_effect":{"description":{"identifier":"froggydude:jorro","basic_render_parameters":{"material":"particles_alpha","texture":"textures/particle/froggydude_sangue"}},
 "components":{
-"minecraft:emitter_initialization":{"creation_expression":"variable.dura=variable.dura??0.5;variable.forca=variable.forca??5;"},
+"minecraft:emitter_initialization":{"creation_expression":"variable.dura=variable.dura??0.5;variable.forca=variable.forca??5;variable.r=variable.r??0.557;variable.g=variable.g??0.039;variable.b=variable.b??0.039;"},
 "minecraft:emitter_rate_steady":{"spawn_rate":70,"max_particles":170},
 "minecraft:emitter_lifetime_once":{"active_time":"variable.dura"},
 "minecraft:emitter_shape_point":{"direction":["variable.dx+math.random(-0.12,0.12)","variable.dy+math.random(-0.08,0.12)","variable.dz+math.random(-0.12,0.12)"]},
@@ -9,5 +9,5 @@
 "minecraft:particle_motion_dynamic":{"linear_acceleration":[0,-24,0],"linear_drag_coefficient":0.6},
 "minecraft:particle_motion_collision":{"collision_drag":12,"coefficient_of_restitution":0.0,"collision_radius":0.02},
 "minecraft:particle_appearance_billboard":{"size":["0.05+0.05*variable.particle_random_1","0.05+0.05*variable.particle_random_1"],"facing_camera_mode":"rotate_xyz","uv":{"texture_width":8,"texture_height":8,"uv":[0,0],"uv_size":[8,8]}},
-"minecraft:particle_appearance_tinting":{"color":["0.45+0.2*variable.particle_random_2","0.02","0.02",1]},
+"minecraft:particle_appearance_tinting":{"color":["math.min(1,variable.r*(0.81+0.36*variable.particle_random_2))","math.min(1,variable.g*(0.81+0.36*variable.particle_random_2))","math.min(1,variable.b*(0.81+0.36*variable.particle_random_2))",1]},
 "minecraft:particle_appearance_lighting":{}}}}

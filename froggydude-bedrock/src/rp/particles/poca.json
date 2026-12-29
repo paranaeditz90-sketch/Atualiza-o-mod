@@ -1,11 +1,11 @@
 {"format_version":"1.10.0","particle_effect":{"description":{"identifier":"froggydude:poca","basic_render_parameters":{"material":"particles_blend","texture":"textures/particle/froggydude_poca"}},
 "components":{
-"minecraft:emitter_initialization":{"creation_expression":"variable.raio=variable.raio??0.5;variable.vida=variable.vida??45;"},
+"minecraft:emitter_initialization":{"creation_expression":"variable.raio=variable.raio??0.5;variable.vida=variable.vida??45;variable.r=variable.r??0.557;variable.g=variable.g??0.039;variable.b=variable.b??0.039;"},
 "minecraft:emitter_rate_instant":{"num_particles":1},
 "minecraft:emitter_lifetime_once":{"active_time":0.1},
 "minecraft:emitter_shape_point":{},
 "minecraft:particle_initial_speed":0,
 "minecraft:particle_lifetime_expression":{"max_lifetime":"variable.vida"},
 "minecraft:particle_appearance_billboard":{"size":["variable.raio*math.min(1,0.35+variable.particle_age*2)","variable.raio*math.min(1,0.35+variable.particle_age*2)"],"facing_camera_mode":"emitter_transform_xz","uv":{"texture_width":64,"texture_height":64,"uv":[0,0],"uv_size":[64,64]}},
-"minecraft:particle_appearance_tinting":{"color":[0.42,0.02,0.02,"math.clamp((variable.vida-variable.particle_age)/6,0,0.92)"]},
+"minecraft:particle_appearance_tinting":{"color":["variable.r*0.754","variable.g*0.6","variable.b*0.6","math.clamp((variable.vida-variable.particle_age)/6,0,0.92)"]},
 "minecraft:particle_appearance_lighting":{}}}}

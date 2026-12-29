@@ -1,8 +1,10 @@
 // /froggydude <ação> (o Bedrock guarda como froggydude:froggydude; sem o "froggydude:" na frente também vale)
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus, Difficulty } from "@minecraft/server";
 import { GOLPES } from "./sapo.js";
-import { GORE, IA, IDIOMAS, diz, mudaGore, mudaIA, mudaIdioma, texto } from "./ajustes.js";
+import { GORE, IA, IDIOMAS, diz, indiceGore, mudaGore, mudaIA, mudaIdioma, texto } from "./ajustes.js";
 import { daPraArrancar, semBraco } from "./braco.js";
+import { vaiEntrar } from "./entrada.js";
+import { mostra as mostraTela } from "./tela.js";
 import { configura, manda } from "./telas.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
 
@@ -25,7 +27,9 @@ function lugar(p) {
 export function chama(p) {
   if (world.getDifficulty() === Difficulty.Peaceful) return diz(p, "peaceful");
   const l = lugar(p);
+  const entrada = vaiEntrar() && ["Survival", "Adventure"].includes(p.getGameMode()); // na entrada, quem avisa é ela
   p.dimension.spawnEntity("froggydude:froggydude", l);
+  if (entrada) return;
   for (const q of world.getAllPlayers()) diz(q, "join");
 }
 
@@ -71,6 +75,16 @@ export function registra(reg, sapos) {
     s.pedeBraco = p;
   };
   acoes.arm = acoes.braco;
+  // teste: a entrada dele de novo (a do jogo só acontece uma vez por mundo)
+  acoes.entrada = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.serve(p)) return diz(p, "survival_only");
+    s.pedeEntrada = p;
+  };
+  acoes.intro = acoes.entrada;
+  // teste: o sangue na tela (respingos e um pouco de vermelho), sem precisar apanhar
+  acoes.tela = acoes.screen = (p) => (indiceGore(p) < 2 ? diz(p, "screen_off") : mostraTela(p));
   // teste: ele se despedaça agora e renasce com a língua (o "explodir" espalha mais, como numa explosão)
   const despedaca = (bum) => (p) => {
     const s = sapos.values().next().value;

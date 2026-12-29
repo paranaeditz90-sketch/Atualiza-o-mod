@@ -31,7 +31,10 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
   refeitas (o "Desligado" sumia: cinza no cinza), com a cara dele no ícone de cada nível; o corpo da vítima não levanta mais no meio da
   decapitação (acontecia com quem estava em 3ª pessoa) e não fica na frente da câmera de quem apanha. **Falta o LM conferir no celular.**
   **0.1.7 = V7 (LM 29/12: "Pode sim começa do bedrock"):** ele arranca o braço e come (língua que ergue e flexão), com tudo que o Java faz com
-  quem fica sem o braço, e o golpe final de quem já não tem o esquerdo. Próximo da lista do LEIA.md: a entrada dele.
+  quem fica sem o braço, e o golpe final de quem já não tem o esquerdo.
+  **0.1.8 = V8 (LM 29/12: "continuar com os pendentes"):** a entrada dele (uma vez por mundo) e o sangue: na tela, nele (vai se sujando, a boca
+  da cor do que comeu) e em todo bicho que apanha. Consertado de quebra: de noite e na chuva ele nunca dava o pulo do céu (desde o 0.1.2).
+  **O sangue na tela é a única parte que só dá pra ver no celular** (`/froggydude tela`). Próximo da lista do LEIA.md: a cabeça jogável.
 - **Java 0.7.119:** os pedaços do renascer e os cacos não afundam mais no chão (`Piece.contact`; o defeito apareceu fazendo o Bedrock).
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock

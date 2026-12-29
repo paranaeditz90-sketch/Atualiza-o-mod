@@ -55,6 +55,7 @@ const c = new T.Scene(); c.background = new T.Color(0x8fb8ff); c.add(new T.Ambie
 const chao = new T.Mesh(new T.PlaneGeometry(80, 80, 1, 1), new T.MeshLambertMaterial({ color: 0x6aa84f })); chao.rotation.x = -Math.PI / 2; c.add(chao); const gr = new T.GridHelper(80, 80, 0x4f8a38, 0x5c9943); gr.position.y = 0.01; c.add(gr);
 const mats = D.skins.map((s) => new T.MeshLambertMaterial({ map: tex(s), alphaTest: 0.5, side: T.DoubleSide }));
 const sapo = new Boneco(D.geo, mats[0], 1.05), lingua = new Boneco(D.lingua, new T.MeshLambertMaterial({ map: tex(D.linguaTex), side: T.DoubleSide }), 1.05); c.add(sapo.g, lingua.g);
+const bocas = D.bocas.map((s) => new T.MeshLambertMaterial({ map: tex(s), transparent: true, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })), boca = new Boneco(D.geo, bocas[0], 1.05); c.add(boca.g); // a boca suja
 // quem ele pega: um jogador qualquer (pele, camisa azul, calça roxa)
 const pinta = document.createElement("canvas"); pinta.width = pinta.height = 64; const px = pinta.getContext("2d");
 for (const [cor, x, y, w, h] of [["#c69076", 0, 0, 32, 16], ["#4a2f1b", 8, 0, 8, 8], ["#4a2f1b", 8, 8, 8, 2], ["#fff", 9, 12, 2, 1], ["#fff", 13, 12, 2, 1], ["#3b4aa8", 10, 12, 1, 1], ["#3b4aa8", 13, 12, 1, 1], ["#7a4a38", 11, 14, 2, 1], ["#0aa6a6", 16, 16, 24, 16], ["#c69076", 40, 16, 16, 16], ["#0aa6a6", 40, 16, 16, 8], ["#3f3a9c", 0, 16, 16, 16], ["#5a5a5a", 0, 29, 16, 3]]) { px.fillStyle = cor; px.fillRect(x, y, w, h); }
@@ -76,10 +77,20 @@ const blocos = new T.Group(); c.add(blocos);
 const cam = new T.PerspectiveCamera(window.FOV ?? 70, L / A, 0.05, 200);
 const AN = (n) => D.anim["animation.froggydude." + n];
 const vira = (o, yaw) => (o.rotation.y = (-yaw * Math.PI) / 180 + Math.PI); // yaw do Minecraft: 0 = +Z; o modelo olha pra -Z
-/** q = { sapo:{x,y,z,yaw}, anims:[[nome,t,peso]], skin, lingua, vit:{x,y,z,yaw,anim,t}|null, cam:{x,y,z, pitch,yaw | olha:{x,y,z}} } */
+// o sangue na tela (ui/hud_screen.json), lido como o jogo lê: âncora, tamanho e deslocamento em partes do pai ("%y" = da própria altura)
+const figuras = {}; for (const [n, b] of Object.entries(D.telas)) (figuras[n] = new Image()).src = "data:image/png;base64," + b;
+const folha = document.createElement("canvas"); folha.width = L; folha.height = A; const fx = folha.getContext("2d"); fx.imageSmoothingEnabled = false;
+const acende = (e, t) => { const m = e.bindings?.[1].source_property_name.match(/- '(.*)'\)/); return !m || t.replaceAll(m[1], "") !== t; }, ANC = { top_left: [0, 0], top_middle: [0.5, 0], center: [0.5, 0.5] };
+function desenha(e, t, X, Y, W, H) {
+  if (!acende(e, t)) return; const [sw, sh] = e.size ?? ["100%", "100%"], h = (parseFloat(sh) / 100) * H, w = sw.endsWith("%y") ? (parseFloat(sw) / 100) * h : (parseFloat(sw) / 100) * W, de = ANC[e.anchor_from ?? "center"], ate = ANC[e.anchor_to ?? "center"], [ox, oy] = (e.offset ?? ["0%", "0%"]).map(parseFloat);
+  const x = X + de[0] * W + (ox / 100) * W - ate[0] * w, y = Y + de[1] * H + (oy / 100) * H - ate[1] * h; if (e.type === "image") { fx.globalAlpha = e.alpha ?? 1; fx.drawImage(figuras[e.texture], x, y, w, h); fx.globalAlpha = 1; }
+  for (const k of e.controls ?? []) for (const f of Object.values(k)) desenha(f, t, x, y, w, h);
+}
+/** q = { sapo:{x,y,z,yaw}, anims:[[nome,t,peso]], skin, boca (0 a 21), tela (o título do tela.js), lingua, vit:{x,y,z,yaw,anim,t}|null, cam:{x,y,z, pitch,yaw | olha:{x,y,z}} } */
 window.quadro = (q) => {
   for (const b of [sapo, lingua]) { b.g.position.set(q.sapo.x, q.sapo.y, q.sapo.z); vira(b.g, q.sapo.yaw); b.pose(q.anims.map(([n, t, p]) => [AN(n), t, p]), { lingua: q.lingua ?? 0, ritmo: 1, olhaX: q.olhaX, olhaY: q.olhaY, vh: q.vh, vy: q.vy }); }
   lingua.g.visible = (q.lingua ?? 0) > 0.1; sapo.g.traverse((m) => m.isMesh && (m.material = mats[q.skin ?? 0]));
+  boca.g.visible = q.boca > 0; if (q.boca > 0) { boca.g.position.copy(sapo.g.position); vira(boca.g, q.sapo.yaw); boca.pose(q.anims.map(([n, t, p]) => [AN(n), t, p]), { ritmo: 1, olhaX: q.olhaX, olhaY: q.olhaY }); boca.g.traverse((m) => m.isMesh && (m.material = bocas[q.boca - 1])); }
   const R = q.pecas; sapo.g.visible = !R || !!q.inteiro; for (const b of [...pecas, corda]) b.g.visible = !!R;
   if (R) { // { o:[x,y,z], p:[[x,y,z,qx,qy,qz,qw] x6], c:{ex..lf}|null }
     const poe = (b, cli, anim, P) => { antes([...cli.initialize, ...cli.pre_animation], { vez: 1, ...P }); b.g.position.set(...R.o); vira(b.g, 0); b.pose([[AN(anim), 0, 1]], P); };
@@ -96,6 +107,6 @@ window.quadro = (q) => {
   vit.g.visible = !!q.vit; if (q.vit) { vit.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(vit.g, q.vit.yaw); vit.pose([...(q.vit.anim ? [[AN(q.vit.anim), q.vit.t, 1]] : []), ...(q.vit.sem ? [[AN("sem_braco"), 0, 1]] : [])], q.vit); }
   cam.position.set(q.cam.x, q.cam.y, q.cam.z); if (q.cam.olha) cam.lookAt(q.cam.olha.x, q.cam.olha.y, q.cam.olha.z); else { const p = (q.cam.pitch * Math.PI) / 180, y = (q.cam.yaw * Math.PI) / 180; cam.lookAt(q.cam.x - Math.sin(y) * Math.cos(p), q.cam.y - Math.sin(p), q.cam.z + Math.cos(y) * Math.cos(p)); }
   if (q.cam.roll) cam.rotateZ((q.cam.roll * Math.PI) / 180);
-  r.render(c, cam); return r.domElement.toDataURL("image/jpeg", 0.9);
+  r.render(c, cam); if (q.tela) { fx.drawImage(r.domElement, 0, 0); desenha(D.hud, q.tela, 0, 0, L, A); return folha.toDataURL("image/jpeg", 0.92); } return r.domElement.toDataURL("image/jpeg", 0.9);
 };
 window.pronto = true;

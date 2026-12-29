@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fita  # noqa: E402
 import golpe_final  # noqa: E402
 import pecas  # noqa: E402
+import tela  # noqa: E402
 
 AQUI = Path(__file__).resolve().parent.parent
 JAVA = AQUI.parent / 'froggydude-mod'
@@ -63,6 +64,9 @@ RITMO = {
     'feed_mob': "q.property('froggydude:ritmo')",
 }
 EM_PE = {'idle', 'walk'}
+# as cores que ficam na boca dele depois de comer (BloodType do Java), na ordem de NA_BOCA (src/bp/scripts/sangue.js):
+# sangue, zumbi, creeper e aranha, enderman, ferro e osso, blaze, slime; cada uma em 3 forças
+BOCAS = (0x8E0A0A, 0x4B1A0C, 0x4E8A1E, 0x6B1C92, 0xD9D9D0, 0xEFAE2E, 0x7CC45A)
 TOCOS = {'finisher': 'tocos', 'finisher_r': 'tocos_r', 'arm_rip': 'tocos_braco'}  # com os tocos de carne à mostra
 MIRA = {'bite', 'tongue_whip', 'tongue_grab', 'tongue_capture', 'tongue_throw'}
 
@@ -323,6 +327,16 @@ def main():
     (peles / 'lingua.png').write_bytes(fita.textura())
     shutil.copyfile(ASSETS / 'textures/entity/arm_stump.png', peles / 'toco.png')
     (peles / 'braco.png').write_bytes(golpe_final.braco_png(fita.png))
+    mancha = tela.le_png((ASSETS / 'textures/entity/froggydude_mouth_stain.png').read_bytes())
+    for i, cor in enumerate(BOCAS):
+        for j, forca in enumerate((0.17, 0.5, 0.9)):
+            rgb = [((cor >> k) & 255) / 255 * 0.9 for k in (16, 8, 0)]  # molhado: um pouco mais escuro que a cor pura (MouthStainLayer)
+            (peles / f'boca_{i * 3 + j}.png').write_bytes(fita.png([[(*(round(p[k] * rgb[k]) for k in range(3)), round(p[3] * (0.35 + 0.65 * forca))) for p in l] for l in mancha]))
+            tex[f'b{i * 3 + j}'] = f'textures/entity/froggydude/boca_{i * 3 + j}'
+    # o sangue na tela
+    for nome, b in tela.respingos([tela.le_png((ASSETS / f'textures/gui/blood_splat_{i}.png').read_bytes()) for i in range(6)], fita.png).items():
+        (rp / f'textures/ui/froggydude/{nome}.png').write_bytes(b)
+    grava(rp / 'ui/hud_screen.json', tela.hud())
     (rp / 'textures/items').mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ASSETS / 'textures/entity/arm_stump.png', rp / 'textures/items/froggydude_toco.png')
     # o toco no ombro: um item preso na mão esquerda de quem perdeu o braço, desenhado no corpo (em 1ª pessoa não aparece)
@@ -339,6 +353,10 @@ def main():
         'controller.render.froggydude': {'arrays': {'textures': {'Array.skins': [f'Texture.s{i}' for i in range(32)]}},
                                          'geometry': 'Geometry.default', 'materials': [{'*': 'Material.default'}],
                                          'textures': ["Array.skins[q.property('froggydude:skin')]"]},
+        # a boca suja: o mesmo corpo de novo, só com a mancha
+        'controller.render.froggydude_boca': {'arrays': {'textures': {'Array.bocas': [f'Texture.b{i}' for i in range(len(BOCAS) * 3)]}},
+                                              'geometry': 'Geometry.default', 'materials': [{'*': 'Material.mancha'}],
+                                              'textures': ["Array.bocas[q.property('froggydude:boca')-1]"]},
         'controller.render.froggydude_lingua': {'geometry': 'Geometry.lingua', 'materials': [{'*': 'Material.default'}],
                                                 'textures': ['Texture.lingua']},
         'controller.render.froggydude_tocos': {'geometry': 'Geometry.tocos', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.toco']},
@@ -346,7 +364,7 @@ def main():
         'controller.render.froggydude_fita': {'geometry': 'Geometry.fita', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.lingua']},
         **pecas.controles()}})
     grava(rp / 'entity/froggydude.entity.json', {'format_version': '1.10.0', 'minecraft:client_entity': {'description': {
-        'identifier': 'froggydude:froggydude', 'materials': {'default': 'entity_alphatest'},
+        'identifier': 'froggydude:froggydude', 'materials': {'default': 'entity_alphatest', 'mancha': 'entity_alphablend'},
         'textures': {'default': tex['s0'], **tex, 'lingua': 'textures/entity/froggydude/lingua', 'toco': 'textures/entity/froggydude/toco', 'braco': 'textures/entity/froggydude/braco'},
         'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'braco': 'geometry.froggydude.braco', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
         'scripts': {'scale': str(ESCALA), 'pre_animation': fita.variaveis(), 'animate': ['corpo', {'fita': "q.property('froggydude:fita')>0"}, {'braco': "q.property('froggydude:braco')>0"}]},
@@ -354,7 +372,9 @@ def main():
                        'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', 'tocos_r': 'animation.froggydude.tocos_r', 'tocos_braco': 'animation.froggydude.tocos_braco', 'braco': 'animation.froggydude.braco', **{n: f'animation.froggydude.{n}' for n in nomes}},
         'particle_effects': {'poeira': 'froggydude:poeira'}, 'sound_effects': {'galope': 'mob.horse.gallop'},
         # renascendo, quem aparece são os pedaços; quem desligou o gore continua vendo ele inteiro, deitado
-        'render_controllers': [{'controller.render.froggydude': "q.property('froggydude:pecas')<1||q.property('froggydude:gore')<1"}, {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1&&q.property('froggydude:fita')<1"},
+        'render_controllers': [{'controller.render.froggydude': "q.property('froggydude:pecas')<1||q.property('froggydude:gore')<1"},
+                               {'controller.render.froggydude_boca': "q.property('froggydude:boca')>0&&q.property('froggydude:pecas')<1&&q.property('froggydude:gore')>0"},
+                               {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1&&q.property('froggydude:fita')<1"},
                                {'controller.render.froggydude_fita': "q.property('froggydude:fita')>0"},
                                {'controller.render.froggydude_braco': "q.property('froggydude:braco')>0&&q.property('froggydude:gore')>0"},
                                {'controller.render.froggydude_tocos': '(' + '||'.join(f"q.property('froggydude:anim')=={corpo.index(n)}" for n in TOCOS) + ")&&q.property('froggydude:gore')>0"}],
@@ -378,6 +398,7 @@ def main():
           f'export const FALAS = {json.dumps(falas())};\n'
           f'export const SONS = {json.dumps({k: v["max_distance"] for k, v in defs.items()})};\n'
           f'export const MISTO = {json.dumps(misto)};\n'
+          f'export const TELA = {json.dumps(tela.pro_script(), ensure_ascii=False)};\n'
           # os pedaços do renascer: centro e meia-caixa, em px do modelo (o x espelhado, como no Java)
           f'export const PECAS = {json.dumps(pecas.medidas(m["minecraft:geometry"][0]))};\n')
     grava(bp / 'manifest.json', {'format_version': 2, 'header': {'name': f'FroggyDude: In Your World (Bedrock) V{NUM[-1]}', 'description': 'pack.description', 'uuid': UUID['bp'],
