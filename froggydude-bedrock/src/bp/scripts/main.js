@@ -96,7 +96,9 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
   for (const s of sapos.values()) {
     if (s.golpe?.id !== ev.hurtEntity.id) continue;
     const antes = vida(ev.hurtEntity) + ev.damage;
-    if (antes - chega.entra(ev, s.golpe.q) <= 1e-3 && ehJogador(ev.hurtEntity) && !temTotem(ev.hurtEntity)) {
+    const fica = antes + chega.absorve(ev.hurtEntity) - chega.entra(ev, s.golpe.q);
+    chega.vaiDoer(ev.hurtEntity, antes);
+    if (fica <= 1e-3 && ehJogador(ev.hurtEntity) && !temTotem(ev.hurtEntity)) {
       s.pedeFinal = ev.hurtEntity;
       ev.cancel = true;
     }
@@ -109,6 +111,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
     if (!s || !s.batendo) ev.cancel = true;
     return;
   }
+  if (ehJogador(ev.hurtEntity)) chega.vaiDoer(ev.hurtEntity, vida(ev.hurtEntity) + ev.damage);
   const s = sapos.get(ev.hurtEntity.id);
   if (!s) return;
   const q = s.antesDoDano(ev.damageSource, ev.damage, vida(ev.hurtEntity) + ev.damage);
@@ -118,7 +121,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 world.afterEvents.entityHurt.subscribe((ev) => {
   const s = sapos.get(tenta(() => ev.hurtEntity.id));
   if (s) tenta(() => s.apanhou(ev.damageSource, ev.damage));
-  if (ehJogador(ev.hurtEntity)) chega.anota(ev.hurtEntity.id, ev.damage);
+  if (ehJogador(ev.hurtEntity)) chega.anota(ev.hurtEntity.id, ev.damage), chega.doeu(ev.hurtEntity, ev.damage, vida(ev.hurtEntity));
   if (tenta(() => ev.damageSource.damagingEntity?.typeId) !== TIPO) tenta(() => golpe(ev.hurtEntity, ev.damageSource, ev.damage, system.currentTick)); // (o dos golpes dele é dele)
 });
 world.afterEvents.entityDie.subscribe((ev) => {

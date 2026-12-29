@@ -38,7 +38,10 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
   **0.1.9 = V9 (LM 29/12: "Pode sim"):** a cutscene jogável da cabeça (no fim da raiva; dá pra se soltar), o corpo mole de quem leva a pior e a
   raiva de quem leva tiro caído. Consertado: no golpe final o corpo dele andava 3 ticks atrás do som. Commitado `96f7745`.
   **0.1.10 = V10 (LM 29/12: "Pode sim mano"):** a comparação arquivo por arquivo achou cinco coisas fora da lista. Entraram a armadura que não
-  segura, o escudo que voa, o irritado do nada, a adrenalina e a isca de carne. Próximo: raiva do céu e raiva 2 (V11); depois o beco com o susto.
+  segura, o escudo que voa, o irritado do nada, a adrenalina e a isca de carne. Commitado `4243dea`.
+  **0.1.11 = V11 (LM 29/12: "agora só caçar bugs e melhorar em alguns pontos"):** os corações amarelos contam antes do golpe final; a carne
+  que não dá pra alcançar ele tenta uma vez só; irritado, não fica mais 5 s parado colado na pessoa; golpe de comando que não cabe é largado;
+  o corpo mole some se outra cena entra no meio. Teste novo `bagunca`. **Em espera:** raiva do céu e raiva 2, o beco com o susto, manhunt.
 - **Java 0.7.119:** os pedaços do renascer e os cacos não afundam mais no chão (`Piece.contact`; o defeito apareceu fazendo o Bedrock).
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock

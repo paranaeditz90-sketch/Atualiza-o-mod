@@ -11,7 +11,7 @@ import { Entrada, falta, plateia } from "./entrada.js";
 import { Cabeca, DE_NOVO, Raiva, da as daNaCabeca } from "./cabeca.js";
 import { Mole } from "./mole.js";
 import { arranca, daPraArrancar, ombro } from "./braco.js";
-import { arrancaEscudo, escudoDe, resistencia, segurou } from "./golpe.js";
+import { absorve, arrancaEscudo, escudoDe, resistencia, segurou } from "./golpe.js";
 import { Isca, achaIsca } from "./fuga.js";
 import { Renasce, plano as planoRenascer, planeja } from "./renasce.js";
 import { ia, mostra, some, ticks } from "./ajustes.js";
@@ -131,6 +131,10 @@ export class Sapo {
     this.estado = estado;
     this.t = 0;
     this.fez1 = this.fez2 = this.saiu = false;
+    if (this.mole && estado !== "RAGDOLL") {
+      this.mole.limpa(); // tiraram ele do corpo mole no meio: os pedaços vão junto
+      this.mole = null;
+    }
     if (this.isca && estado !== "ISCA") {
       this.isca.larga();
       this.isca = null;
@@ -523,7 +527,10 @@ export class Sapo {
     else this.pose(this.raiva > 0 ? "frenzy_idle" : "crouch_idle");
 
     const foge = this.chegando(a) < -0.12;
-    // irritado ele só vem chegando: o ataque é depois de transformar
+    // golpe pedido por comando que não cabe colado nela: em 2 segundos desiste (ele ficava parado pra sempre)
+    this.naoCabe = this.forcado && this.forcado !== "BITE" && d < 2.8 ? (this.naoCabe ?? 0) + 1 : 0;
+    if (this.naoCabe > 40) this.forcado = null;
+    // com os ribbits subindo ele só vem chegando: o ataque é depois de transformar
     if (this.idade >= this.ataqueEm && this.cansado <= 0 && !this.irritado) {
       const g = this.escolhe(a, d, vejo);
       if (g && (this.forcado || !this.irritaSe(a, d))) return this.comeca(g, a);
@@ -751,7 +758,7 @@ export class Sapo {
   /** Bate de verdade. "seco" = sem empurrar (quem está no chão fica no chão). */
   bate(a, quanto, seco = false) {
     if (!vivo(a)) return false;
-    const q = quanto * resistencia(a), fim = vida(a) <= q, esc = escudoDe(a, this);
+    const q = quanto * resistencia(a), fim = vida(a) + absorve(a) <= q, esc = escudoDe(a, this);
     this.batendo = true;
     this.golpe = { id: a.id, q }; // main.js põe este dano no lugar do que sobrou da armadura (golpe.js)
     // sem dizer quem bateu não empurra; o golpe que mata diz (a mensagem de morte sai com o nome dele), e o que vem pelas costas de quem
@@ -1335,7 +1342,9 @@ export class Sapo {
     const i = this.irritado;
     if (!this.alvo || this.raiva > 0) return void (this.irritado = null);
     if (i.t < 0) {
-      if (this.voz.falando) return; // espera ele terminar a fala
+      // espera o golpe e um pouco da fala (no Java, a fala inteira: aqui ele ficava 5 segundos parado colado na pessoa)
+      if (!this.livreAgora || (this.voz.falando && (i.espera = (i.espera ?? 0) + 1) <= 20)) return;
+      this.voz.para();
       i.t = 0;
       this.voz.mudo(IRRITADO + 4);
     }

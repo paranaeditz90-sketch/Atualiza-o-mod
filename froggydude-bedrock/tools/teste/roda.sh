@@ -13,6 +13,6 @@ python3 - "$B/bp/manifest.json" "$AQUI/manifest.json" > "$BDS/worlds/teste/world
 import json,sys
 print(json.dumps([{'pack_id':h['uuid'],'version':h['version']} for h in (json.load(open(a))['header'] for a in sys.argv[1:])]))
 P
-cd "$BDS"; (sleep "$T"; echo stop; sleep 3) | LD_LIBRARY_PATH=. timeout $((T + 12)) ./bedrock_server > "/tmp/froggy-$1.log" 2>&1 || true
-grep "\[T\]\|FroggyDude\]\|ERROR" "/tmp/froggy-$1.log" | sed 's/^\[[0-9-]* [0-9:]* //; s/WARN\] \[Scripting\] //; s/minecraft://' \
+cd "$BDS"; (sleep "$T"; echo stop; sleep 3) | LD_LIBRARY_PATH=. timeout $((T + 12)) ./bedrock_server > "/tmp/froggy-${NOME:-$1}.log" 2>&1 || true
+grep "\[T\]\|FroggyDude\]\|ERROR" "/tmp/froggy-${NOME:-$1}.log" | sed 's/^\[[0-9-]* [0-9:]* //; s/WARN\] \[Scripting\] //; s/minecraft://' \
   | awk '/==|DANO|MORREU|ERROR|Froggy|teclas|vida do|porco| em -?[0-9]/{print;next}{k=$3; if(k!=u||n++%5==0)print; u=k}'

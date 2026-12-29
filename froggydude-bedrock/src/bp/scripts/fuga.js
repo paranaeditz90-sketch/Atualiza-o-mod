@@ -72,7 +72,11 @@ export class Isca {
   }
   vai() {
     const { sapo, item } = this, onde = tenta(() => ({ ...item.location }));
-    if (!onde || !tenta(() => item.isValid, false) || ++this.anda > DEMORA) return NAO_CHEGOU;
+    if (!onde || !tenta(() => item.isValid, false)) return NAO_CHEGOU;
+    if (++this.anda > DEMORA) {
+      tenta(() => item.removeTag(ISCA)); // não tem como chegar: desiste desta (no Java ele voltava a tentar pra sempre)
+      return NAO_CHEGOU;
+    }
     const eu = sapo.e.location, r = rumo(eu, onde), d = dist(eu, onde);
     if (d <= CHEGA) return void this.abocanha();
     // o caminho com volta é do jogo, atrás do guia; com o caminho limpo ele vai reto

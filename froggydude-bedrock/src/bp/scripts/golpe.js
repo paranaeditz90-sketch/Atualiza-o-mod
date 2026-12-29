@@ -17,7 +17,7 @@ const recente = (id) => {
 export function anota(id, q) {
   if (!recente(id)) ultimos.set(id, { t: system.currentTick, q });
 }
-export const saiu = (id) => ultimos.delete(id);
+export const saiu = (id) => [ultimos, amarelos, antes].forEach((m) => m.delete(id));
 
 export const resistencia = (a) => {
   const r = tenta(() => a.getEffect("resistance"));
@@ -33,6 +33,27 @@ export function entra(ev, q) {
   if (ultimos.size > 60) for (const [k, v] of ultimos) if (system.currentTick - v.t >= JANELA) ultimos.delete(k);
   ultimos.set(id, { t: u?.t ?? system.currentTick, q: Math.max(q, u?.q ?? 0) });
   return ev.damage;
+}
+
+// ---------------------------------------------------------------- os corações amarelos
+
+/** O jogo não conta quanta absorção sobrou, então a conta é daqui: id do jogador -> quanto tem */
+const amarelos = new Map(), antes = new Map();
+const cheio = (ef) => 4 * (ef.amplifier + 1);
+world.afterEvents.effectAdd.subscribe(({ entity, effect }) => /absorption/.test(effect.typeId) && ehJogador(entity) && amarelos.set(entity.id, cheio(effect)));
+export function absorve(a) {
+  const ef = ehJogador(a) && tenta(() => a.getEffect("absorption"));
+  if (!ef) return amarelos.delete(a.id), 0;
+  return amarelos.get(a.id) ?? cheio(ef);
+}
+/** Vai entrar dano num jogador: `tinha` = a vida antes dele. */
+export const vaiDoer = (a, tinha) => absorve(a) > 0 && antes.set(a.id, tinha);
+/** Entrou: o que não saiu da vida saiu dos amarelos. */
+export function doeu(a, dano, ficou) {
+  const tinha = antes.get(a.id);
+  if (tinha === undefined) return;
+  antes.delete(a.id);
+  amarelos.set(a.id, Math.max(0, absorve(a) - Math.max(0, dano - (tinha - ficou))));
 }
 
 // ---------------------------------------------------------------- o escudo

@@ -11,7 +11,7 @@ BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um j
                                                             # bugs1-3, salva1 e 2, salva3 e 4, velho, longe, portas, agua, barco, regras, limite, adapta,
                                                             # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config,
                                                             # braco, braco2, entrada, sangue, luz, cabeca, mole, fimraiva, custo, golpes10,
-                                                            # fuga, fuga2, fuga3; VIRGEM=1 = mundo que nunca teve ele)
+                                                            # fuga, fuga2, fuga3, amarelos, bagunca; VIRGEM=1 = mundo que nunca teve ele)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
 node tools/teste/tela.mjs                   # o sangue na tela: todo código mandado existe no ui/hud_screen.json? some sozinho?
@@ -87,6 +87,9 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
   vezes isso). Com 2 passos de 3 voltas e sem criar lista à toa, 1,7 ms e o mesmo tombo (cena `custo`).
 - **Dano com armadura:** no `beforeEvents.entityHurt` o `damage` já vem descontado da armadura e da poção, e pôr outro número no lugar vale como
   dano final (a absorção vem depois). Até 10 ticks depois de um golpe ele mostra só a diferença pro anterior: pôr o cheio conta em dobro.
+- **Corações amarelos:** o jogo não diz quanta absorção sobrou; a conta é do `golpe.js` (senão o golpe final vinha antes da hora).
+- **Cena `bagunca`:** cenas e interrupções sorteadas, em lugares sorteados, até o tempo acabar; acusa "RUIM" se sobra alguém preso, entidade no
+  mundo ou ele parado colado na pessoa. Vários ao mesmo tempo: `NOME=x` dá um log pra cada. Ler com `grep -a`.
 - **Escudo:** segurou = `applyDamage` devolve `false`, não tem evento nenhum e o escudo gasta. Golpe sem `damagingEntity` ele segura até pelas
   costas. Item criado com `spawnItem` em cima de alguém é pego na hora: segurar no `beforeEvents.entityItemPickup`.
 - **`entityItemDrop.items` não aceita `for...of`** ("value is not iterable"); `forEach` e `map` sim. Não dispara com o que cai de quem morreu.
