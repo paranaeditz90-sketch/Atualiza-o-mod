@@ -15,7 +15,7 @@ function caixa(c, W, H) {
     f([[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], u + 2 * d + w, v + d, w, h);
     f([[x1, y1, z1], [x0, y1, z1], [x0, y1, z0], [x1, y1, z0]], u + d, v, w, d);
     f([[x1, y0, z1], [x0, y0, z1], [x0, y0, z0], [x1, y0, z0]], u + d + w, v, w, d);
-  } else for (const [q, k] of [[[[x1, y1, z1], [x0, y1, z1], [x0, y1, z0], [x1, y1, z0]], "up"], [[[x1, y0, z1], [x0, y0, z1], [x0, y0, z0], [x1, y0, z0]], "down"], [[[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]], "north"], [[[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], "south"], [[[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]], "west"], [[[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]], "east"]]) f(q, ...c.uv[k].uv, ...c.uv[k].uv_size);
+  } else for (const [q, k] of [[[[x1, y1, z1], [x0, y1, z1], [x0, y1, z0], [x1, y1, z0]], "up"], [[[x1, y0, z1], [x0, y0, z1], [x0, y0, z0], [x1, y0, z0]], "down"], [[[x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [x1, y0, z0]], "north"], [[[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1]], "south"], [[[x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [x1, y0, z1]], "west"], [[[x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [x0, y0, z0]], "east"]].filter((x) => c.uv[x[1]])) f(q, ...c.uv[k].uv, ...c.uv[k].uv_size);
   const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
 export class Boneco {
@@ -64,6 +64,8 @@ const osso = (name, parent, pivot, origin, size, uv) => ({ name, parent, pivot, 
 const matL = new T.MeshLambertMaterial({ map: tex(D.linguaTex), side: T.DoubleSide }), fita = new Boneco({ "minecraft:geometry": [D.fita["minecraft:geometry"][0]] }, matL, 1.05), volta = new Boneco({ "minecraft:geometry": [D.fita["minecraft:geometry"][1]] }, matL, 1); c.add(fita.g, volta.g);
 const tocos = new Boneco(D.tocos, new T.MeshLambertMaterial({ map: tex(D.tocoTex), side: T.DoubleSide }), 1.05); c.add(tocos.g); // a carne do golpe final
 const braco = new Boneco({ "minecraft:geometry": [D.braco["minecraft:geometry"][0]] }, new T.MeshLambertMaterial({ map: tex(D.bracoTex), side: T.DoubleSide }), 1.05); c.add(braco.g); // o que ele come
+const carnes = D.carnes.map((b) => new T.MeshLambertMaterial({ map: tex(b), side: T.DoubleSide, transparent: true, alphaTest: 0.5 })), carne = new Boneco({ "minecraft:geometry": [D.carne["minecraft:geometry"][0]] }, carnes[0] ?? new T.MeshLambertMaterial({ color: 0xb03030 }), 1.05); c.add(carne.g); // a isca na boca
+const soltos = new T.Group(); c.add(soltos); // itens no chão e coisas voando
 const vit = new Boneco({ "minecraft:geometry": [{ description: { texture_width: 64, texture_height: 64 }, bones: [osso("root", undefined, [0, 0, 0]), osso("waist", "root", [0, 12, 0]), osso("body", "waist", [0, 24, 0], [-4, 12, -2], [8, 12, 4], [16, 16]), osso("head", "body", [0, 24, 0], [-4, 24, -4], [8, 8, 8], [0, 0]),
   osso("rightArm", "body", [-5, 22, 0], [-8, 12, -2], [4, 12, 4], [40, 16]), osso("leftArm", "body", [5, 22, 0], [4, 12, -2], [4, 12, 4], [40, 16]), osso("rightLeg", "root", [-1.9, 12, 0], [-3.9, 0, -2], [4, 12, 4], [0, 16]), osso("leftLeg", "root", [1.9, 12, 0], [-0.1, 0, -2], [4, 12, 4], [0, 16])] }] }, new T.MeshLambertMaterial({ map: pele, side: T.DoubleSide }), 0.9375);
 c.add(vit.g);
@@ -88,7 +90,7 @@ function desenha(e, t, X, Y, W, H) {
   const x = X + de[0] * W + (ox / 100) * W - ate[0] * w, y = Y + de[1] * H + (oy / 100) * H - ate[1] * h; if (e.type === "image") { fx.globalAlpha = e.alpha ?? 1; fx.drawImage(figuras[e.texture], x, y, w, h); fx.globalAlpha = 1; }
   for (const k of e.controls ?? []) for (const f of Object.values(k)) desenha(f, t, x, y, w, h);
 }
-/** q = { sapo:{x,y,z,yaw}, anims:[[nome,t,peso]], skin, boca (0 a 21), tela (o título do tela.js), mole:[[parte,x,y,z,qx,qy,qz,qw]], lingua, vit:{x,y,z,yaw,anim,t}|null, cam:{x,y,z, pitch,yaw | olha:{x,y,z}} } */
+/** q = { sapo:{x,y,z,yaw}, anims:[[nome,t,peso]], skin, boca (0 a 21), tela (o título do tela.js), carne (0 a 11), soltos:[{x,y,z,w, carne | h,d,cor, rx,ry,rz}], mole:[[parte,x,y,z,qx,qy,qz,qw]], lingua, vit:{x,y,z,yaw,anim,t}|null, cam:{x,y,z, pitch,yaw | olha:{x,y,z}} } */
 window.quadro = (q) => {
   for (const b of [sapo, lingua]) { b.g.position.set(q.sapo.x, q.sapo.y, q.sapo.z); vira(b.g, q.sapo.yaw); b.pose(q.anims.map(([n, t, p]) => [AN(n), t, p]), { lingua: q.lingua ?? 0, ritmo: 1, olhaX: q.olhaX, olhaY: q.olhaY, vh: q.vh, vy: q.vy }); }
   lingua.g.visible = (q.lingua ?? 0) > 0.1; sapo.g.traverse((m) => m.isMesh && (m.material = mats[q.skin ?? 0]));
@@ -106,6 +108,8 @@ window.quadro = (q) => {
     const P = { ...q.fita, fita: 1 }; antes(["v.t=" + q.fita.t + ";", ...D.pre.slice(1)], P); fita.g.position.copy(sapo.g.position); vira(fita.g, q.sapo.yaw); fita.pose([[AN("fita"), 0, 1]], P); if (q.vit) volta.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(volta.g, q.sapo.yaw + 180); lingua.g.visible = false; }
   const TOCOS = { finisher: "tocos", finisher_r: "tocos_r", arm_rip: "tocos_braco" }, fim = q.anims.find((a) => TOCOS[a[0]]); tocos.g.visible = !!fim; if (fim) { tocos.g.position.copy(sapo.g.position); vira(tocos.g, q.sapo.yaw); tocos.pose([[AN(TOCOS[fim[0]]), fim[1], 1]]); }
   braco.g.visible = q.braco > 0; if (q.braco > 0) { braco.g.position.copy(sapo.g.position); vira(braco.g, q.sapo.yaw); braco.pose([...q.anims.map(([n, t, p]) => [AN(n), t, p]), [AN("braco"), 0, 1]], { braco: q.braco, ritmo: 1 }); }
+  carne.g.visible = q.carne > 0; if (q.carne > 0) { carne.g.position.copy(sapo.g.position); vira(carne.g, q.sapo.yaw); carne.pose(q.anims.map(([n, t, p]) => [AN(n), t, p]), { ritmo: 1 }); if (carnes.length) carne.g.traverse((m) => m.isMesh && (m.material = carnes[q.carne - 1])); }
+  soltos.clear(); for (const i of q.soltos ?? []) { const m = i.carne ? new T.Mesh(new T.PlaneGeometry(i.w, i.w), carnes[i.carne - 1]) : new T.Mesh(new T.BoxGeometry(i.w, i.h, i.d), new T.MeshLambertMaterial({ color: i.cor })); m.position.set(i.x, i.y, i.z); m.rotation.set(i.rx ?? 0, i.ry ?? 0, i.rz ?? 0); soltos.add(m); }
   tocoNoOmbro.visible = !!q.vit?.toco; tocoNoOmbro.position.set(0, 0, 0);
   if (q.fov) { cam.fov = q.fov; cam.updateProjectionMatrix(); }
   vit.g.visible = !!q.vit; if (q.vit) { vit.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(vit.g, q.vit.yaw); vit.pose([...(q.vit.anim ? [[AN(q.vit.anim), q.vit.t, 1]] : []), ...(q.vit.sem ? [[AN("sem_braco"), 0, 1]] : [])], q.vit); }

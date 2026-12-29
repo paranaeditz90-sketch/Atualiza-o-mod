@@ -7,6 +7,8 @@ import * as braco from "./braco.js";
 import { REGISTRO, chegou } from "./entrada.js";
 import { cobra, naCena, temTotem } from "./golpe_final.js";
 import { golpe, morte } from "./sangue.js";
+import * as chega from "./golpe.js";
+import * as fuga from "./fuga.js";
 import * as tela from "./tela.js";
 import { aplica, esquece } from "./ajustes.js";
 import { aviso } from "./telas.js";
@@ -33,7 +35,7 @@ function adota(e, doMapa = false) {
 system.beforeEvents.startup.subscribe((ev) => registra(ev.customCommandRegistry, sapos));
 
 /** O que só existe durante uma cena (o gancho da língua, os pedaços): se veio do mapa, o mundo fechou no meio dela. */
-const DE_CENA = new Set(["froggydude:gancho", "froggydude:pedaco", "froggydude:corda"]);
+const DE_CENA = new Set(["froggydude:gancho", "froggydude:isca", "froggydude:pedaco", "froggydude:corda"]);
 world.afterEvents.entitySpawn.subscribe((ev) => {
   const doMapa = ev.cause === "Loaded";
   tenta(() => atirou(ev.entity));
@@ -61,8 +63,14 @@ world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
   if (!initialSpawn) return void desfaz(p); // renasceu: o corpo inteiro de volta, se a pose do golpe final ainda estava nele
   system.runTimeout(() => tenta(() => (aplica(p), aviso(p))), 60);
 });
-world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId), tela.saiu(ev.playerId)));
+world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId), tela.saiu(ev.playerId), chega.saiu(ev.playerId), fuga.saiu(ev.playerId)));
 world.beforeEvents.entityHeal.subscribe((ev) => ehJogador(ev.healedEntity) && braco.limitaCura(ev, (f) => system.run(f)));
+
+// carne que um jogador largou: a isca (a marca fica no item, então fechar o mundo não esquece)
+world.afterEvents.entityItemDrop.subscribe((ev) => {
+  // (esta lista não aceita for...of: "value is not iterable")
+  if (ehJogador(ev.entity) && vida(ev.entity) > 0) ev.items.forEach((i) => fuga.ehCarne(i) && tenta(() => i.addTag(fuga.ISCA)));
+});
 
 world.afterEvents.weatherChange.subscribe((ev) => {
   const d = ev.dimension.includes(":") ? ev.dimension : "minecraft:" + ev.dimension;
@@ -83,15 +91,16 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
     if (!cena.devorou) ev.cancel = true;
     return;
   }
-  // o golpe dele que mataria um jogador vira o golpe final; com um totem na mão, o totem salva
+  // o golpe dele: a armadura não desconta nada (golpe.js), e o que mataria um jogador vira o golpe final; com um totem na mão, o totem salva
   // (aqui dentro o jogo já mostra a vida com o dano descontado: descontar de novo fazia a cena começar com o dobro da vida)
-  if (ehJogador(ev.hurtEntity) && vida(ev.hurtEntity) <= 0) {
-    for (const s of sapos.values()) {
-      if (!s.batendo || temTotem(ev.hurtEntity)) continue;
+  for (const s of sapos.values()) {
+    if (s.golpe?.id !== ev.hurtEntity.id) continue;
+    const antes = vida(ev.hurtEntity) + ev.damage;
+    if (antes - chega.entra(ev, s.golpe.q) <= 1e-3 && ehJogador(ev.hurtEntity) && !temTotem(ev.hurtEntity)) {
       s.pedeFinal = ev.hurtEntity;
       ev.cancel = true;
-      return;
     }
+    return;
   }
   const bateu = ev.damageSource.damagingEntity;
   if (bateu && tenta(() => bateu.typeId) === TIPO) {
@@ -109,6 +118,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 world.afterEvents.entityHurt.subscribe((ev) => {
   const s = sapos.get(tenta(() => ev.hurtEntity.id));
   if (s) tenta(() => s.apanhou(ev.damageSource, ev.damage));
+  if (ehJogador(ev.hurtEntity)) chega.anota(ev.hurtEntity.id, ev.damage);
   if (tenta(() => ev.damageSource.damagingEntity?.typeId) !== TIPO) tenta(() => golpe(ev.hurtEntity, ev.damageSource, ev.damage, system.currentTick)); // (o dos golpes dele é dele)
 });
 world.afterEvents.entityDie.subscribe((ev) => {
@@ -179,6 +189,7 @@ system.runInterval(() => {
   } catch (err) {
     console.error(`[FroggyDude] braco: ${err}\n${err?.stack ?? ""}`);
   }
+  tenta(() => fuga.adrenalina(sapos, agora));
   tenta(() => tela.pinta(agora, (p) => chovendo.has(p.dimension.id) && ceu(p.dimension, p.location)));
   if (agora % 10 === 0) {
     confere();

@@ -36,7 +36,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
   da cor do que comeu) e em todo bicho que apanha. Consertado de quebra: de noite e na chuva ele nunca dava o pulo do céu (desde o 0.1.2).
   **O sangue na tela é a única parte que só dá pra ver no celular** (`/froggydude tela`).
   **0.1.9 = V9 (LM 29/12: "Pode sim"):** a cutscene jogável da cabeça (no fim da raiva; dá pra se soltar), o corpo mole de quem leva a pior e a
-  raiva de quem leva tiro caído. Consertado: no golpe final o corpo dele andava 3 ticks atrás do som. Próximo da lista: raiva do céu e raiva 2.
+  raiva de quem leva tiro caído. Consertado: no golpe final o corpo dele andava 3 ticks atrás do som. Commitado `96f7745`.
+  **0.1.10 = V10 (LM 29/12: "Pode sim mano"):** a comparação arquivo por arquivo achou cinco coisas fora da lista. Entraram a armadura que não
+  segura, o escudo que voa, o irritado do nada, a adrenalina e a isca de carne. Próximo: raiva do céu e raiva 2 (V11); depois o beco com o susto.
 - **Java 0.7.119:** os pedaços do renascer e os cacos não afundam mais no chão (`Piece.contact`; o defeito apareceu fazendo o Bedrock).
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock

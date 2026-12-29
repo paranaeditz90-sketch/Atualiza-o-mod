@@ -15,6 +15,7 @@
         "froggydude:base": {"type": "float", "range": [-4.0, 4.0], "default": 0.0, "client_sync": true},
         "froggydude:braco": {"type": "float", "range": [0.0, 1.0], "default": 0.0, "client_sync": true},
         "froggydude:boca": {"type": "int", "range": [0, 21], "default": 0, "client_sync": true},
+        "froggydude:carne": {"type": "int", "range": [0, 11], "default": 0, "client_sync": true},
         "froggydude:pecas": {"type": "int", "range": [0, 2], "default": 0, "client_sync": true},
         "froggydude:gore": {"type": "int", "range": [0, 1], "default": 1, "client_sync": true},
         "froggydude:ritmo": {"type": "float", "range": [0.0, 4.0], "default": 1.0, "client_sync": true}

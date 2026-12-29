@@ -4,6 +4,7 @@ import { GOLPES } from "./sapo.js";
 import { GORE, IA, IDIOMAS, diz, indiceGore, mudaGore, mudaIA, mudaIdioma, texto } from "./ajustes.js";
 import { daPraArrancar, semBraco } from "./braco.js";
 import { naFrente, vaiEntrar } from "./entrada.js";
+import { dispara } from "./fuga.js";
 import { mostra as mostraTela } from "./tela.js";
 import { configura, manda } from "./telas.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
@@ -100,6 +101,13 @@ export function registra(reg, sapos) {
     if (!s.livreAgora) return diz(p, "busy");
     s.derrubado(p, true);
   };
+  // teste: ele se irrita agora (os ribbits sobem e ele se transforma), ou a adrenalina em ti
+  acoes.irritar = acoes.irk = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.alvo || !s.irrita()) diz(p, "busy");
+  };
+  acoes.adrenalina = acoes.adrenaline = (p) => dispara(p, system.currentTick);
   // teste: o sangue na tela (respingos e um pouco de vermelho), sem precisar apanhar
   acoes.tela = acoes.screen = (p) => (indiceGore(p) < 2 ? diz(p, "screen_off") : mostraTela(p));
   // teste: ele se despedaça agora e renasce com a língua (o "explodir" espalha mais, como numa explosão)

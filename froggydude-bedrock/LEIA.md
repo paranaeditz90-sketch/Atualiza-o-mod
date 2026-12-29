@@ -10,7 +10,8 @@ BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um j
                                                             # arvore, pausa, raio,
                                                             # bugs1-3, salva1 e 2, salva3 e 4, velho, longe, portas, agua, barco, regras, limite, adapta,
                                                             # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config,
-                                                            # braco, braco2, entrada, sangue, luz, cabeca, mole, fimraiva, custo; VIRGEM=1 = mundo que nunca teve ele)
+                                                            # braco, braco2, entrada, sangue, luz, cabeca, mole, fimraiva, custo, golpes10,
+                                                            # fuga, fuga2, fuga3; VIRGEM=1 = mundo que nunca teve ele)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
 node tools/teste/tela.mjs                   # o sangue na tela: todo código mandado existe no ui/hud_screen.json? some sozinho?
@@ -84,6 +85,13 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
   mistura. As que são assim estão em `NA_HORA` (build.py).
 - **Conta pesada custa caro no motor do jogo:** o corpo mole com os números do Java dava 8 ms por tick no servidor daqui (no celular, umas 3
   vezes isso). Com 2 passos de 3 voltas e sem criar lista à toa, 1,7 ms e o mesmo tombo (cena `custo`).
+- **Dano com armadura:** no `beforeEvents.entityHurt` o `damage` já vem descontado da armadura e da poção, e pôr outro número no lugar vale como
+  dano final (a absorção vem depois). Até 10 ticks depois de um golpe ele mostra só a diferença pro anterior: pôr o cheio conta em dobro.
+- **Escudo:** segurou = `applyDamage` devolve `false`, não tem evento nenhum e o escudo gasta. Golpe sem `damagingEntity` ele segura até pelas
+  costas. Item criado com `spawnItem` em cima de alguém é pego na hora: segurar no `beforeEvents.entityItemPickup`.
+- **`entityItemDrop.items` não aceita `for...of`** ("value is not iterable"); `forEach` e `map` sim. Não dispara com o que cai de quem morreu.
+- **Mandar ele andar até um lugar:** o andar do jogo só vai atrás de bicho. Uma entidade invisível nossa (`froggydude:isca`) com a marca de alvo
+  serve de guia, e ele dá a volta nos buracos sozinho.
 - **Procurar pedaço de nome em `typeId` é armadilha:** "raft" está dentro de "minec*raft*:player". Usar `_raft`.
 - **Telas:** o botão é cinza-claro (#c6c6c6) e fica verde no toque, então texto de botão vai sem código de cor (o §7 sumia). Cabem 2 linhas de
   uns 27 caracteres com ícone, e 172 pontos de altura sem rolar (cada botão tem 32). `label` só depois do último botão.
@@ -113,6 +121,11 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
    dele, ele pede tiro; atirou, ele levanta com raiva e vem pra cabeça de novo. `/froggydude mole` derruba ele na hora.
    **Diferença do Java:** lá o corpo mole e a raiva começam com arma de fogo de outro mod. Aqui não tem: o papel dela é do arco, da besta e do
    tridente (só com ele caído), e o bote na cabeça vem também no fim da fase 2. Flecha nele em pé não derruba (LM 29/12: "deixo como está").
+   **O perigo e a fuga (0.1.10):** com armadura ele tira o mesmo que sem (`scripts/golpe.js`, `FroggyHits`; poção de Resistência vale); o escudo
+   segura um golpe, perde metade e voa uns 20 blocos (gasto, arrebenta); ele se irrita do nada (25% ao partir pra cima, no máximo a cada 30 s:
+   ribbits subindo e a fase 2 com a vida cheia, `/froggydude irritar`). Contra isso (`scripts/fuga.js`): com 3 corações e ele a 10 blocos, 4 s de
+   velocidade com as bordas da tela pulsando (`/froggydude adrenalina`), e carne largada no chão, que ele para pra comer (3 a 5 s, de novo só em
+   30 s). Diferença do Java: lá a armadura também gasta mais; aqui gasta o normal.
 3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
    do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
    aparece na primeira vez de cada um em cada mundo.
@@ -122,11 +135,12 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 | Mín a Máx | alcance (0,55 a 1,5), tempo entre golpes (1,7 a 0,62), quanto prevê, velocidade, dano (0,75 a 1,2); arrombar e cortar caminho do Médio pra cima; ziguezague contra arco e cortar caminho de quem pula do Extra pra cima |
 | Real | Máx + sabe onde a pessoa está atrás da parede, "I see you" chegando por trás, sem pulo do céu, transformado só corre e morde. Faltam: fugir pra se curar, tocaia no teto, massacre da vila, atravessar lava |
 
-## O que falta (caça de 28/12, conferida sistema por sistema contra o Java)
+## O que falta (caça de 28/12, refeita em 29/12 arquivo por arquivo contra o Java)
 No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se nota pro que menos se nota:
 
 | Falta | O que é | Já pronto no pacote |
 |---|---|---|
+| Beco sem saída | a cena de quem se enfiou num lugar sem saída (`NoEscape`) | nada |
 | Mancha de sangue na skin | onde o golpe pegou, em quem apanha e nele | nada (o jogo não deixa pintar a skin de um jogador; dá pra tentar com um item no corpo) |
 | Raiva do céu e raiva 2 | 30% ao morrer ele sobe e mergulha; "FUJA! AGORA!" | poses sky_*, rage*, sons |
 | Faro e procura | segue o rastro, "I smell you", procura onde tu sumiu | falas SMELL, SEARCH, FOUND |

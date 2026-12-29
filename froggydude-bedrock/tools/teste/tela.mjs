@@ -37,5 +37,8 @@ let dir = 0, tot = 0; for (let k = 0; k < 40; k++) { S.golpe({ id: "s", typeId: 
 for (const [i, espera] of [[0, 0], [1, 0], [2, 0], [3, 1], [4, 1]]) { A.mudaGore(p, i); T.limpa(p); T.respinga(p, 2.5); roda(2); assert.equal(quantos() > 0, !!espera, A.GORE[i].id); } A.mudaGore(p, 2); T.respinga(p, 8); roda(2); assert(quantos()); ok("Desligado e Leve: nada na tela; Médio: só golpe grande; Pesado e Extremo: sempre");
 A.mudaGore(p, 3); T.limpa(p); T.respinga(p, 8); roda(2); p.isInWater = true; roda(24); assert.equal(quantos(), 0); p.isInWater = false; ok("mergulhou: lava em 1 segundo");
 T.respinga(p, 8); roda(2); T.filmando(p, true); T.respinga(p, 8); roda(2); assert.equal(quantos(), 0); T.filmando(p, false); ok("no golpe final (câmera de fora) a tela fica limpa");
+// a adrenalina: 4 s de bordas pulsando, em qualquer nível de gore, sem mexer no sangue, e some sozinha
+const borda = () => desenhos(titulo).filter((x) => /borda/.test(x.nome)), forcas = []; A.mudaGore(p, 0); T.limpa(p); T.pulsa(p, agora, 80, 8); for (let i = 0; i < 100; i++) { roda(1); const b = borda(); assert(b.length <= 1); forcas.push(b[0]?.alpha ?? 0); }
+const picos = forcas.filter((v, i) => v > (forcas[i - 1] ?? 0)).length; assert(Math.max(...forcas) > 0.4 && Math.max(...forcas) < 0.6 && picos >= 9 && forcas.slice(82).every((v) => !v), `${picos} ${forcas}`); A.mudaGore(p, 3); ok(`adrenalina: ${picos} batidas em 4 s, força até ${Math.max(...forcas)}, e some`);
 T.mostra(p); roda(40); ok(`/froggydude tela: ${quantos()} respingos e vermelho ${verm()}`); if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(titulos));
 fs.rmSync(D, { recursive: true });

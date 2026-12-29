@@ -11,6 +11,8 @@ import { Entrada, falta, plateia } from "./entrada.js";
 import { Cabeca, DE_NOVO, Raiva, da as daNaCabeca } from "./cabeca.js";
 import { Mole } from "./mole.js";
 import { arranca, daPraArrancar, ombro } from "./braco.js";
+import { arrancaEscudo, escudoDe, resistencia, segurou } from "./golpe.js";
+import { Isca, achaIsca } from "./fuga.js";
 import { Renasce, plano as planoRenascer, planeja } from "./renasce.js";
 import { ia, mostra, some, ticks } from "./ajustes.js";
 import {
@@ -50,6 +52,8 @@ const PIN = 100, SMASH = 132;
 // o braço (FroggyCombatGoal): crava no 8, arranca no 22, larga ela no 32; depois come em 90 ticks, com 3 mordidas, e engole no 80
 const RIP = 40, RIP_CRAVA = 8, RIP_ARRANCA = 22, RIP_LARGA = 32, COME = 90, MORDE = [6, 29, 52], ENGOLE = 80;
 const RAIVA = 1.6, FASE2 = 600;
+// irritado do nada (irkNow): sorteia ao partir pra cima e no máximo a cada 30 s; os ribbits sobem nestes ticks e no 48 ele se transforma
+const IRRITA = 0.25, IRRITA_LONGE = 32, RIBBITS = [0, 16, 28, 37, 43], IRRITADO = 48;
 const COMIDA = ["villager", "villager_v2", "pig", "cow", "sheep", "chicken", "panda", "rabbit", "goat", "horse", "donkey", "zombie", "husk", "blaze", "llama", "wolf", "fox"].map((x) => "minecraft:" + x);
 
 export class Sapo {
@@ -77,6 +81,8 @@ export class Sapo {
     this.tipoAte = 0;
     this.semQueda = 0;
     this.fome = 1200; // com quantos ticks de vida ele volta a caçar bicho
+    this.iscaEm = 0; // antes disto ele não liga pra carne no chão
+    this.irritaEm = 0;
     this.cabecaEm = 0; // antes disto não tem outro bote na cabeça
     this.sujo = tenta(() => e.getDynamicProperty("sujo")) ?? 0; // o sangue grudado nele, de 0 a 3,5 (goreSoak)
     this.mancha = tenta(() => JSON.parse(e.getDynamicProperty("boca")), null) ?? { cor: 0, q: 0 };
@@ -96,6 +102,7 @@ export class Sapo {
     this.ritmo(1);
     tenta(() => e.setProperty("froggydude:fita", 0));
     tenta(() => e.setProperty("froggydude:pecas", 0));
+    this.carne(0);
     mostra(e); // quem desligou o gore não vê os tocos nem os pedaços dele
     // marca de alvo que ficou de outra vez (o mundo fechou no meio): ele andaria atrás dessa pessoa caçando outra
     for (const o of tenta(() => e.dimension.getEntities({ tags: [ALVO] }), []) ?? []) tenta(() => o.removeTag(ALVO));
@@ -106,6 +113,9 @@ export class Sapo {
   }
   get dim() {
     return this.e.dimension;
+  }
+  get marcaDeAlvo() {
+    return ALVO;
   }
   get livreAgora() {
     return this.estado === "IDLE" || this.estado === "CHASE";
@@ -121,11 +131,17 @@ export class Sapo {
     this.estado = estado;
     this.t = 0;
     this.fez1 = this.fez2 = this.saiu = false;
-    this.modo(estado === "CHASE" ? "caca" : estado === "IDLE" ? "livre" : "cena");
+    if (this.isca && estado !== "ISCA") {
+      this.isca.larga();
+      this.isca = null;
+      if (this.alvo) tenta(() => this.alvo.addTag(ALVO));
+    }
+    this.modo(estado === "CHASE" || estado === "ISCA" ? "caca" : estado === "IDLE" ? "livre" : "cena");
     if (POSE[estado]) this.pose(POSE[estado]);
     if (!lingua(estado)) this.lingua(0);
     if (estado !== "TONGUE_CAPTURE" && this.e.getProperty("froggydude:fita")) this.e.setProperty("froggydude:fita", 0);
     if (estado !== "ARM_EAT") this.naBoca(0);
+    this.carne(0);
   }
   modo(m) {
     if (m === "cena") this.corre(0); // nas cenas ele nem tem navegação (entities/froggydude.json): senão terminava o caminho deslizando
@@ -149,6 +165,12 @@ export class Sapo {
     if (v === (this.bracoAgora ?? -1)) return;
     this.bracoAgora = v;
     this.e.setProperty("froggydude:braco", v);
+  }
+  /** A carne da isca atravessada na boca (o número é o de CARNES; 0 = nada). */
+  carne(n) {
+    if (n === this.carneAgora) return;
+    this.carneAgora = n;
+    this.e.setProperty("froggydude:carne", n);
   }
   ritmo(v) {
     if (Math.abs(v - (this.ritmoAgora ?? 1)) < 0.01) return;
@@ -202,6 +224,7 @@ export class Sapo {
       else this.cansa();
     }
     if (this.cansado > 0) this.cansado--;
+    if (this.irritado) this.irritando();
     arrebenta(this);
     if (this.pedeFinal) this.comecaFinal();
     if (this.pedeBraco) this.comecaPeloComando();
@@ -240,6 +263,8 @@ export class Sapo {
         return this.banquete();
       case "ESCALA":
         return this.escala();
+      case "ISCA":
+        return this.naIsca();
       default:
         return this.ataca();
     }
@@ -462,6 +487,10 @@ export class Sapo {
       else this.ataqueEm = Math.max(this.ataqueEm, this.idade + 2); // só chega perto
     }
     if (this.querFase2()) return this.comecaFase2();
+    if (this.idade >= this.iscaEm && this.idade % 5 === 0 && ehJogador(a)) {
+      const carne = achaIsca(this);
+      if (carne) return this.comecaIsca(carne);
+    }
     const eu = this.e.location, l = a.location, d = dist(eu, l);
     const vejo = ve(this.dim, this.e.getHeadLocation(), peito(a));
     if (vejo || d < 16 || ia().real) this.perdeu = this.idade;
@@ -494,9 +523,10 @@ export class Sapo {
     else this.pose(this.raiva > 0 ? "frenzy_idle" : "crouch_idle");
 
     const foge = this.chegando(a) < -0.12;
-    if (this.idade >= this.ataqueEm && this.cansado <= 0) {
+    // irritado ele só vem chegando: o ataque é depois de transformar
+    if (this.idade >= this.ataqueEm && this.cansado <= 0 && !this.irritado) {
       const g = this.escolhe(a, d, vejo);
-      if (g) return this.comeca(g, a);
+      if (g && (this.forcado || !this.irritaSe(a, d))) return this.comeca(g, a);
     }
     if (d > 6 && foge && ehJogador(a)) {
       if (this.idade >= this.falaCaca) this.falaCaca = this.idade + (this.voz.fala("CHASE") ? 200 + inteiro(200) : 20);
@@ -568,6 +598,15 @@ export class Sapo {
     }
     const pra = rumos.find((q) => this.reto(q, Math.min(8, d)));
     if (!pra) return (this.ganho = 1);
+    this.puxa(pra, v);
+  }
+  /** Reto nesse rumo, se o caminho está limpo (senão, quem leva é o andar do jogo). */
+  reta(r, longe, v) {
+    if (!this.e.isOnGround || this.e.isInWater) return;
+    if (this.reto(r, longe)) this.puxa(r, v);
+    else this.ganho = 1;
+  }
+  puxa(pra, v) {
     // o andar do jogo soma com o empurrão: o ganho desce conforme ele pega, até o passo de verdade ser o pedido
     if (this.t <= 1) this.ganho = 1;
     else if (this.t > 6) this.ganho = cl((this.ganho ?? 1) + cl((0.5 * (v - this.passada)) / v, -0.12, 0.12), 0.3, 1.3);
@@ -712,13 +751,17 @@ export class Sapo {
   /** Bate de verdade. "seco" = sem empurrar (quem está no chão fica no chão). */
   bate(a, quanto, seco = false) {
     if (!vivo(a)) return false;
+    const q = quanto * resistencia(a), fim = vida(a) <= q, esc = escudoDe(a, this);
     this.batendo = true;
-    const fim = vida(a) <= quanto;
-    // sem dizer quem bateu não empurra; o golpe que mata diz (a mensagem de morte sai com o nome dele)
-    const r = tenta(() => a.applyDamage(quanto, seco && !fim ? { cause: EntityDamageCause.entityAttack } : { cause: EntityDamageCause.entityAttack, damagingEntity: this.e }), false);
+    this.golpe = { id: a.id, q }; // main.js põe este dano no lugar do que sobrou da armadura (golpe.js)
+    // sem dizer quem bateu não empurra; o golpe que mata diz (a mensagem de morte sai com o nome dele), e o que vem pelas costas de quem
+    // está com o escudo levantado também (sem saber de onde veio, o jogo deixava o escudo segurar até por trás)
+    const r = tenta(() => a.applyDamage(quanto, seco && !fim && !esc?.costas ? { cause: EntityDamageCause.entityAttack } : { cause: EntityDamageCause.entityAttack, damagingEntity: this.e }), false);
     this.batendo = false;
+    this.golpe = null;
     if (this.pedeFinal) return (this.acertou = true); // mataria: virou o golpe final (main.js), que começa no próximo tick
     if (r) this.acertou = true;
+    else if (esc && segurou(a, esc)) tenta(() => arrancaEscudo(this, a, esc));
     if (r && !vivo(a)) this.matou(a);
     return r;
   }
@@ -1259,6 +1302,48 @@ export class Sapo {
     else this.muda("IDLE");
   }
 
+  // ---------------------------------------------------------------- a isca de carne (FroggyBaitGoal) e o irritado do nada (irk)
+
+  comecaIsca(carne) {
+    tenta(() => this.alvo.removeTag(ALVO)); // larga a caça: quem ele segue agora é a carne
+    this.isca = new Isca(this, carne);
+    this.muda("ISCA");
+  }
+  naIsca() {
+    const falta = this.isca.tick();
+    if (falta === undefined) return;
+    this.iscaEm = this.idade + falta;
+    this.ataqueEm = this.idade + 5;
+    this.muda("CHASE");
+  }
+  /** Na hora de partir pra cima, às vezes a raiva vem antes do bote. */
+  irritaSe(a, d) {
+    if (!ehJogador(a) || d > IRRITA_LONGE) return false;
+    if (a.id !== this.irritaCom) (this.irritaCom = a.id), (this.irritaEm = this.idade);
+    if (this.idade < this.irritaEm) return false;
+    this.irritaEm = this.idade + 600;
+    return chance(IRRITA) && !tenta(() => this.e.hasTag("froggydude_calmo")) && this.irrita();
+  }
+  /** (também pelo comando) Começa a se irritar. Devolve false se não dá agora. */
+  irrita() {
+    if (this.raiva > 0 || this.cansado > 0 || this.idade < this.raivaEm || this.pediuFase2 || this.irritado || this.estado === "CONTORTING" || this.estado === "ROAR") return false;
+    this.irritado = { t: -1 };
+    return true;
+  }
+  /** Os ribbits cada vez mais altos, graves e colados, sem parar de correr; no último ele se transforma. */
+  irritando() {
+    const i = this.irritado;
+    if (!this.alvo || this.raiva > 0) return void (this.irritado = null);
+    if (i.t < 0) {
+      if (this.voz.falando) return; // espera ele terminar a fala
+      i.t = 0;
+      this.voz.mudo(IRRITADO + 4);
+    }
+    const n = RIBBITS.indexOf(i.t), k = n / (RIBBITS.length - 1);
+    if (n >= 0) toca(this.dim, this.boca(), "froggydude.ribbit", { volume: 1.6 + 1.4 * k, pitch: 1 - 0.18 * k + Math.random() * 0.06 });
+    if (++i.t > IRRITADO) (this.irritado = null), (this.pediuFase2 = true);
+  }
+
   // ---------------------------------------------------------------- fase 2 (FroggyFrenzyGoal)
 
   querFase2() {
@@ -1342,6 +1427,7 @@ export class Sapo {
     this.pedeFinal = this.festa = null;
     this.espia = undefined;
     this.pediuFase2 = false;
+    this.irritado = null;
     this.renasceu = true;
     tenta(() => this.e.setDynamicProperty("renasceu", true));
     tenta(() => this.e.extinguishFire(false));
@@ -1383,6 +1469,7 @@ export class Sapo {
   apanhou(fonte, quanto) {
     this.cabeca?.doeu(fonte);
     this.mole?.apanhou(fonte);
+    if (ehJogador(fonte.damagingEntity)) this.isca?.cospe();
     if (this.furia) this.furia.apanhou = true;
     const c = fonte.cause, q = fonte.damagingEntity;
     if (/fire|lava|magma/i.test(c)) this.estraga(1);
@@ -1409,6 +1496,8 @@ export class Sapo {
     this.entrada = null; // (sumiu com o mapa no meio dela: faz de novo quando voltar)
     this.gancho?.larga();
     this.gancho = null;
+    this.isca?.larga();
+    this.isca = null;
     soltaDe(this);
     if (this.alvo) {
       solta(this.alvo);

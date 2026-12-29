@@ -46,6 +46,15 @@ export function mostra(p) {
   t.v = 0.35;
   t.segura = 100;
 }
+/** A adrenalina (client/EscapeClient): as bordas pulsam por `dura` ticks, uma batida a cada `cada`. Não é sangue: aparece em qualquer nível. */
+export const pulsa = (p, agora, dura, cada) => void (tela(p).pulso = { em: agora, ate: agora + dura, cada });
+/** A força da batida agora (0 a 1): sobe rápido, solta devagar, e some no fim. */
+function batida(t, p, agora) {
+  const u = t.pulso;
+  if (!u || agora >= u.ate || fora.has(p.id) || vida(p) <= 0) return (t.pulso = undefined), 0;
+  const f = ((agora - u.em) % u.cada) / u.cada;
+  return (f < 0.25 ? f / 0.25 : 1 - (f - 0.25) / 0.75) * Math.min(1, (u.ate - agora) / 12);
+}
 /** Começou (ou acabou) uma cena com a câmera de fora: limpa e não respinga nada até ela acabar. */
 export function filmando(p, sim) {
   if (sim) fora.add(p.id);
@@ -87,10 +96,11 @@ export function pinta(agora, chuva) {
 }
 function manda(p, t, agora) {
   const v = t.v > 0 ? `§v§${cl(Math.round(t.v * TELA.vermelhos) - 1, 0, TELA.vermelhos - 1)}` : "";
-  const texto = v + t.l.map((r) => `§${TELA.lugares[r.i][0]}§${passo(r)}`).join("");
+  const b = Math.round(batida(t, p, agora) * TELA.pulsos), u = b > 0 ? `§u§${b - 1}` : "";
+  const texto = v + u + t.l.map((r) => `§${TELA.lugares[r.i][0]}§${passo(r)}`).join("");
   // só quando muda (e de vez em quando, pro título não vencer com a tela ainda suja)
   if (texto === t.foi && !(texto && agora - t.em >= 40)) {
-    if (!texto && t.foi === "" && vivo(p)) telas.delete(p.id);
+    if (!texto && t.foi === "" && !t.pulso && vivo(p)) telas.delete(p.id);
     return;
   }
   t.foi = texto;

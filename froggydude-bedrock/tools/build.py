@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fita  # noqa: E402
 import golpe_final  # noqa: E402
+import isca  # noqa: E402
 import pecas  # noqa: E402
 import tela  # noqa: E402
 
@@ -153,6 +154,8 @@ def animacoes(pivos):
             passo = d['animation_length'] / n
             d['particle_effects'] = {f'{i * passo / 2:.3f}': {'effect': 'poeira'} for i in range(2 * n)}
             d['sound_effects'] = {f'{i * passo:.3f}': {'effect': 'galope'} for i in range(n)}
+        if nome == 'weapon_eat':
+            d['bones']['carne'] = isca.encolhe()
         saida[f'animation.froggydude.{nome}'] = d
     # o olhar por cima da pose (FroggydudeModel.setCustomAnimations)
     saida['animation.froggydude.olhar'] = {'loop': True, 'bones': {'head': {'rotation': [
@@ -319,6 +322,7 @@ def main():
     grava(rp / 'models/entity/froggydude_lingua.geo.json', l)
     grava(rp / 'models/entity/froggydude_tocos.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [golpe_final.tocos_geo()]})
     grava(rp / 'models/entity/froggydude_braco.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [golpe_final.braco_geo(m['minecraft:geometry'][0]), golpe_final.toco_geo()]})
+    grava(rp / 'models/entity/froggydude_carne.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [isca.geo(m['minecraft:geometry'][0]), isca.NADA]})
     grava(rp / 'models/entity/froggydude_pecas.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': pecas.geometrias(m['minecraft:geometry'][0])})
     grava(rp / 'models/entity/froggydude_fita.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [fita.fita_geo(m['minecraft:geometry'][0]), fita.volta_geo()]})
 
@@ -373,11 +377,15 @@ def main():
         'controller.render.froggydude_tocos': {'geometry': 'Geometry.tocos', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.toco']},
         'controller.render.froggydude_braco': {'geometry': 'Geometry.braco', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.braco']},
         'controller.render.froggydude_fita': {'geometry': 'Geometry.fita', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.lingua']},
+        # a carne na boca enquanto ele come a isca
+        'controller.render.froggydude_carne': {'arrays': {'textures': {'Array.carnes': [f'Texture.c{i}' for i in range(len(isca.CARNES))]}},
+                                               'geometry': 'Geometry.carne', 'materials': [{'*': 'Material.default'}],
+                                               'textures': ["Array.carnes[q.property('froggydude:carne')-1]"]},
         **pecas.controles()}})
     grava(rp / 'entity/froggydude.entity.json', {'format_version': '1.10.0', 'minecraft:client_entity': {'description': {
         'identifier': 'froggydude:froggydude', 'materials': {'default': 'entity_alphatest', 'mancha': 'entity_alphablend'},
-        'textures': {'default': tex['s0'], **tex, 'lingua': 'textures/entity/froggydude/lingua', 'toco': 'textures/entity/froggydude/toco', 'braco': 'textures/entity/froggydude/braco'},
-        'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'braco': 'geometry.froggydude.braco', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
+        'textures': {'default': tex['s0'], **tex, **{f'c{i}': f'textures/items/{d}' for i, (_, d) in enumerate(isca.CARNES)}, 'lingua': 'textures/entity/froggydude/lingua', 'toco': 'textures/entity/froggydude/toco', 'braco': 'textures/entity/froggydude/braco'},
+        'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'braco': 'geometry.froggydude.braco', 'carne': 'geometry.froggydude.carne', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
         'scripts': {'scale': str(ESCALA), 'pre_animation': fita.variaveis(), 'animate': ['corpo', {'fita': "q.property('froggydude:fita')>0"}, {'braco': "q.property('froggydude:braco')>0"}]},
         'animations': {'corpo': 'controller.animation.froggydude.corpo', 'olhar': 'animation.froggydude.olhar',
                        'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', 'tocos_r': 'animation.froggydude.tocos_r', 'tocos_braco': 'animation.froggydude.tocos_braco', 'tocos_h': 'animation.froggydude.tocos_h', 'braco': 'animation.froggydude.braco', **{n: f'animation.froggydude.{n}' for n in nomes}},
@@ -388,6 +396,7 @@ def main():
                                {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1&&q.property('froggydude:fita')<1"},
                                {'controller.render.froggydude_fita': "q.property('froggydude:fita')>0"},
                                {'controller.render.froggydude_braco': "q.property('froggydude:braco')>0&&q.property('froggydude:gore')>0"},
+                               {'controller.render.froggydude_carne': "q.property('froggydude:carne')>0"},
                                {'controller.render.froggydude_tocos': '(' + '||'.join(f"q.property('froggydude:anim')=={corpo.index(n)}" for n in TOCOS) + ")&&q.property('froggydude:gore')>0"}],
         'spawn_egg': {'base_color': '#3f8f3a', 'overlay_color': '#1c1c1c'}}}})
 
@@ -397,6 +406,9 @@ def main():
         'identifier': 'froggydude:gancho', 'materials': {'default': 'entity_alphatest'}, 'textures': {'default': 'textures/entity/froggydude/lingua'},
         'geometry': {'default': 'geometry.froggydude.volta'}, 'render_controllers': [{'controller.render.default': 'q.distance_from_camera>2.0'}]}}})
 
+    servidor, cliente = isca.guia()
+    grava(bp / 'entities/isca.json', servidor)
+    grava(rp / 'entity/isca.entity.json', cliente)
     for n, e in pecas.clientes(tex).items():
         grava(rp / f'entity/{n}.entity.json', e)
     for n, e in pecas.entidades().items():
@@ -410,6 +422,7 @@ def main():
           f'export const SONS = {json.dumps({k: v["max_distance"] for k, v in defs.items()})};\n'
           f'export const MISTO = {json.dumps(misto)};\n'
           f'export const TELA = {json.dumps(tela.pro_script(), ensure_ascii=False)};\n'
+          f'export const CARNES = {json.dumps(["minecraft:" + n for n, _ in isca.CARNES])};\n'
           # os pedaços do renascer: centro e meia-caixa, em px do modelo (o x espelhado, como no Java)
           f'export const PECAS = {json.dumps(pecas.medidas(m["minecraft:geometry"][0]))};\n'
           # o corpo mole: as juntas, a caixa do tronco e o centro de cada parte desenhada
