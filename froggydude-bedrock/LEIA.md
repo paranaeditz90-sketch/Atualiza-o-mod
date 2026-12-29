@@ -6,7 +6,17 @@ dos outros.
 
 ```bash
 python3 tools/build.py                      # build/FroggyDude-Bedrock-<versão>.mcaddon (a voz vem de voz-privada, fora do Git)
-BDS=<servidor oficial> bash tools/teste/roda.sh golpes 44   # testa sem tela, com um jogador falso (cenas: golpes, fase2, parede)
+BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um jogador falso (cenas: golpes, fase2, parede, camera, final,
+                                                            # arvore, pausa, raio,
+                                                            # bugs1-3, salva1 e 2, salva3 e 4, velho, longe, portas, agua, barco, regras, limite, adapta,
+                                                            # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config)
+python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
+node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
+BDS=<servidor oficial> bash tools/teste/leitor.sh           # o jogo lê as animações? as 48 poses trocam? a conta da fita bate?
+python3 tools/teste/relogio.py                              # compara cada pose com a do Java, tick a tick
+python3 tools/teste/nomes.py                                # todo som, fala, pose e texto pedido existe? e o que nunca toca?
+python3 tools/teste/boca.py                                 # golpe final: o pedaço arrancado está mesmo na boca dele?
+THREE=<pasta do three> node tools/ver/ver.js <roteiro> <saida>   # desenha o pacote fora do jogo (prévia, não é o jogo)
 ```
 
 Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2.6.0). Não precisa de experimento ligado.
@@ -17,13 +27,70 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 - Sem a navegação na cena (`froggydude:cena`), senão ele termina o caminho antigo deslizando no meio do golpe.
 - Trocar a velocidade no ar apaga a gravidade: no pulo do céu quem conta a queda é o cérebro.
 
-## Partes
-1. **O sapo (0.1.0, feita, falta o LM olhar no celular):** anda, vê, caça de quatro, escala, 7 golpes (mordida, chicote, puxão,
-   a língua que ergue, bote baixo, bote alto, pulo do céu), marreta e comer vivo com o jogador deitado e a câmera no chão,
-   fase 2 (contorção, grito, 30 s de raiva, cansaço), banquete e mortal, bichos quando tem fome, falas na ordem, sangue, skins.
-2. **O horror:** arrancar o braço, golpe final, cabeça, ragdoll, renascer com a língua, raiva 2, raiva do céu.
-3. **O jogo:** entrada com o uivo, manhunt (speedrun e sobrevivência), emboscada, sustos, tocaia, faro, pôr e quebrar bloco,
-   portas, invasão, opções (gore, IA) num menu.
-4. **O resto:** o cérebro que aprende, armas de outros mods, anti-trapaça.
+- **Uma animação inválida derruba o arquivo inteiro** (0.1.0: `"bones": {}` numa só, e ele andava duro, sem cena nenhuma). O
+  validador da Microsoft não pega isso; o `leitor.sh` pega. Rodar antes de mandar qualquer versão.
+- A câmera da cena não tem a sacudida de dano do Java (até 14 graus pra baixo a cada pancada de frente): o `presa.js` faz a
+  conta. Medido na gravação do Java: descansa em 31, cai pra ~15 no soco e volta em 5 ticks.
+- `getTopmostBlock` **pula as folhas**: debaixo de uma árvore ele responde "o mais alto é o chão" (o bug do pulo do céu embaixo
+  da árvore, achado pelo LM). "Tem céu" é a luz do céu = 15, a conta do Java (`ceu()`).
+- `faceLocation` do raio volta só a fração: no topo de um bloco cheio vem 0, não 1. Usar `bateu()` (a vítima ia pra dentro do chão).
+- O andar do jogo leva uns 12 ticks pra pegar velocidade depois de cada golpe; o Java leva 4. Com o caminho limpo quem leva ele é o
+  cérebro, em linha reta (`correReto`). Do empurrão no chão só rende 69% (pedindo 0,435 saía 0,30), e o andar do jogo soma por cima: um
+  ganho acerta o passo pelo que ele andou de verdade. Alcançar quem foge de lado: 83 ticks no 0.1.3, 55 agora.
+- Nenhuma entidade pode usar a skin de um jogador. No golpe final o braço e a cabeça na boca dele são os **ossos do próprio
+  jogador**, levados até lá pela conta do `tools/golpe_final.py` (erro médio de 3 milésimos de bloco contra a conta do Java).
+- O corpo do jogador atrasa até 50 graus atrás da cabeça: as poses da vítima somam `q.target_y_rotation` (`vira_junto`).
+- Longe dos jogadores o Bedrock congela os mobs: com o jogador a 400 blocos ele andava 0. `main.js` mantém 3x3 chunks em volta dele
+  rodando (`tickingAreaManager`), como o FroggyKeeper do Java.
+- Um por mundo: o id do sapo de agora fica guardado no mundo; um velho que carrega com o mapa some (antes ele apagava o novo).
+- **No `beforeEvents.entityHurt` a vida já vem com o dano descontado** (500 de vida e golpe de 900: lê -400). A vida de antes é ela + `ev.damage`.
+  Descontar de novo fez o golpe final começar com o dobro da vida no 0.1.2 e no 0.1.3 (mordida de 8 em quem tinha 16). Cena `limite`.
+- Dentro de um `beforeEvents` o jogo não deixa tocar som nem guardar nada: usar `system.run` (o escudo da fase 2 era mudo por isso).
+- Nome de som errado não dá erro, some calado: conferir na lista da Mojang (bedrock-samples, `sound_definitions.json`).
+- **Os pedaços do renascer** são entidades paradas no lugar da cabeça: o lugar e o giro (quatérnio) vão em propriedades a cada tick, e o
+  molang do cliente anda de um valor pro outro em 1/20 s (`tools/pecas.py`). Assim não depende de como o jogo alisa entidade teleportada.
+  O `leitor.sh` faz o motor do jogo rodar essas contas e compara com uma versão à parte.
+- **Defeito do Java achado aqui** (ainda está lá, em `Piece.contact`): a quina de um pedaço perto da emenda de dois blocos é empurrada pra
+  dentro do vizinho, e 1 em cada 5 pedaços afunda uns 0,2 bloco no chão. Aqui só vale face que dá pro vazio: 0 em 6000.
+- Cada jogador pode ver uma coisa diferente da mesma entidade: `setPropertyOverrideForEntity`, `spawnParticle` do jogador e
+  `playAnimation` com `players`. É assim que o nível de gore é de cada um.
+- O jogador falso não abre tela, e `runCommand` de script passa por cima de permissão e trapaça: testar isso de verdade só no celular.
+- Propriedade guardada (`setDynamicProperty`) é por pacote: o pacote de teste não enxerga a do nosso. E a IA fica salva no mundo de teste:
+  toda cena começa pondo no Alto.
+- `tenta()` engole erro: chamada nova de câmera, HUD ou trava entra também na cena `camera`, que chama sem ele.
 
-Não dá igual no Bedrock: o borrão da câmera, a tela anti-port do jar e o Lookout3D (o mod dele é só do Java).
+## Partes
+1. **O sapo (feita; o LM viu no celular: vivo, a marreta funciona).** Anda, vê, caça de quatro, escala, nada, abre e arromba porta,
+   tira ela do barco, 7 golpes, marreta e comer vivo, fase 2, banquete e mortal, a resistência dele, falas na ordem, sangue, skins.
+2. **O horror (começou):** o golpe final com a decapitação (`/froggydude golpefinal` testa na hora) e o **renascer com a língua**
+   (`/froggydude renascer`, ou `explodir`): a 1ª morte nunca é a morte, depois 35% (75% explodido).
+3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
+   do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
+   aparece na primeira vez de cada um em cada mundo.
+
+| IA | O que muda no Bedrock (números do `AiLevel.java`) |
+|---|---|
+| Mín a Máx | alcance (0,55 a 1,5), tempo entre golpes (1,7 a 0,62), quanto prevê, velocidade, dano (0,75 a 1,2); arrombar e cortar caminho do Médio pra cima; ziguezague contra arco e cortar caminho de quem pula do Extra pra cima |
+| Real | Máx + sabe onde a pessoa está atrás da parede, "I see you" chegando por trás, sem pulo do céu, transformado só corre e morde. Faltam: fugir pra se curar, tocaia no teto, massacre da vila, atravessar lava |
+
+## O que falta (caça de 28/12, conferida sistema por sistema contra o Java)
+No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se nota pro que menos se nota:
+
+| Falta | O que é | Já pronto no pacote |
+|---|---|---|
+| Arrancar o braço | 50% na língua que ergue, 35% na flexão; ele come e a pessoa fica sem o braço | poses arm_rip, arm_eat, finisher_r, som |
+| Entrada | 1 vez por mundo: surge parado, corta a câmera, uiva pro céu | pose intro, som do uivo |
+| Sangue na tela e na cara dele | respinga na tela, e ele vai se sujando a cada soco | nada |
+| Cabeça jogável | no fim da raiva ele monta e puxa a cabeça; dá pra se soltar | pose head_grab, som |
+| Raiva do céu e raiva 2 | 30% ao morrer ele sobe e mergulha; "FUJA! AGORA!" | poses sky_*, rage*, sons |
+| Faro e procura | segue o rastro, "I smell you", procura onde tu sumiu | falas SMELL, SEARCH, FOUND |
+| Susto e emboscada | aparece do nada (40%), espera na floresta | sons ambush_* |
+| Pôr e comer bloco | torre, ponte, come a parede de quem se trancou | pose feed |
+| Corpo em pedaços | quem morre se desmonta | nada |
+| Cercar e cortar caminho, arremesso com a língua, vitória-régia, bote com ragdoll, aldeão com medo e golpe final em aldeão | | poses tongue_throw, pad_hop, flung |
+
+Só com comando ou opção: manhunt, invasão, o resto da IA Real (tocaia no teto, massacre da vila, se curar escondido), roubar arma de mod.
+O cérebro que aprende também falta.
+
+Não dá igual no Bedrock: o borrão da câmera, a câmera torta do close (o jogo não deixa inclinar), a tela anti-port do jar e o
+Lookout3D (o mod dele é só do Java). As faixas pretas da cena precisam mexer na tela do jogo: só com teste no celular.

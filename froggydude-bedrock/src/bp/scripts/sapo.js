@@ -1,12 +1,16 @@
 // O FroggyDude: estados, caça e golpes. Os tempos (em ticks), alcances e danos são os do mod Java
 // (FroggyState, FroggyCombatGoal, FroggyFrenzyGoal).
-import { GameMode, EntityDamageCause } from "@minecraft/server";
+import { system, EntityDamageCause, EquipmentSlot, GameMode } from "@minecraft/server";
 import { ANIM } from "./gerado.js";
 import { Voz, toca } from "./som.js";
 import { fere, jato, poca, sangra } from "./sangue.js";
-import { Gancho, camera, derruba, ponto, presoPor, solta, treme } from "./presa.js";
+import { Gancho, camera, derruba, ponto, presoPor, solta, soltaDe, treme } from "./presa.js";
+import { arrebenta, nada, portas } from "./terreno.js";
+import { Final } from "./golpe_final.js";
+import { Renasce, plano as planoRenascer, planeja } from "./renasce.js";
+import { ia, mostra, some, ticks } from "./ajustes.js";
 import {
-  altura, ceu, chance, cl, dist, ehJogador, entre, giro, inteiro, livre, peito, plano, rumo, soma, sub, tam, tenta, ve, vezes, vida, vidaMax, vivo,
+  altura, ceu, chance, cl, dist, ehJogador, entre, giro, inteiro, livre, peito, plano, rumo, soma, sub, tam, tenta, vazado, ve, vezes, vida, vidaMax, vivo,
 } from "./util.js";
 
 export const ALVO = "froggydude_alvo";
@@ -17,10 +21,21 @@ const PESO = { BITE: 3, JUMP_PIN: 3, HIGH_JUMP: 2, SKY_DROP: 2, TONGUE_WHIP: 1, 
 export const GOLPES = Object.keys(DURA);
 const POSE = {
   BITE: "bite", TONGUE_WHIP: "tongue_whip", TONGUE_GRAB: "tongue_grab", TONGUE_CAPTURE: "tongue_capture", JUMP_PIN: "jump_pin",
-  HIGH_JUMP: "high_jump", SKY_DROP: "sky_drop", PIN_HOLD: "pin_hold", SMASH: "smash", CONTORTING: "contort", ROAR: "roar", FEAST: "feed_mob", FLIP_UP: "feast_flip", ESCALA: "climb",
+  HIGH_JUMP: "high_jump", SKY_DROP: "sky_drop", PIN_HOLD: "pin_hold", SMASH: "smash", CONTORTING: "contort", ROAR: "roar", FEAST: "feed_mob", FINISHER: "finisher", FLIP_UP: "feast_flip", ESCALA: "climb",
 };
 const lingua = (s) => s.startsWith("TONGUE");
-const golpe = (s) => s in DURA;
+// quanto do empurrão no chão vira passo (medido no servidor: pedindo 0,435 bloco por tick saía 0,30)
+const RENDE = 0.69;
+const PERIGO = /magma|campfire|cactus|sweet_berry|powder_snow|fire|web/;
+/** Quem está com arco, besta ou tridente pronto (main.js avisa). */
+export const mirando = new Set();
+// os estados em que ele tem alguém preso
+const SEGURA = new Set(["SMASH", "PIN_HOLD", "TONGUE_CAPTURE", "FINISHER"]);
+// a resistência dele (FroggydudeEntity.resist): machado bate como espada de pedra, transformado leva 30% a menos, um golpe não
+// tira mais que 12% da vida (sorte de 1,1%), e o golpe que mataria de uma vez não faz nada e ele se adapta (dali em diante, 6%)
+const MACHADO = 5, TRANSFORMADO = 0.7, TETO = 0.12, SORTE = 0.011, ADAPTADO = 0.06;
+// o que ele diz depois de comer (afterMeal): gente e bicho de fazenda "delicious", panda tem a dele, o resto é "exotic meat"
+const FAZENDA = /(villager|wandering_trader|vindicator|evocation_illager|pillager|witch|cow|mooshroom|pig|sheep|chicken|rabbit)/;
 // o bote baixo e o alto: impulso pra cima, ticks no ar, tick em que sai do chão
 const BOTE = { JUMP_PIN: { vy: 0.4, ar: 11, sai: 4, min: 2.5, max: 7.5 }, HIGH_JUMP: { vy: 0.62, ar: 16, sai: 6, min: 3.5, max: 10 } };
 const CEU = { vy: 2.8, sai: 11, min: 7, max: 20 };
@@ -60,6 +75,22 @@ export class Sapo {
     this.barrado = 0;
     this.falaCaca = 0;
     this.dor = 0;
+    this.cheio = new Map(); // quem ele acabou de devorar -> até quando deixa em paz (45 s)
+    this.renasceu = !!tenta(() => e.getDynamicProperty("renasceu"), false); // já se remontou uma vez desde que apareceu
+    this.adaptado = new Set(tenta(() => JSON.parse(e.getDynamicProperty("adaptado")), []) ?? []);
+    // salvo no meio de um golpe, o jogo guarda ele sem andar e com a língua pra fora: começa do zero
+    this.modo("livre");
+    this.lingua(0);
+    this.ritmo(1);
+    tenta(() => e.setProperty("froggydude:fita", 0));
+    tenta(() => e.setProperty("froggydude:pecas", 0));
+    mostra(e); // quem desligou o gore não vê os tocos nem os pedaços dele
+    // marca de alvo que ficou de outra vez (o mundo fechou no meio): ele andaria atrás dessa pessoa caçando outra
+    for (const o of tenta(() => e.dimension.getEntities({ tags: [ALVO] }), []) ?? []) tenta(() => o.removeTag(ALVO));
+  }
+  /** Está segurando essa pessoa agora? */
+  segura(p) {
+    return SEGURA.has(this.estado) && this.alvo?.id === p.id;
   }
   get dim() {
     return this.e.dimension;
@@ -81,6 +112,7 @@ export class Sapo {
     this.modo(estado === "CHASE" ? "caca" : estado === "IDLE" ? "livre" : "cena");
     if (POSE[estado]) this.pose(POSE[estado]);
     if (!lingua(estado)) this.lingua(0);
+    if (estado !== "TONGUE_CAPTURE" && this.e.getProperty("froggydude:fita")) this.e.setProperty("froggydude:fita", 0);
   }
   modo(m) {
     if (m === "cena") this.corre(0); // nas cenas ele nem tem navegação (entities/froggydude.json): senão terminava o caminho deslizando
@@ -108,7 +140,8 @@ export class Sapo {
     this.e.setRotation({ x: 0, y: giro(d) });
   }
   encara(a) {
-    this.vira(rumo(this.e.location, a.location));
+    const r = rumo(this.e.location, a.location), b = this.boca(), p = peito(a);
+    this.e.setRotation({ x: (-Math.atan2(p.y - b.y, Math.max(0.3, plano(sub(p, b)))) * 180) / Math.PI, y: giro(r) });
   }
   para() {
     const v = this.e.getVelocity();
@@ -134,11 +167,23 @@ export class Sapo {
     this.idade++;
     this.t++;
     if (vida(this.e) <= 0) return;
+    const eu = this.e.location;
+    this.passada = this.estava ? plano(sub(eu, this.estava)) : 0; // quanto andou de verdade no último tick
+    this.estava = { ...eu };
     this.pele();
+    if (this.pedeRenasce) this.comecaRenascer();
+    if (this.estado === "REVIVE") {
+      if (this.renasce.tick()) this.levantou();
+      return;
+    }
     if (this.raiva > 0 && --this.raiva === 0) this.cansa();
     if (this.cansado > 0) this.cansado--;
+    arrebenta(this);
+    if (this.pedeFinal) this.comecaFinal();
     this.medeAlvo();
     switch (this.estado) {
+      case "FINISHER":
+        return this.final.tick();
       case "IDLE":
         return this.aToa();
       case "CHASE":
@@ -165,7 +210,7 @@ export class Sapo {
     const pct = vida(this.e) / vidaMax(this.e);
     const g = Math.max(pct > 0.75 ? 0 : pct > 0.5 ? 1 : pct > 0.25 ? 2 : 3, this.tipo === 2 ? 1 : 0);
     if (this.tipo && this.idade > this.tipoAte) this.tipo = 0;
-    const aberta = this.idade < this.boca_ || (this.raiva > 0 && this.estado === "CHASE") ? 1 : 0;
+    const aberta = this.idade < this.boca_ ? 1 : 0; // só na língua (no Java também: fala, bote e marreta são de boca fechada)
     const n = this.tipo * 8 + g * 2 + aberta;
     if (n === this.peleAgora) return;
     this.peleAgora = n;
@@ -186,18 +231,19 @@ export class Sapo {
   }
   procura() {
     const eu = this.e.location, olho = this.e.getHeadLocation();
-    let melhor = null, d0 = VER;
-    for (const p of this.dim.getPlayers({ location: eu, maxDistance: VER })) {
+    const n = ia(), longe = VER * n.ve;
+    let melhor = null, d0 = longe;
+    for (const p of this.dim.getPlayers({ location: eu, maxDistance: longe })) {
       const d = dist(p.location, eu);
-      if (d >= d0 || !this.serve(p)) continue;
-      if (d > 14 && !ve(this.dim, olho, p.getHeadLocation())) continue; // de perto ele sente o cheiro
+      if (d >= d0 || !this.serve(p) || this.idade < (this.cheio.get(p.id) ?? 0)) continue;
+      if (!n.real && d > 14 * n.ve && !ve(this.dim, olho, p.getHeadLocation())) continue; // de perto ele sente o cheiro; o Real sabe onde ela está
       melhor = p;
       d0 = d;
     }
     if (melhor || !this.faminto()) return melhor;
     // sem ninguém e com fome: um bicho
     for (const type of COMIDA) {
-      const b = this.dim.getEntities({ type, location: eu, maxDistance: 16, closest: 1 })[0];
+      const b = this.dim.getEntities({ type, location: eu, maxDistance: 16 * n.ve, closest: 1 })[0];
       if (b && dist(b.location, eu) < d0 && ve(this.dim, olho, peito(b))) {
         melhor = b;
         d0 = dist(b.location, eu);
@@ -236,14 +282,18 @@ export class Sapo {
     if (v > 0.02) this.andando = 8;
     else if (this.andando > 0) this.andando--;
     this.corre(0.11);
-    this.pose(this.andando > 0 ? "walk" : "idle");
+    if (this.cacando > 0) this.cacando--;
+    if (this.cacando > 0) this.pose(this.andando > 0 ? "run" : "crouch_idle");
+    else this.pose(this.andando > 0 ? "walk" : "idle");
     if (this.idade % 10 === 0) {
       const a = this.procura();
       if (a) {
         this.mira(a);
         this.muda("CHASE");
-        this.ataqueEm = this.idade + 12;
-        if (ehJogador(a)) this.voz.fala("SPOT") || this.voz.ribbit();
+        this.ataqueEm = this.idade + ticks(12);
+        // (na IA Real, chegando sem ser visto, ele não se anuncia: vem o "I see you")
+        this.semVer = ehJogador(a) && this.meVe(a) ? 0 : 60;
+        if (ehJogador(a) && !(ia().real && this.semVer)) this.voz.fala("SPOT") || this.voz.ribbit();
         return;
       }
     }
@@ -254,6 +304,7 @@ export class Sapo {
 
   caca() {
     const a = this.alvo;
+    this.cacando = 20;
     if (!a) {
       this.voz.fala("WANTS_MORE");
       return this.muda("IDLE");
@@ -261,16 +312,20 @@ export class Sapo {
     if (this.querFase2()) return this.comecaFase2();
     const eu = this.e.location, l = a.location, d = dist(eu, l);
     const vejo = ve(this.dim, this.e.getHeadLocation(), peito(a));
-    if (vejo || d < 16) this.perdeu = this.idade;
-    else if (this.idade - this.perdeu > 400) {
+    if (vejo || d < 16 || ia().real) this.perdeu = this.idade;
+    else if (this.idade - this.perdeu > 400 * ia().ve) {
       this.mira(null);
       return;
     }
+    if (portas(this, a)) return this.corre(0);
+    if (nada(this, a, d)) return;
     // mais rápido que ela sempre, só um pouco (na fase 2, bem mais): FroggyCombatGoal.chaseSpeed
     const dela = plano(this.velAlvo);
-    let v = Math.min(1, Math.max(0.355, dela) * (this.raiva > 0 ? 1.5 : 1.25));
+    let v = Math.min(1, Math.max(0.355, dela) * (1 + ((this.raiva > 0 ? 0.5 : 0.25) * ia().corre) / 1.1));
     if (this.cansado > 0) v *= 0.6;
+    if (this.espiando(a, d, vejo)) return;
     this.corre(d > 2 ? v : 0); // colado nela ele para (senão entrava dentro dela)
+    if (d > 2 && vejo) this.correReto(a, d, v);
     const meu = plano(this.e.getVelocity());
     if (meu > 0.02) this.andando = 8;
     else if (this.andando > 0) this.andando--;
@@ -295,10 +350,112 @@ export class Sapo {
       if (this.idade >= this.falaCaca) this.falaCaca = this.idade + (this.voz.fala("CHASE") ? 200 + inteiro(200) : 20);
       else if (this.idade % 50 === 0 && chance(0.5)) this.voz.ribbit();
     }
+    this.gritaCorrendo(a, meu);
+    if (this.subiuDe !== undefined && this.e.isOnGround) {
+      // subiu atrás de quem achou que estava a salvo lá em cima
+      if (eu.y - this.subiuDe >= 3 && ehJogador(a) && d < 5 && vejo && this.idade >= (this.alcancouEm ?? 0) && this.voz.fala("CAUGHT_UP", true)) this.alcancouEm = this.idade + 600;
+      this.subiuDe = undefined;
+    }
     if (this.raiva > 0 && --this.dor <= 0) {
       this.dor = 50 + inteiro(50);
-      this.voz.som("froggydude.pain", 25) && this.abre(20);
+      this.voz.som("froggydude.pain", 25);
     }
+  }
+  /** Galopando de quatro rápido: o "po-po-po" (runFoursChant); na fase 2, o grito dela (frenzyRunYell). */
+  gritaCorrendo(a, meu) {
+    if (this.raiva > 0) {
+      if (!ehJogador(a) || meu < 0.15 || this.idade < (this.gritoEm ?? 0)) return;
+      if (this.voz.som("froggydude.frenzy_run", 58)) this.gritoEm = this.idade + 160 + inteiro(120);
+      return;
+    }
+    this.galope = meu >= 0.24 && this.e.isOnGround ? (this.galope ?? 0) + 1 : 0;
+    if (this.galope < 10 || this.idade < (this.poEm ?? 0)) return;
+    if (this.voz.som("froggydude.run_fours", 64, { pitch: entre(0.95, 1.05) })) this.poEm = this.idade + 240 + inteiro(240);
+  }
+  /**
+   * Dá pra correr reto nesse rumo pelos próximos blocos? (sem parede, buraco nem água: FroggyCombatGoal.clearRun). O caminho inteiro
+   * ele confere a cada 5 ticks ou quando o rumo muda; os 2 blocos na frente, todo tick (ler bloco pesa: no celular isso conta).
+   */
+  reto(r, longe) {
+    const c = this.caminho, mesmo = c && this.idade - c.em < 5 && c.r.x * r.x + c.r.z * r.z > 0.985;
+    if (mesmo && !c.ok) return false;
+    const ok = this.limpo(r, mesmo ? 1.6 : longe);
+    if (!mesmo || !ok) this.caminho = { em: this.idade, r, ok };
+    return ok;
+  }
+  limpo(r, longe) {
+    const eu = this.e.location, em = (s, y) => tenta(() => this.dim.getBlock({ x: Math.floor(eu.x + r.x * s), y: Math.floor(eu.y + y), z: Math.floor(eu.z + r.z * s) }));
+    let ultimo = "";
+    for (let s = 0.7; s <= longe; s += 0.8) {
+      const k = `${Math.floor(eu.x + r.x * s)},${Math.floor(eu.z + r.z * s)}`;
+      if (k === ultimo) continue;
+      ultimo = k;
+      const pe = em(s, 0.1), cara = em(s, 1.1), chao = em(s, -0.5);
+      if (!pe || pe.isLiquid || !vazado(pe) || !vazado(cara) || cara.isLiquid) return false;
+      if (!chao || chao.isLiquid || PERIGO.test(chao.typeId) || (vazado(chao) && vazado(em(s, -1.5)))) return false;
+    }
+    return true;
+  }
+  /**
+   * Correndo com o caminho limpo, quem leva ele é o cérebro, em linha reta (FroggyCombatGoal.beeline). O andar do Bedrock leva uns 12
+   * ticks pra pegar velocidade depois de cada golpe (no Java são 4) e segue pelas costas. Com parede, buraco ou água na frente, o andar
+   * do jogo dá a volta.
+   *
+   * O rumo: pra onde ela VAI estar, se está fugindo (e o nível prevê); do Extra pra cima, também até quem vai pulando, e em ziguezague,
+   * trocando de lado a cada 0,4 s, quando miram nele (dodgeAim).
+   */
+  correReto(a, d, v) {
+    const n = ia(), eu = this.e.location, r = rumo(eu, a.location), chao = a.isOnGround, alto = Math.abs(a.location.y - eu.y);
+    if (!this.e.isOnGround || this.e.isInWater || (alto > 1.7 && this.t > 16)) return;
+    const rumos = [r];
+    if (n.corta && this.chegando(a) < -0.08 && (chao || n.truques) && alto <= (chao ? 1.1 : 1.7))
+      rumos.unshift(rumo(eu, soma(a.location, vezes({ x: this.velAlvo.x, y: 0, z: this.velAlvo.z }, Math.min(12, d / 0.75) * n.preve)), r));
+    if (n.truques && d >= 4 && d <= 40 && this.miraEmMim(a)) {
+      const lado = Math.floor(this.idade / 8) % 2 ? 1 : -1, q = { x: r.x * 4 - r.z * 2.5 * lado, y: 0, z: r.z * 4 + r.x * 2.5 * lado };
+      rumos.unshift(vezes(q, 1 / plano(q)));
+    }
+    const pra = rumos.find((q) => this.reto(q, Math.min(8, d)));
+    if (!pra) return (this.ganho = 1);
+    // o andar do jogo soma com o empurrão: o ganho desce conforme ele pega, até o passo de verdade ser o pedido
+    if (this.t <= 1) this.ganho = 1;
+    else if (this.t > 6) this.ganho = cl((this.ganho ?? 1) + cl((0.5 * (v - this.passada)) / v, -0.12, 0.12), 0.3, 1.3);
+    const alvo = ((v * (1 - 0.546 ** this.t)) / RENDE) * (this.ganho ?? 1), vel = this.e.getVelocity();
+    this.vira(pra);
+    this.e.applyImpulse({ x: pra.x * alvo - vel.x, y: 0, z: pra.z * alvo - vel.z });
+    this.andando = 8;
+  }
+  /** Arco puxado, besta ou tridente apontado pra ele (uns 20 graus). */
+  miraEmMim(a) {
+    if (!mirando.has(a.id)) return false;
+    const o = a.getHeadLocation(), pra = sub(soma(this.e.location, { x: 0, y: 1.5, z: 0 }), o), l = tam(pra), d = a.getViewDirection();
+    return l > 0.01 && (d.x * pra.x + d.y * pra.y + d.z * pra.z) / l > 0.93;
+  }
+  /** Ela está vendo ele agora? (na frente dela e sem parede no meio) */
+  meVe(a) {
+    const o = a.getHeadLocation(), r = rumo(o, this.e.location), d = a.getViewDirection(), l = plano(d);
+    return l < 0.05 || ((d.x * r.x + d.z * r.z) / l > 0.4 && ve(this.dim, o, this.e.getHeadLocation()));
+  }
+  /** IA Real, o "I see you" (RealTactics.announce): chegou por trás sem ser visto, fala, rodeia devagar, e no fim da fala o bote. */
+  espiando(a, d, vejo) {
+    if (!ia().real || !ehJogador(a) || this.raiva > 0 || this.cansado > 0) return false;
+    const viu = this.meVe(a);
+    this.semVer = viu ? 0 : (this.semVer ?? 0) + 1;
+    if (this.espia === undefined) {
+      if (this.semVer < 60 || d < 6 || d > 22 || !vejo || !this.e.isOnGround || this.chegando(a) < -0.15 || this.idade < (this.espiaEm ?? 0) || !this.voz.fala("SEE_YOU", true)) return false;
+      this.espia = this.idade;
+      this.espiaEm = this.idade + 3600 + inteiro(1200);
+    }
+    const t = this.idade - this.espia;
+    if (t >= 134 || (viu && t > 10) || d < 3) {
+      this.espia = undefined;
+      this.ataqueEm = this.idade; // virou e viu, ou a fala acabou: pra cima
+      return false;
+    }
+    this.corre(d > 6 ? 0.12 : 0);
+    this.andando = plano(this.e.getVelocity()) > 0.02 ? 8 : Math.max(0, this.andando - 1);
+    this.pose(this.andando > 0 ? "run" : "crouch_idle");
+    if (d <= 6) this.encara(a);
+    return true;
   }
   /** A parede encostada nele no rumo dela (um dos 4 lados), ou nada. */
   parede(d) {
@@ -310,6 +467,7 @@ export class Sapo {
   /** De quatro, parede acima (FroggyCombatGoal.climbStep): enquanto tem parede ele sobe; acabou, pula pra cima dela. */
   escala() {
     const k = this.rumoParede, eu = this.e.location;
+    this.subiuDe ??= eu.y;
     this.vira(k);
     const tem = (y) => !livre(this.dim, soma(eu, { x: k.x * 0.7, y, z: k.z * 0.7 }));
     if (this.t > 220 || !this.alvo || (this.t > 3 && !livre(this.dim, soma(eu, { x: 0, y: 2.1, z: 0 })))) {
@@ -330,11 +488,13 @@ export class Sapo {
     return this.velAlvo.x * r.x + this.velAlvo.z * r.z;
   }
   escolhe(a, d, vejo) {
-    const forcado = this.forcado;
+    const forcado = this.forcado, n = ia();
     if (!vejo) return null;
     const alto = a.location.y - this.e.location.y > 2.5 || !this.e.isOnGround;
     let ok = GOLPES.filter((g) => {
       if (forcado) return g === forcado && this.alcanca(g, a, d);
+      // o jeito Real (RealTactics.allows): transformado só corre e morde, não cai do céu, e de quem foge só a mordida
+      if (n.real && g !== "BITE" && (this.raiva > 0 || g === "SKY_DROP" || this.chegando(a) < -0.08)) return false;
       if (alto && g !== "BITE") return false;
       if (lingua(g) && this.idade < this.linguaEm) return false;
       return this.idade >= (this.pronto[g] ?? 0) && this.alcanca(g, a, d);
@@ -368,7 +528,7 @@ export class Sapo {
     if (!a.isOnGround || Math.abs(a.location.y - this.e.location.y) > 1.4) return false;
     const r = rumo(this.e.location, a.location);
     if (this.velAlvo.x * r.x + this.velAlvo.z * r.z > 0.25) return false;
-    return plano(sub(soma(a.location, vezes(this.velAlvo, ticks)), this.e.location)) <= max;
+    return plano(sub(soma(a.location, vezes(this.velAlvo, ticks * ia().preve)), this.e.location)) <= max;
   }
   daPraVoar(a) {
     return this.e.isOnGround && !this.e.isInWater && a.isOnGround && Math.abs(a.location.y - this.e.location.y) <= 3
@@ -392,7 +552,7 @@ export class Sapo {
     return Math.min(dist(this.boca(), peito(a)), max) + 0.25;
   }
   dano(base) {
-    return base * (this.raiva > 0 ? RAIVA : 1);
+    return base * ia().dano * (this.raiva > 0 ? RAIVA : 1);
   }
   /** Bate de verdade. "seco" = sem empurrar (quem está no chão fica no chão). */
   bate(a, quanto, seco = false) {
@@ -402,6 +562,7 @@ export class Sapo {
     // sem dizer quem bateu não empurra; o golpe que mata diz (a mensagem de morte sai com o nome dele)
     const r = tenta(() => a.applyDamage(quanto, seco && !fim ? { cause: EntityDamageCause.entityAttack } : { cause: EntityDamageCause.entityAttack, damagingEntity: this.e }), false);
     this.batendo = false;
+    if (this.pedeFinal) return (this.acertou = true); // mataria: virou o golpe final (main.js), que começa no próximo tick
     if (r) this.acertou = true;
     if (r && !vivo(a)) this.matou(a);
     return r;
@@ -434,7 +595,7 @@ export class Sapo {
         if (t < 6) this.encara(a);
         if (!this.fez1 && t >= 6) {
           this.fez1 = true;
-          if (d <= 3) {
+          if (d <= 3 && ve(this.dim, this.e.getHeadLocation(), peito(a))) {
             this.bate(a, this.dano(8));
             fere(this, a, 8);
             toca(this.dim, this.boca(), "froggydude.bite", { pitch: entre(0.9, 1.1) });
@@ -478,9 +639,9 @@ export class Sapo {
     const meio = this.raiva > 0 ? 0.5 : 1;
     this.ultimo = g;
     this.forcado = null;
-    this.pronto[g] = this.idade + (DESCANSO[g] ?? 40) * meio;
-    if (lingua(g)) this.linguaEm = this.idade + (160 + inteiro(100)) * meio;
-    this.ataqueEm = this.idade + (12 + inteiro(10)) * meio;
+    this.pronto[g] = this.idade + ticks(DESCANSO[g] ?? 40) * meio;
+    if (lingua(g)) this.linguaEm = this.idade + ticks(160 + inteiro(100)) * meio;
+    this.ataqueEm = this.idade + ticks(12 + inteiro(10)) * meio;
     this.muda("CHASE");
   }
 
@@ -497,7 +658,7 @@ export class Sapo {
     if (!this.saiu) {
       this.saiu = true;
       if (this.lanca(a, b)) {
-        if (ehJogador(a) && inteiro(5) < 2) this.voz.fala("POUNCE") && this.abre(20);
+        if (ehJogador(a) && inteiro(5) < 2) this.voz.fala("POUNCE");
         return false;
       }
       if (d <= 3) this.pegou(a, g);
@@ -519,7 +680,7 @@ export class Sapo {
   /** Um arco que cai na frente de onde ela VAI estar, na distância de montar nela. */
   lanca(a, b) {
     if (!a.isOnGround || Math.abs(a.location.y - this.e.location.y) > 1.4) return false;
-    const la = soma(a.location, vezes({ x: this.velAlvo.x, y: 0, z: this.velAlvo.z }, b.ar));
+    const la = soma(a.location, vezes({ x: this.velAlvo.x, y: 0, z: this.velAlvo.z }, b.ar * ia().preve));
     const d = plano(sub(la, this.e.location));
     if (d < b.min || d > b.max) return false;
     const r = rumo(this.e.location, la);
@@ -554,9 +715,14 @@ export class Sapo {
       if (this.linguaPega(a, 10.5)) {
         const base = this.e.location, dir = rumo(base, a.location);
         this.cap = { dir, longe: Math.max(2.4, plano(sub(a.location, base))), y0: a.location.y, sobe: 4, ultimo: a.location };
-        while (this.cap.sobe > 1 && !this.cabe(ponto(base, dir, 2.4, this.cap.y0 + this.cap.sobe))) this.cap.sobe -= 0.5;
+        while (this.cap.sobe > 0 && !this.cabe(ponto(base, dir, 2.4, this.cap.y0 + this.cap.sobe))) this.cap.sobe -= 0.25;
         this.gancho = new Gancho(this, a);
         if (this.gancho.ok) {
+          // a fita curva quem desenha é o cliente, com a mesma conta deste caminho (tools/fita.py)
+          this.e.setProperty("froggydude:longe", cl(this.cap.longe, 0, 14));
+          this.e.setProperty("froggydude:sobe", this.cap.sobe);
+          this.e.setProperty("froggydude:base", cl(this.cap.y0 - base.y, -4, 4));
+          this.e.setProperty("froggydude:fita", 1);
           this.acertou = true;
           fere(this, a, 4);
           treme(a, 0.6, 14);
@@ -583,7 +749,7 @@ export class Sapo {
     const c = this.cap, base = this.e.location;
     let longe, y;
     if (t <= 20) {
-      const k = 1 - (1 - (t - 6) / 14) ** 3;
+      const k = 1 - (1 - (t - 6) / 14) ** 2.2;
       longe = c.longe + (2.4 - c.longe) * k;
       y = c.y0 + c.sobe * k;
     } else if (t <= 58) {
@@ -591,15 +757,15 @@ export class Sapo {
       longe = 2.4 + 0.05 * s;
       y = c.y0 + c.sobe + 0.1 * s;
     } else {
-      const k = Math.min(1, (t - 58) / 8) ** 3;
+      const k = Math.min(1, (t - 58) / 8) ** 2;
       longe = 2.4 - 1.5 * k;
       y = c.y0 + c.sobe + (base.y + 0.4 - c.y0 - c.sobe) * k;
     }
     const quer = ponto(base, c.dir, longe, y);
     if (this.cabe(quer)) c.ultimo = quer;
-    this.gancho.leva(c.ultimo);
-    this.vira(c.dir);
-    this.lingua(dist(this.boca(), soma(c.ultimo, { x: 0, y: 1, z: 0 })) + 0.25);
+    this.gancho.leva(c.ultimo, base);
+    const mira = soma(c.ultimo, { x: 0, y: 1.17, z: 0 }), b = this.boca();
+    this.e.setRotation({ x: (-Math.atan2(mira.y - b.y, Math.max(0.3, plano(sub(mira, b)))) * 180) / Math.PI, y: giro(c.dir) });
     if (t < 67) return false;
     // puxou pra boca: morde, e metade das vezes já derruba e come vivo
     this.gancho.larga(ponto(base, c.dir, 1.6, base.y + 0.1));
@@ -621,7 +787,7 @@ export class Sapo {
   pulaoDoCeu(a, t) {
     if (!this.saiu) {
       this.encara(a);
-      if (t === 1) this.voz.som("froggydude.sky_drop", 70, { forca: true }) && this.abre(70);
+      if (t === 1) this.voz.som("froggydude.sky_drop", 70, { forca: true });
       if (t < CEU.sai) return false;
       this.saiu = true;
       if (!this.daPraVoar(a)) {
@@ -640,6 +806,8 @@ export class Sapo {
       const quer = sub(soma(a.location, vezes(lado, LONGE_SMASH)), this.e.location);
       const d = plano(quer);
       // a velocidade pra cima é contada aqui: trocar o rumo a cada tick apagava a gravidade (ele subia 120 blocos)
+      if (this.vy > 0 && t > CEU.sai + 1 && this.e.location.y - this.yAntes < 0.05) this.vy = 0; // bateu a cabeça (num galho): cai
+      this.yAntes = this.e.location.y;
       const vy = (this.vy = (this.vy - 0.08) * 0.98);
       const v = vy > 0 ? Math.min(d * 0.08, 0.3) : Math.min(d * 0.2, 1);
       this.joga(d > 0.01 ? { x: (quer.x / d) * v, y: vy, z: (quer.z / d) * v } : { x: 0, y: vy, z: 0 });
@@ -698,10 +866,12 @@ export class Sapo {
     if (!this.presaOk(a)) return this.larga();
     if (t >= SMASH) return this.comecaComer(a, 0.8, false); // esmagou: agora come vivo
     this.segue(a, LONGE_SMASH);
-    if (t < 5 || (t - 5) % 5 || this.socos >= 24) return;
-    this.socos++;
+    if (t < 5) return;
+    const soca = !((t - 5) % 5) && this.socos < 24;
+    if (soca) (this.socos++, (this.golpeT = t));
+    if (t - this.golpeT <= 10) camera(a, this, "smash", t - this.golpeT, this.socos % 2 ? 1 : -1);
+    if (!soca) return;
     if (this.socos === 1) this.voz.som("froggydude.smash_chant", 118, { forca: true });
-    this.abre(4);
     // 24 socos de 0,2: o Bedrock só deixa entrar um dano a cada 10 ticks, então um sim, um não, com o dobro
     if (this.socos % 2) this.bate(a, this.dano(0.4), true);
     fere(this, a, 5);
@@ -716,29 +886,32 @@ export class Sapo {
     treme(a, tremor, 18);
     this.ritmo(cl(0.95 + (this.raiva > 0 ? 0.3 : 0) + entre(0, 0.15), 0.8, 1.4));
     this.fase = 0;
+    this.golpeT = -99;
     this.mordidas = 0;
     this.falou = false;
-    this.voz.fala("PIN", fala) && this.abre(20);
+    this.voz.fala("PIN", fala);
   }
   come() {
     const a = this.alvo, t = this.t;
     if (!this.presaOk(a) || t >= PIN) return this.larga();
     this.segue(a, LONGE_PIN);
+    if (t - this.golpeT <= 10) camera(a, this, "pin", t - this.golpeT);
     if (!this.falou && t >= 15) this.falou = this.voz.fala(vida(a) <= 6 ? "LAST_BITE" : "ON_TOP");
     // a cabeça bate embaixo uma vez por volta da flexão (7 ticks na velocidade 1); a que tira vida é uma sim, uma não
     const antes = this.fase;
-    this.fase = (this.ritmoAgora ?? 1) * (t - 3);
+    this.fase = (this.ritmoAgora ?? 1) * t - 3;
     if (t < 9 || Math.floor((this.fase - 3) / 7) <= Math.floor((antes - 3) / 7)) return;
     const doi = ++this.mordidas % 2 === 1;
-    if (doi) this.bate(a, this.dano(1.05), true);
+    if (doi) (this.bate(a, this.dano(1.05), true), (this.golpeT = t));
     if (!vivo(a)) return;
+    if (doi) camera(a, this, "pin", 0);
     fere(this, a, doi ? 3 : 1);
-    this.abre(3);
     toca(this.dim, this.boca(), doi ? "froggydude.bite" : "froggydude.chew", { volume: doi ? 0.85 : 0.7, pitch: entre(0.9, 1.15) });
     treme(a, doi ? 0.6 : 0.35, 4);
   }
   larga() {
     if (this.voz.tocando === "froggydude.smash_chant") this.voz.para();
+    soltaDe(this);
     solta(this.alvo);
     this.ataqueEm = this.idade + 20;
     this.muda("CHASE");
@@ -746,8 +919,19 @@ export class Sapo {
 
   // ---------------------------------------------------------------- matou: o banquete
 
-  matou(a) {
-    const onde = tenta(() => ({ ...a.location }), this.e.location);
+  /** O golpe que mataria (FinisherEvents): em vez de morrer na hora, a cena. */
+  comecaFinal() {
+    const a = this.pedeFinal;
+    this.pedeFinal = null;
+    if (!vivo(a) || !this.serve(a)) return;
+    this.gancho?.larga();
+    this.gancho = null;
+    this.mira(a);
+    this.muda("FINISHER");
+    this.final = new Final(this, a);
+  }
+  matou(a, onde = tenta(() => ({ ...a.location }), this.e.location)) {
+    this.final = null;
     const jog = ehJogador(a);
     if (this.gancho) {
       this.gancho.larga();
@@ -762,7 +946,14 @@ export class Sapo {
     this.fome = this.idade + 1800;
     this.estraga(2);
     this.mira(null);
-    this.festa = { onde, ate: 60 + inteiro(80), jog, n: 0 };
+    if (jog) this.cheio.set(a.id, this.idade + 900);
+    const tipo = a.typeId ?? "";
+    this.festa = { onde, ate: 60 + inteiro(80), jog, n: 0, fala: jog ? "ATE_ARM" : /panda/.test(tipo) ? "ATE_PANDA" : FAZENDA.test(tipo) ? "ATE" : "ATE_ODD" };
+    if (tipo === "minecraft:blaze") {
+      // "freaking spicy": o blaze transforma ele
+      this.voz.fala("SPICY", true);
+      this.pediuFase2 = true;
+    }
     this.muda("FEAST");
     this.ritmo(1.4);
   }
@@ -781,7 +972,7 @@ export class Sapo {
     }
     if (t === 12) this.voz.fala("CHEWING");
     if (t < f.ate) return;
-    this.voz.fala(f.jog ? "ATE_ARM" : "ATE");
+    this.voz.fala(f.fala);
     // às vezes levanta dando o mortal (o dobro de chance se foi um jogador)
     if (chance(f.jog ? 0.4 : 0.2)) this.muda("FLIP_UP");
     else this.muda("IDLE");
@@ -815,12 +1006,10 @@ export class Sapo {
         this.voz.mudoAte = 0;
         this.voz.som("froggydude.scream", 272, { forca: true });
       }
-      if (t > 98) this.abre(6);
       if (t >= 165) this.muda("ROAR");
       return;
     }
     if (this.alvo) this.encara(this.alvo);
-    this.abre(4);
     if (t >= 10) {
       this.raiva = FASE2;
       this.dor = 40;
@@ -835,20 +1024,80 @@ export class Sapo {
 
   // ---------------------------------------------------------------- apanhando
 
-  /** Antes do dano entrar: devolve quanto entra (0 = nada). */
-  antesDoDano(fonte, quanto) {
+  /** Antes do dano entrar: devolve quanto entra (0 = nada). "tinha" = a vida antes do golpe (main.js). */
+  antesDoDano(fonte, quanto, tinha) {
     const c = fonte.cause;
+    const acabou = c === EntityDamageCause.void || c === EntityDamageCause.selfDestruct || c === EntityDamageCause.override; // /kill e o fundo do mundo
+    if ((this.estado === "REVIVE" || this.pedeRenasce) && !acabou) return 0; // remontando nada machuca
     if (c === EntityDamageCause.fall && this.idade < this.semQueda) return 0;
     if (this.raiva > 0 && c === EntityDamageCause.projectile) {
-      toca(this.dim, this.boca(), "froggydude.escudo"); // à prova de bala na fase 2
+      // à prova de bala na fase 2 (aqui dentro o jogo não deixa tocar som: fica pro fim do tick)
+      system.run(() => toca(this.dim, this.boca(), "froggydude.escudo"));
       return 0;
     }
-    if (c === EntityDamageCause.void || c === EntityDamageCause.selfDestruct || c === EntityDamageCause.override) return quanto;
+    if (acabou) return quanto;
     if (this.estado === "FEAST") quanto *= 1.5; // comendo ele fica mais vulnerável
+    quanto = this.resiste(fonte, quanto);
+    if (quanto <= 0) return 0;
     // a armadura do Java (10 de armadura, 4 de dureza)
     if (c === EntityDamageCause.entityAttack || c === EntityDamageCause.projectile || c === EntityDamageCause.entityExplosion || c === EntityDamageCause.blockExplosion)
       quanto *= 1 - Math.max(2, 10 - quanto / 3) * 0.04;
+    // o golpe que mataria: a 1ª morte nunca é a morte
+    if (quanto >= tinha - 1e-3 && (this.pedeRenasce = planeja(this, c))) return 0;
     return quanto;
+  }
+  /** (também pelo comando) Se despedaça agora. Devolve false se não dá. */
+  renasceJa(bum) {
+    if (this.estado === "REVIVE" || this.pedeRenasce) return false;
+    return !!(this.pedeRenasce = planoRenascer(this, bum));
+  }
+  /** O que ele estava fazendo acaba aqui: solta quem tinha preso (no golpe final, quem já perdeu um braço não sobrevive). */
+  comecaRenascer() {
+    const p = this.pedeRenasce;
+    this.pedeRenasce = null;
+    if (this.estado === "CONTORTING" || this.estado === "ROAR") this.raiva = FASE2;
+    this.acaba(true);
+    this.mira(null);
+    this.pedeFinal = this.festa = null;
+    this.espia = undefined;
+    this.pediuFase2 = false;
+    this.renasceu = true;
+    tenta(() => this.e.setDynamicProperty("renasceu", true));
+    tenta(() => this.e.extinguishFire(false));
+    const h = this.e.getComponent("minecraft:health");
+    h.setCurrentValue(h.effectiveMax * 0.5);
+    this.pele(); // o sangue da metade da vida já nos pedaços
+    this.voz.morre(this.e);
+    this.voz.mudo(90);
+    this.muda("REVIVE");
+    this.ritmo(1);
+    this.renasce = new Renasce(this, p);
+  }
+  /** De pé de novo, com metade da vida: volta a caçar quem estiver por perto. */
+  levantou() {
+    this.renasce = null;
+    const eu = this.e.location, perto = this.dim.getPlayers({ location: eu, maxDistance: 64 }).filter((p) => this.serve(p)).sort((a, b) => dist(a.location, eu) - dist(b.location, eu))[0];
+    this.muda(perto ? "CHASE" : "IDLE");
+    if (perto) this.mira(perto);
+    this.ataqueEm = this.idade + 5;
+  }
+  resiste(fonte, quanto) {
+    if (Number.isNaN(quanto)) return 0;
+    const max = vidaMax(this.e), q = fonte.damagingEntity;
+    const mao = fonte.cause === EntityDamageCause.entityAttack && q ? tenta(() => q.getComponent("minecraft:equippable")?.getEquipment(EquipmentSlot.Mainhand)?.typeId) : undefined;
+    if (mao && /_axe$/.test(mao)) quanto = Math.min(quanto, MACHADO);
+    if (this.raiva > 0) quanto *= TRANSFORMADO;
+    const chave = mao ?? (tenta(() => fonte.damagingProjectile?.typeId) || fonte.cause);
+    if (this.adaptado.has(chave)) quanto = Math.min(quanto, max * ADAPTADO);
+    else if (quanto >= max) {
+      this.adaptado.add(chave);
+      system.run(() => {
+        tenta(() => this.e.setDynamicProperty("adaptado", JSON.stringify([...this.adaptado])));
+        tenta(() => toca(this.dim, this.boca(), "froggydude.anula"));
+      });
+      return 0;
+    }
+    return quanto > max * TETO && Math.random() >= SORTE ? max * TETO : quanto;
   }
   apanhou(fonte, quanto) {
     const c = fonte.cause, q = fonte.damagingEntity;
@@ -863,10 +1112,15 @@ export class Sapo {
       if (this.estado === "IDLE") this.muda("CHASE");
     }
   }
-  /** Saiu do mundo ou morreu: ninguém fica preso. */
-  acaba() {
+  /** Saiu do mundo ou morreu: ninguém fica preso. No golpe final, quem já perdeu um braço só sobrevive se ele sumiu sem morrer. */
+  acaba(morreu = false) {
+    this.renasce?.limpa();
+    this.renasce = null;
+    if (morreu && !tenta(() => this.e.isValid, false)) some(this.e);
+    this.final?.aborta(!morreu);
     this.gancho?.larga();
     this.gancho = null;
+    soltaDe(this);
     if (this.alvo) {
       solta(this.alvo);
       tenta(() => this.alvo.removeTag(ALVO));

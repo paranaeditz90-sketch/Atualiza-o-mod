@@ -14,6 +14,11 @@ import sys
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fita  # noqa: E402
+import golpe_final  # noqa: E402
+import pecas  # noqa: E402
+
 AQUI = Path(__file__).resolve().parent.parent
 JAVA = AQUI.parent / 'froggydude-mod'
 ASSETS = JAVA / 'src/main/resources/assets/froggydude'
@@ -22,6 +27,7 @@ SRC, OUT = AQUI / 'src', AQUI / 'build'
 VERSAO = json.loads((SRC / 'versao.json').read_text())
 NUM = VERSAO['versao']
 API = '2.6.0'            # @minecraft/server: a primeira com tudo que o cérebro usa
+TELAS = '2.0.0'          # @minecraft/server-ui: as telas de configuração
 MOTOR = [1, 26, 10]      # o Minecraft que traz essa API
 ESCALA = 1.05            # FroggydudeEntity.MODEL_SCALE
 UUID = {
@@ -60,12 +66,73 @@ EM_PE = {'idle', 'walk'}
 MIRA = {'bite', 'tongue_whip', 'tongue_grab', 'tongue_capture', 'tongue_throw'}
 
 
-def animacoes():
+def instantes(quadros):
+    """Dois quadros no mesmo instante ("1.3" e "1.30") = um salto (o mortal fecha os 360 graus e zera): no Bedrock é pre/post."""
+    r = {}
+    for t, v in quadros.items():
+        igual = next((k for k in r if float(k) == float(t)), None)
+        if igual is None:
+            r[t] = v
+        else:
+            r[igual] = {'pre': r[igual], 'post': v}
+    return r
+
+
+# (0.1.1) o relógio do Java: o GeckoLib mistura 3 ticks com a pose de antes e só então a animação começa a contar. Os golpes
+# de uma vez só seguram o 1º quadro 0,15 s; as voltas da marreta e da flexão começam no ponto da volta em que o Java está
+# (FroggydudeEntity.smashAnimTicks e pushupAnimTicks). Assim o punho, a mordida e a língua caem no mesmo tick do dano.
+MISTURA = 0.15
+COMECA = {'smash': 0.25, 'pin_hold': 0.20, 'feed_mob': 0.20}
+
+
+def seg(t):
+    return f'{t:.5f}'.rstrip('0').rstrip('.') or '0'
+
+
+def atrasa(d):
+    """Segura o primeiro quadro pelos 3 ticks da mistura."""
+    d['animation_length'] = round(d['animation_length'] + MISTURA, 5)
+    for canais in d['bones'].values():
+        for c, q in canais.items():
+            if isinstance(q, dict):
+                v = list(q.items())
+                canais[c] = {'0.0': v[0][1], **{seg(float(t) + MISTURA): x for t, x in v}}
+
+
+def gira(d, de):
+    """A volta passa a começar no instante "de" (a mesma volta, só o começo muda)."""
+    fim = d['animation_length']
+    for canais in d['bones'].values():
+        for c, q in canais.items():
+            if not isinstance(q, dict):
+                continue
+            v = sorted((float(t), x) for t, x in q.items())
+            if len(v) < 2:
+                continue
+            def em(t):
+                for (a, x), (b, y) in zip(v, v[1:]):
+                    if a <= t <= b:
+                        k = 0 if b == a else (t - a) / (b - a)
+                        return [round(m + (n - m) * k, 4) for m, n in zip(x, y)]
+                return v[-1][1]
+            novo = {0.0: em(de), **{round((t - de) % fim, 5): x for t, x in v if 0 < t < fim and abs(t - de) > 1e-6}, fim: em(de)}
+            canais[c] = {seg(t): novo[t] for t in sorted(novo)}
+
+
+def animacoes(pivos):
     fonte = json.loads((ASSETS / 'animations/froggydude.animation.json').read_text())['animations']
     lacos, saida = lacos_do_java(), {}
     for nome, a in fonte.items():
         d = json.loads(json.dumps(a))
         d['loop'] = lacos.get(nome, d['loop'])
+        for canais in d['bones'].values():
+            for c, q in canais.items():
+                if isinstance(q, dict):
+                    canais[c] = instantes(q)
+        if nome in COMECA:
+            gira(d, COMECA[nome])
+        elif d['loop'] is not True and not nome.endswith('_ext'):  # (a língua no Java não tem mistura)
+            atrasa(d)
         if nome in RITMO:
             d['anim_time_update'] = f'q.anim_time+q.delta_time*{RITMO[nome]}'
         if nome.endswith('_ext'):
@@ -82,16 +149,29 @@ def animacoes():
     # o olhar por cima da pose (FroggydudeModel.setCustomAnimations)
     saida['animation.froggydude.olhar'] = {'loop': True, 'bones': {'head': {'rotation': [
         'math.clamp(q.target_x_rotation,-30,35)', 'math.clamp(q.target_y_rotation,-25,25)', 0]}}}
-    saida['animation.froggydude.mirar'] = {'loop': True, 'bones': {'head': {'rotation': ['math.clamp(q.target_x_rotation,-50,35)', 0, 0]}}}
+    saida['animation.froggydude.mirar'] = {'loop': True, 'bones': {'head': {'rotation': ['math.clamp(q.target_x_rotation,-30,35)', 0, 0]}}}
+    saida['animation.froggydude.mirar_alto'] = {'loop': True, 'bones': {'head': {'rotation': ['math.clamp(q.target_x_rotation,-50,35)', 0, 0]}}}
+    # nadando ele deita e aponta pra onde vai, até 50 graus (FroggydudeRenderer.applyRotations), girando a 0,9 bloco do chão
+    tomba = '(90+(q.ground_speed>0.6?math.clamp(math.atan2(-q.vertical_speed,q.ground_speed),-50,50):0))'
+    alto = 0.9 * 16 / ESCALA
+    saida['animation.froggydude.nadar'] = {'loop': True, 'bones': {'root': {
+        'rotation': [tomba, 0, 0], 'position': [0, f'{alto:.3f}*(1-math.cos({tomba}))', f'{alto:.3f}*math.sin({tomba})']}}}
     # quem ele pegou, no corpo do jogador: deitado de costas com os pés pra ele, e pendurado na língua se debatendo
-    saida['animation.froggydude.vitima_deitada'] = {'loop': True, 'animation_length': 0.5, 'bones': {
-        'root': {'rotation': [-90, 0, 0], 'position': [0, 2, -26]},
+    saida['animation.froggydude.vitima_deitada'] = {'loop': True, 'animation_length': 0.5, 'override_previous_animation': True, 'bones': {
+        'head': {'rotation': [0, 0, 0]},
+        # quem está deitado não vê o próprio corpo (no Java é 1ª pessoa); e o corpo acompanha a cabeça, que é virada pra ele
+        'root': dict(zip(('rotation', 'position'), golpe_final.vira_junto((-90, 0, 0), (0, 2, -26))), scale='q.is_local_player?0:1'),
         'leftArm': {'rotation': ['-10+math.sin(q.anim_time*720)*14', 0, -38]}, 'rightArm': {'rotation': ['-10-math.sin(q.anim_time*720)*14', 0, 38]},
         'leftLeg': {'rotation': ['math.sin(q.anim_time*720+90)*10', 0, -7]}, 'rightLeg': {'rotation': ['-math.sin(q.anim_time*720+90)*10', 0, 7]}}}
-    saida['animation.froggydude.vitima_erguida'] = {'loop': True, 'animation_length': 1.0, 'bones': {
-        'leftArm': {'rotation': ['-120+math.sin(q.anim_time*1080)*25', 0, -20]}, 'rightArm': {'rotation': ['-120-math.sin(q.anim_time*1080)*25', 0, 20]},
-        'leftLeg': {'rotation': ['math.sin(q.anim_time*1080)*32', 0, 0]}, 'rightLeg': {'rotation': ['-math.sin(q.anim_time*1080)*32', 0, 0]}}}
-    saida['animation.froggydude.vitima_solta'] = {'loop': False, 'animation_length': 0.05, 'bones': {}}
+    # erguida: os braços presos embaixo da volta e as pernas penduradas, como no Java (lá ela não se mexe enquanto está presa)
+    saida['animation.froggydude.vitima_erguida'] = {'loop': True, 'animation_length': 1.0, 'override_previous_animation': True, 'bones': {
+        'leftArm': {'rotation': [0, 0, 0]}, 'rightArm': {'rotation': [0, 0, 0]}, 'leftLeg': {'rotation': [0, 0, 0]}, 'rightLeg': {'rotation': [0, 0, 0]}}}
+    # (0.1.1) com 'bones' vazio o Bedrock recusa o ARQUIVO INTEIRO: nenhuma animação tocava (tools/teste/leitor.sh pega isso)
+    saida['animation.froggydude.vitima_solta'] = {'loop': False, 'animation_length': 0.05, 'bones': {'root': {'rotation': [0, 0, 0]}}}
+    saida['animation.froggydude.fita'] = fita.fita_anim()  # a língua curva que ergue
+    # o golpe final: a vítima perdendo os braços e a cabeça (que vão parar na boca dele) e os tocos
+    saida['animation.froggydude.vitima_final'], saida['animation.froggydude.tocos'], saida['animation.froggydude.vitima_inteira'] = golpe_final.anima(saida['animation.froggydude.finisher'], pivos)
+    saida.update(pecas.animacoes())  # o renascer: os pedaços e a língua enrolada
     return {'format_version': '1.8.0', 'animations': saida}, list(fonte)
 
 
@@ -104,8 +184,12 @@ def controlador(nomes):
         if n in EM_PE:
             anims.append('olhar')
         if n in MIRA:
-            anims.append('mirar')
+            anims.append('mirar_alto' if n in ('tongue_capture', 'tongue_throw') else 'mirar')
         anims.append(n + '_ext' if n + '_ext' in nomes else 'tongue_hidden')
+        if n == 'swim':
+            anims.append('nadar')
+        if n == 'finisher':
+            anims.append('tocos')
         estados[n] = {'animations': anims, 'blend_transition': 0.15, 'blend_via_shortest_path': True,
                       'transitions': [{m: f"q.property('froggydude:anim')=={j}"} for j, m in enumerate(corpo) if j != i]}
     return {'format_version': '1.10.0', 'animation_controllers': {
@@ -123,21 +207,7 @@ def modelos():
                                  visible_bounds_width=24)
     for b in lingua['bones']:
         b.pop('cubes', None)
-    # a fita (FroggydudeRenderer): 1 px de comprimento, esticada pelo osso; afina, arredonda na ponta e cai no meio
-    import math
-    N, W0, W1, ESP, Y, SAG, Z = 12, 2.6, 2.0, 0.25, 26.0, 0.7, -4.0
-    def larg(f):
-        w = W0 + (W1 - W0) * f
-        return w * math.sqrt(max(0, 1 - ((f - 0.88) / 0.12) ** 2)) if f > 0.88 else w
-    cubos = []
-    for i in range(N):
-        a, b = i / N, (i + 1) / N
-        w = max(0.35, (larg(a) + larg(b)) / 2)
-        y = Y - SAG * math.sin((a + b) / 2 * math.pi)
-        face = {'uv': [8 - w, 16 * a], 'uv_size': [2 * w, 16 / N]}
-        cubos.append({'origin': [round(-w, 4), round(y - ESP, 4), round(Z - b, 5)], 'size': [round(2 * w, 4), 2 * ESP, round(1 / N, 5)],
-                      'uv': {k: face for k in ('up', 'down', 'north', 'south', 'east', 'west')}})
-    next(b for b in lingua['bones'] if b['name'] == 'tongue')['cubes'] = cubos
+    next(b for b in lingua['bones'] if b['name'] == 'tongue')['cubes'] = fita.chicote()
     return {'format_version': '1.12.0', 'minecraft:geometry': [corpo]}, {'format_version': '1.12.0', 'minecraft:geometry': [lingua]}
 
 
@@ -191,6 +261,21 @@ def falas():
     return sit
 
 
+# ------------------------------------------------------------------ textos
+
+def textos():
+    """
+    Cada .lang leva os textos do idioma dele e mais as duas cópias fixas (froggydude.pt.* e froggydude.en.*): é o que deixa cada
+    jogador escolher o idioma do mod sem trocar o do Minecraft (scripts/ajustes.js).
+    """
+    le = {n: [x.split('=', 1) for x in (SRC / f'textos/{f}.lang').read_text(encoding='utf-8').splitlines() if '=' in x] for n, f in (('pt', 'pt_BR'), ('en', 'en_US'))}
+    chaves = {n: [k for k, _ in v] for n, v in le.items()}
+    if chaves['pt'] != chaves['en']:
+        sys.exit(f"textos diferentes: {set(chaves['pt']) ^ set(chaves['en']) or 'a ordem'}")
+    fixo = [f"froggydude.{n}.{k[len('froggydude.'):]}={v}" for n in ('pt', 'en') for k, v in le[n] if k.startswith('froggydude.')]
+    return {lang: '\n'.join([f'{k}={v}' for k, v in le[n]] + fixo) + '\n' for lang, n in (('en_US', 'en'), ('pt_BR', 'pt'), ('pt_PT', 'pt'))}
+
+
 # ------------------------------------------------------------------ montagem
 
 def main():
@@ -199,13 +284,16 @@ def main():
     shutil.copytree(SRC / 'bp', bp)
     shutil.copytree(SRC / 'rp', rp)
 
-    anim, nomes = animacoes()
+    m, l = modelos()
+    anim, nomes = animacoes({b['name']: tuple(b['pivot']) for b in m['minecraft:geometry'][0]['bones']})
     contr, corpo = controlador(nomes)
     grava(rp / 'animations/froggydude.animation.json', anim)
     grava(rp / 'animation_controllers/froggydude.animation_controllers.json', contr)
-    m, l = modelos()
     grava(rp / 'models/entity/froggydude.geo.json', m)
     grava(rp / 'models/entity/froggydude_lingua.geo.json', l)
+    grava(rp / 'models/entity/froggydude_tocos.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [golpe_final.tocos_geo()]})
+    grava(rp / 'models/entity/froggydude_pecas.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': pecas.geometrias(m['minecraft:geometry'][0])})
+    grava(rp / 'models/entity/froggydude_fita.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [fita.fita_geo(m['minecraft:geometry'][0]), fita.volta_geo()]})
 
     # skins: tipo (normal, queimado, comeu, arrebentado) x sangue (0-3) x boca aberta
     tex, peles = {}, rp / 'textures/entity/froggydude'
@@ -216,7 +304,8 @@ def main():
                 nome = f'froggydude_{tipo}_{g}' + ('_open' if boca else '')
                 shutil.copyfile(ASSETS / f'textures/entity/{nome}.png', peles / (nome + '.png'))
                 tex[f's{v * 8 + g * 2 + boca}'] = f'textures/entity/froggydude/{nome}'
-    shutil.copyfile(ASSETS / 'textures/entity/tongue.png', rp / 'textures/entity/froggydude/lingua.png')
+    (peles / 'lingua.png').write_bytes(fita.textura())
+    shutil.copyfile(ASSETS / 'textures/entity/arm_stump.png', peles / 'toco.png')
     (rp / 'textures/particle').mkdir(parents=True, exist_ok=True)
     for a, b in (('particle/blood_0', 'froggydude_sangue'), ('particle/dust_puff_0', 'froggydude_poeira'), ('misc/blood_pool', 'froggydude_poca')):
         shutil.copyfile(ASSETS / f'textures/{a}.png', rp / f'textures/particle/{b}.png')
@@ -226,24 +315,34 @@ def main():
                                          'geometry': 'Geometry.default', 'materials': [{'*': 'Material.default'}],
                                          'textures': ["Array.skins[q.property('froggydude:skin')]"]},
         'controller.render.froggydude_lingua': {'geometry': 'Geometry.lingua', 'materials': [{'*': 'Material.default'}],
-                                                'textures': ['Texture.lingua']}}})
+                                                'textures': ['Texture.lingua']},
+        'controller.render.froggydude_tocos': {'geometry': 'Geometry.tocos', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.toco']},
+        'controller.render.froggydude_fita': {'geometry': 'Geometry.fita', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.lingua']},
+        **pecas.controles()}})
     grava(rp / 'entity/froggydude.entity.json', {'format_version': '1.10.0', 'minecraft:client_entity': {'description': {
         'identifier': 'froggydude:froggydude', 'materials': {'default': 'entity_alphatest'},
-        'textures': {'default': tex['s0'], **tex, 'lingua': 'textures/entity/froggydude/lingua'},
-        'geometry': {'default': 'geometry.froggydude', 'lingua': 'geometry.froggydude.lingua'},
-        'scripts': {'scale': str(ESCALA), 'animate': ['corpo']},
+        'textures': {'default': tex['s0'], **tex, 'lingua': 'textures/entity/froggydude/lingua', 'toco': 'textures/entity/froggydude/toco'},
+        'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
+        'scripts': {'scale': str(ESCALA), 'pre_animation': fita.variaveis(), 'animate': ['corpo', {'fita': "q.property('froggydude:fita')>0"}]},
         'animations': {'corpo': 'controller.animation.froggydude.corpo', 'olhar': 'animation.froggydude.olhar',
-                       'mirar': 'animation.froggydude.mirar', **{n: f'animation.froggydude.{n}' for n in nomes}},
+                       'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', **{n: f'animation.froggydude.{n}' for n in nomes}},
         'particle_effects': {'poeira': 'froggydude:poeira'}, 'sound_effects': {'galope': 'mob.horse.gallop'},
-        'render_controllers': ['controller.render.froggydude', {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1"}],
+        # renascendo, quem aparece são os pedaços; quem desligou o gore continua vendo ele inteiro, deitado
+        'render_controllers': [{'controller.render.froggydude': "q.property('froggydude:pecas')<1||q.property('froggydude:gore')<1"}, {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1&&q.property('froggydude:fita')<1"},
+                               {'controller.render.froggydude_fita': "q.property('froggydude:fita')>0"},
+                               {'controller.render.froggydude_tocos': f"q.property('froggydude:anim')=={corpo.index('finisher')}&&q.property('froggydude:gore')>0"}],
         'spawn_egg': {'base_color': '#3f8f3a', 'overlay_color': '#1c1c1c'}}}})
 
-    # o gancho da língua: existe pro servidor (carrega quem foi pego), e ninguém vê
-    grava(rp / 'models/entity/froggydude_gancho.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [{'description': {
-        'identifier': 'geometry.froggydude.gancho', 'texture_width': 16, 'texture_height': 16}, 'bones': [{'name': 'root', 'pivot': [0, 0, 0]}]}]})
+    # o gancho da língua: carrega quem foi pego e mostra a volta no peito. Quem está preso, em 1ª pessoa, não vê a volta
+    # (no Java também: colada na câmera ela tapava metade da tela)
     grava(rp / 'entity/gancho.entity.json', {'format_version': '1.10.0', 'minecraft:client_entity': {'description': {
         'identifier': 'froggydude:gancho', 'materials': {'default': 'entity_alphatest'}, 'textures': {'default': 'textures/entity/froggydude/lingua'},
-        'geometry': {'default': 'geometry.froggydude.gancho'}, 'render_controllers': ['controller.render.default']}}})
+        'geometry': {'default': 'geometry.froggydude.volta'}, 'render_controllers': [{'controller.render.default': 'q.distance_from_camera>2.0'}]}}})
+
+    for n, e in pecas.clientes(tex).items():
+        grava(rp / f'entity/{n}.entity.json', e)
+    for n, e in pecas.entidades().items():
+        grava(bp / f'entities/{n}.json', e)
 
     defs, misto = sons(rp)
     grava(bp / 'scripts/gerado.js', '// GERADO por tools/build.py (não editar)\n'
@@ -251,19 +350,23 @@ def main():
           f'export const ANIM = {json.dumps({n: i for i, n in enumerate(corpo)})};\n'
           f'export const FALAS = {json.dumps(falas())};\n'
           f'export const SONS = {json.dumps({k: v["max_distance"] for k, v in defs.items()})};\n'
-          f'export const MISTO = {json.dumps(misto)};\n')
+          f'export const MISTO = {json.dumps(misto)};\n'
+          # os pedaços do renascer: centro e meia-caixa, em px do modelo (o x espelhado, como no Java)
+          f'export const PECAS = {json.dumps(pecas.medidas(m["minecraft:geometry"][0]))};\n')
     grava(bp / 'manifest.json', {'format_version': 2, 'header': {'name': 'pack.name', 'description': 'pack.description', 'uuid': UUID['bp'],
           'version': NUM, 'min_engine_version': MOTOR}, 'modules': [{'type': 'data', 'uuid': UUID['dados'], 'version': NUM},
           {'type': 'script', 'language': 'javascript', 'entry': 'scripts/main.js', 'uuid': UUID['script'], 'version': NUM}],
-          'dependencies': [{'uuid': UUID['rp'], 'version': NUM}, {'module_name': '@minecraft/server', 'version': API}],
+          'dependencies': [{'uuid': UUID['rp'], 'version': NUM}, {'module_name': '@minecraft/server', 'version': API}, {'module_name': '@minecraft/server-ui', 'version': TELAS}],
           'metadata': {'authors': ['LMzolaOFC'], 'license': 'All Rights Reserved'}})
     grava(rp / 'manifest.json', {'format_version': 2, 'header': {'name': 'pack.name', 'description': 'pack.description', 'uuid': UUID['rp'],
           'version': NUM, 'min_engine_version': MOTOR, 'pack_scope': 'world'}, 'modules': [{'type': 'resources', 'uuid': UUID['recursos'], 'version': NUM}],
           'metadata': {'authors': ['LMzolaOFC'], 'license': 'All Rights Reserved'}})
+    for a, b in (('flag_br', 'froggydude_br'), ('flag_us', 'froggydude_us')):
+        (rp / 'textures/ui').mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ASSETS / f'textures/gui/{a}.png', rp / f'textures/ui/{b}.png')
     for p in (bp, rp):
-        for lang in ('en_US', 'pt_BR', 'pt_PT'):
-            t = SRC / 'textos' / (('pt_BR' if lang == 'pt_PT' else lang) + '.lang')
-            grava(p / f'texts/{lang}.lang', t.read_text(encoding='utf-8'))
+        for lang, t in textos().items():
+            grava(p / f'texts/{lang}.lang', t)
         shutil.copyfile(SRC / 'pack_icon.png', p / 'pack_icon.png')
         grava(p / 'texts/languages.json', ['en_US', 'pt_BR', 'pt_PT'])
 

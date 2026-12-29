@@ -1,10 +1,13 @@
 // /froggydude <ação> (o Bedrock guarda como froggydude:froggydude; sem o "froggydude:" na frente também vale)
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus, Difficulty } from "@minecraft/server";
 import { GOLPES } from "./sapo.js";
+import { GORE, IA, IDIOMAS, diz, mudaGore, mudaIA, mudaIdioma, texto } from "./ajustes.js";
+import { configura, manda } from "./telas.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
 
 const ok = { status: CustomCommandStatus.Success };
-const diz = (p, translate, ...com) => p.sendMessage({ rawtext: [{ translate, with: com.map(String) }] });
+/** O que o console do servidor e o bloco de comando também podem mandar. */
+const SEM_JOGADOR = new Set(["renascer", "revive", "explodir", "explode", "fase2", "phase2", "remover", "remove"]);
 
 /** Um lugar no chão a uns 12 blocos de quem chamou. */
 function lugar(p) {
@@ -19,10 +22,10 @@ function lugar(p) {
 }
 
 export function chama(p) {
-  if (world.getDifficulty() === Difficulty.Peaceful) return diz(p, "froggydude.peaceful");
+  if (world.getDifficulty() === Difficulty.Peaceful) return diz(p, "peaceful");
   const l = lugar(p);
   p.dimension.spawnEntity("froggydude:froggydude", l);
-  world.sendMessage({ translate: "froggydude.join" });
+  for (const q of world.getAllPlayers()) diz(q, "join");
 }
 
 export function registra(reg, sapos) {
@@ -31,24 +34,43 @@ export function registra(reg, sapos) {
     summon: chama,
     info: (p) => {
       const s = sapos.values().next().value;
-      if (!s) return diz(p, "froggydude.none");
-      diz(p, "froggydude.info", Math.round(vida(s.e)), Math.round(vidaMax(s.e)), s.estado, Math.round(dist(p.location, s.e.location)));
+      if (!s) return diz(p, "none");
+      diz(p, "info", Math.round(vida(s.e)), Math.round(vidaMax(s.e)), s.estado, Math.round(dist(p.location, s.e.location)));
     },
     remover: (p) => {
-      if (!sapos.size) return diz(p, "froggydude.none");
+      if (!sapos.size) return diz(p, "none");
       for (const s of sapos.values()) {
         s.acaba();
         s.e.remove();
       }
-      diz(p, "froggydude.removed");
+      diz(p, "removed");
     },
     fase2: (p) => {
       const s = sapos.values().next().value;
-      if (!s) return diz(p, "froggydude.none");
+      if (!s) return diz(p, "none");
       s.pediuFase2 = true;
-      diz(p, "froggydude.phase2");
+      diz(p, "phase2");
     },
   };
+  // teste: ele aparece atrás de ti e faz a cena do golpe final (em sobrevivência)
+  acoes.golpefinal = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.serve(p)) return diz(p, "survival_only");
+    const d = p.getViewDirection(), n = Math.hypot(d.x, d.z) || 1;
+    s.e.teleport({ x: p.location.x - (d.x / n) * 1.4, y: p.location.y, z: p.location.z - (d.z / n) * 1.4 });
+    s.pedeFinal = p;
+  };
+  acoes.finisher = acoes.golpefinal;
+  // teste: ele se despedaça agora e renasce com a língua (o "explodir" espalha mais, como numa explosão)
+  const despedaca = (bum) => (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    diz(p, s.renasceJa(bum) ? "revived" : "revive_not_now");
+  };
+  acoes.renascer = acoes.revive = despedaca(false);
+  acoes.explodir = acoes.explode = despedaca(true);
+  acoes.config = configura;
   acoes.remove = acoes.remover;
   acoes.phase2 = acoes.fase2;
   reg.registerEnum("froggydude:acao", Object.keys(acoes));
@@ -56,11 +78,40 @@ export function registra(reg, sapos) {
     { name: "froggydude:froggydude", description: "FroggyDude: In Your World", permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, mandatoryParameters: [{ name: "froggydude:acao", type: CustomCommandParamType.Enum }] },
     (origem, acao) => {
       const p = origem.sourceEntity;
-      if (p?.typeId !== "minecraft:player") return { status: CustomCommandStatus.Failure, message: "froggydude.only_player" };
+      if (p?.typeId !== "minecraft:player" && !SEM_JOGADOR.has(acao)) return { status: CustomCommandStatus.Failure, message: "froggydude.only_player" };
       system.run(() => acoes[acao]?.(p));
       return ok;
     },
   );
+  // as configurações não precisam de trapaças: a tela, e um atalho pra cada coisa
+  const simples = (nome, faz, ...lista) => {
+    if (lista.length) reg.registerEnum("froggydude:" + nome, lista);
+    reg.registerCommand(
+      { name: "froggydude:" + nome, description: "FroggyDude: In Your World", permissionLevel: CommandPermissionLevel.Any, cheatsRequired: false, ...(lista.length ? { mandatoryParameters: [{ name: "froggydude:" + nome, type: CustomCommandParamType.Enum }] } : {}) },
+      (origem, valor) => {
+        const p = origem.sourceEntity;
+        if (p?.typeId !== "minecraft:player") return { status: CustomCommandStatus.Failure, message: "froggydude.only_player" };
+        if (lista.length && !lista.includes(valor)) return { status: CustomCommandStatus.Failure, message: `${valor}? ${lista.join(", ")}` };
+        system.run(() => faz(p, valor));
+        return ok;
+      },
+    );
+  };
+  simples("config", configura);
+  simples("ia", (p, v) => {
+    if (!manda(p)) return diz(p, "owner_only");
+    mudaIA(v);
+    diz(p, "ai.changed", texto(p, "ai." + v));
+  }, ...IA.map((n) => n.id));
+  const NIVEL = { desligado: 0, leve: 1, medio: 2, pesado: 3, extremo: 4, ...Object.fromEntries(GORE.map((g, i) => [g.id, i])) };
+  simples("gore", (p, v) => {
+    mudaGore(p, NIVEL[v]);
+    diz(p, "gore.changed", texto(p, "gore." + GORE[NIVEL[v]].id));
+  }, ...Object.keys(NIVEL));
+  simples("idioma", (p, v) => {
+    mudaIdioma(p, v);
+    diz(p, "lang.changed", texto(p, "lang." + v));
+  }, ...IDIOMAS);
   // testar um golpe: o próximo ataque dele é esse
   reg.registerEnum("froggydude:golpe", GOLPES.map((g) => g.toLowerCase()));
   reg.registerCommand(
@@ -69,7 +120,7 @@ export function registra(reg, sapos) {
       const s = sapos.values().next().value;
       system.run(() => {
         if (s) s.forcado = g.toUpperCase();
-        if (origem.sourceEntity?.sendMessage) diz(origem.sourceEntity, s ? "froggydude.forced" : "froggydude.none", g);
+        if (origem.sourceEntity?.sendMessage) diz(origem.sourceEntity, s ? "forced" : "none", g);
       });
       return ok;
     },

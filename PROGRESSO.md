@@ -14,10 +14,18 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
 - **Corrida inteira provada:** do zero ao dragão morto, sozinho, com o sapo caçando (~57 min de jogo, 17 ondas; ele sacou a
   escopeta 4 vezes por conta própria).
 - **0.7.118:** morto o dragão, ele ficava preso num buraco do lado do portal de saída (LeaveEnd ia reto sem olhar a altura).
-  Consertado e provado no mesmo mundo. Falta o OK do LM pro commit e ele postar no CurseForge.
+  Consertado, provado no mesmo mundo e no ramo. Falta o LM postar no CurseForge.
 - **Voz:** o pacote mais novo é o que está dentro do 0.7.101 do CurseForge (baixar o jar e tirar `resourcepacks/froggydude_voz`).
-- **Bedrock:** `froggydude-bedrock/` (ver o LEIA.md de lá). Parte 1 pronta e testada no servidor oficial; falta o LM olhar no
-  celular (a aparência o servidor não mostra).
+- **Bedrock:** `froggydude-bedrock/` (ver o LEIA.md de lá). O LM testou a 0.1.0: "ele anda duro, não tem cutscene". Uma animação
+  vazia fazia o jogo jogar fora o arquivo inteiro. Na **0.1.1**: animações vivas, relógio igual ao do Java, tranco da câmera,
+  boca fechada fora da língua, língua em fita vermelha. O LM olhou no celular (28/12): vivo, a marreta funciona.
+  Achou 2 coisas: pulo do céu embaixo de árvore e a falta da decapitação. A **0.1.2** conserta o pulo (o jogo ignora folha), a parada
+  em pé depois de cada golpe, o texto "action.hint.exit" e traz o **golpe final** inteiro, comparado quadro a quadro com o Java.
+  **0.1.3 (caça de bugs):** 10 defeitos provados no servidor com antes e depois, mais 7 achados só na leitura do código (sem teste do antes), todos consertados (preso ao virar criativo, sapo velho apagando o novo, banquete no ar,
+  preso no barco, preso no lago, congelado de longe, te caçando logo depois de te devorar...). O que falta está numa tabela no LEIA.md de lá.
+  **0.1.4 (pedido do LM 29/12):** o renascer com a língua (a física dos pedaços do Java rodando no servidor, comparado em vídeo com o Java) e
+  as configurações (`/froggydude:config`: IA do mundo, gore e idioma de cada um). De quebra, a corrida ficou igual à do Java (reta, pega
+  velocidade em 5 ticks), e consertado o golpe final que começava cedo demais desde o 0.1.2 (com até 16 de vida em vez de 8). Achado no Java: 1 em cada 5 pedaços do renascer afunda no chão (`Piece.contact`); ainda não mexi lá, perguntar ao LM.
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock
 

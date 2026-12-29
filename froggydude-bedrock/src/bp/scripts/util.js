@@ -43,14 +43,18 @@ export function ve(dim, a, b) {
   const hit = tenta(() => dim.getBlockFromRay(a, vezes(d, 1 / l), { maxDistance: l - 0.3, includePassableBlocks: false, includeLiquidBlocks: false }));
   return !hit;
 }
-/** O bloco deixa passar gente? */
-export function livre(dim, p) {
-  const b = tenta(() => dim.getBlock({ x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) }));
-  return !!b && (b.isAir || b.isLiquid || PASSA.test(b.typeId));
+/** Onde o raio bateu, no mundo. O jogo devolve só a fração: no topo de um bloco cheio vem 0 no lugar de 1 (medido no servidor). */
+export function bateu(r) {
+  const f = r.faceLocation, um = (v, lado) => (r.face === lado && v < 1e-4 ? 1 : v);
+  return { x: r.block.x + um(f.x, "East"), y: r.block.y + um(f.y, "Up"), z: r.block.z + um(f.z, "South") };
 }
+/** Este bloco deixa passar gente? */
+export const vazado = (b) => !!b && (b.isAir || b.isLiquid || PASSA.test(b.typeId));
+/** O bloco deste lugar deixa passar gente? */
+export const livre = (dim, p) => vazado(tenta(() => dim.getBlock({ x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) })));
 const PASSA = /(grass$|fern|flower|sapling|torch|snow_layer|vine|button|lever|carpet|rail|bush|kelp|seagrass|sugar_cane|poppy|dandelion|tulip|rose|orchid|allium|bluet|daisy|cornflower|lily|mushroom$|web$|sign|banner|pressure_plate|tripwire|leaf_litter|petals)/;
-/** Tem céu aberto em cima? */
-export function ceu(dim, p) {
-  const t = tenta(() => dim.getTopmostBlock({ x: p.x, z: p.z }));
-  return !!t && t.y <= p.y + 0.5;
-}
+/**
+ * Tem céu aberto em cima? A conta do Java (Level.canSeeSky): a luz do céu no bloco acima dos pés é a máxima. O getTopmostBlock
+ * do Bedrock pula as folhas ("o mais alto é o chão"): com ele, debaixo de uma árvore ele dava o pulo do céu.
+ */
+export const ceu = (dim, p) => tenta(() => dim.getSkyLightLevel({ x: Math.floor(p.x), y: Math.floor(p.y + 0.01) + 1, z: Math.floor(p.z) }), 0) >= 15;

@@ -1,18 +1,24 @@
 // Liga tudo: um FroggyDude por mundo, os eventos e os comandos.
 import { world, system, Difficulty } from "@minecraft/server";
-import { Sapo } from "./sapo.js";
+import { Sapo, mirando } from "./sapo.js";
 import { registra } from "./comandos.js";
 import { confere } from "./presa.js";
-import { toca } from "./som.js";
-import { tenta } from "./util.js";
+import { cobra, naCena, temTotem } from "./golpe_final.js";
+import { aplica, esquece } from "./ajustes.js";
+import { aviso } from "./telas.js";
+import { ehJogador, tenta, vida } from "./util.js";
 
 export const TIPO = "froggydude:froggydude";
 /** id da entidade -> o cérebro dela */
 export const sapos = new Map();
 
-function adota(e) {
+const REGISTRO = "froggydude:qual";
+/** Um por mundo (FroggyKeeper.onJoin): o recém-chegado fica e o de antes some; um velho que carrega com o mapa, se não é o do registro, some ele. */
+function adota(e, doMapa = false) {
   if (e.typeId !== TIPO || sapos.has(e.id)) return;
-  // um por mundo: o novo fica, o que já existia some
+  const dono = world.getDynamicProperty(REGISTRO);
+  if (doMapa && dono && dono !== e.id) return e.remove();
+  world.setDynamicProperty(REGISTRO, e.id);
   for (const [id, s] of sapos) {
     s.acaba();
     tenta(() => s.e.remove());
@@ -22,16 +28,48 @@ function adota(e) {
 }
 system.beforeEvents.startup.subscribe((ev) => registra(ev.customCommandRegistry, sapos));
 
+/** O que só existe durante uma cena (o gancho da língua, os pedaços): se veio do mapa, o mundo fechou no meio dela. */
+const DE_CENA = new Set(["froggydude:gancho", "froggydude:pedaco", "froggydude:corda"]);
 world.afterEvents.entitySpawn.subscribe((ev) => {
-  if (tenta(() => ev.entity.typeId === "froggydude:gancho" && ev.cause === "Loaded")) tenta(() => ev.entity.remove());
-  else tenta(() => adota(ev.entity));
+  const doMapa = ev.cause === "Loaded";
+  if (tenta(() => DE_CENA.has(ev.entity.typeId) && doMapa)) tenta(() => ev.entity.remove());
+  else tenta(() => adota(ev.entity, doMapa));
 });
 world.afterEvents.entityLoad.subscribe((ev) => {
-  if (tenta(() => ev.entity.typeId) === "froggydude:gancho") tenta(() => ev.entity.remove());
-  else tenta(() => adota(ev.entity));
+  if (DE_CENA.has(tenta(() => ev.entity.typeId))) tenta(() => ev.entity.remove());
+  else tenta(() => adota(ev.entity, true));
 });
 
+world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
+  if (!initialSpawn) return;
+  system.runTimeout(() => tenta(() => (aplica(p), aviso(p))), 60);
+});
+world.afterEvents.playerLeave.subscribe((ev) => esquece(ev.playerId));
+
+// quem está mirando: puxando o arco ou o tridente, carregando a besta ou com ela carregada na mão (até atirar)
+const DE_LONGE = /:(bow|crossbow|trident)$/;
+world.afterEvents.itemStartUse.subscribe((ev) => DE_LONGE.test(ev.itemStack?.typeId ?? "") && mirando.add(ev.source.id));
+world.afterEvents.itemStopUse.subscribe((ev) => (!/crossbow$/.test(ev.itemStack?.typeId ?? "") || ev.useDuration > 0) && mirando.delete(ev.source.id));
+world.afterEvents.itemUse.subscribe((ev) => /crossbow$/.test(ev.itemStack?.typeId ?? "") && mirando.delete(ev.source.id));
+world.afterEvents.playerHotbarSelectedSlotChange.subscribe((ev) => mirando.delete(ev.player.id));
+
 world.beforeEvents.entityHurt.subscribe((ev) => {
+  // no golpe final nada mais encosta nela, só o fim da própria cena (FinisherEvents.onAttack)
+  const cena = naCena(ev.hurtEntity.id);
+  if (cena) {
+    if (!cena.devorou) ev.cancel = true;
+    return;
+  }
+  // o golpe dele que mataria um jogador vira o golpe final; com um totem na mão, o totem salva
+  // (aqui dentro o jogo já mostra a vida com o dano descontado: descontar de novo fazia a cena começar com o dobro da vida)
+  if (ehJogador(ev.hurtEntity) && vida(ev.hurtEntity) <= 0) {
+    for (const s of sapos.values()) {
+      if (!s.batendo || temTotem(ev.hurtEntity)) continue;
+      s.pedeFinal = ev.hurtEntity;
+      ev.cancel = true;
+      return;
+    }
+  }
   const bateu = ev.damageSource.damagingEntity;
   if (bateu && tenta(() => bateu.typeId) === TIPO) {
     // o golpe automático do jogo só serve pra ele correr atrás: quem machuca é o cérebro
@@ -41,7 +79,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
   }
   const s = sapos.get(ev.hurtEntity.id);
   if (!s) return;
-  const q = s.antesDoDano(ev.damageSource, ev.damage);
+  const q = s.antesDoDano(ev.damageSource, ev.damage, vida(ev.hurtEntity) + ev.damage);
   if (q <= 0) ev.cancel = true;
   else ev.damage = q;
 });
@@ -53,13 +91,39 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const e = ev.deadEntity;
   const s = sapos.get(e.id);
   if (s) {
-    s.acaba();
-    tenta(() => toca(e.dimension, e.location, "froggydude.death"));
+    s.acaba(true);
+    s.voz.morre(e);
     sapos.delete(e.id);
     return;
   }
-  for (const o of sapos.values()) if (o.alvo?.id === e.id && o.estado !== "FEAST") tenta(() => o.matou(e));
+  // só faz banquete de quem ELE matou (o alvo que se afogou ou caiu longe só deixa de ser alvo)
+  const quem = tenta(() => ev.damageSource.damagingEntity?.id);
+  for (const o of sapos.values()) if (o.alvo?.id === e.id && o.e.id === quem && o.estado !== "FEAST") tenta(() => o.matou(e));
 });
+
+/**
+ * Longe dos jogadores o jogo congela os mobs (no celular, a uns 64 blocos): ele parava no meio da corrida e nunca mais chegava.
+ * Os 3x3 chunks em volta dele ficam rodando enquanto tiver alguém na dimensão dele (FroggyKeeper.keepAwake).
+ */
+const AREAS = ["froggydude_a", "froggydude_b"];
+let area = null;
+function mantemAcordado() {
+  const m = world.tickingAreaManager, tira = (n) => tenta(() => m.hasTickingArea(n) && m.removeTickingArea(n));
+  const s = sapos.values().next().value, l = s && tenta(() => s.e.location), dim = l && s.dim;
+  if (!l || !dim.getPlayers().length) {
+    if (area !== undefined) AREAS.forEach(tira);
+    area = undefined;
+    return;
+  }
+  if (!area) AREAS.forEach(tira); // sobra de quando o mundo fechou
+  const x = Math.floor(l.x / 16), z = Math.floor(l.z / 16), velha = area;
+  if (velha && velha.dim === dim.id && velha.x === x && velha.z === z) return;
+  const nova = (area = { i: velha ? 1 - velha.i : 0, x, z, dim: dim.id });
+  tira(AREAS[nova.i]);
+  m.createTickingArea(AREAS[nova.i], { dimension: dim, from: { x: (x - 1) * 16, y: 0, z: (z - 1) * 16 }, to: { x: (x + 2) * 16 - 1, y: 0, z: (z + 2) * 16 - 1 } })
+    .then(() => velha && tira(AREAS[velha.i]))
+    .catch(() => area === nova && (area = null)); // sem espaço ou chunk ainda carregando: tenta de novo daqui a 1 s
+}
 
 system.runInterval(() => {
   const agora = system.currentTick;
@@ -84,10 +148,14 @@ system.runInterval(() => {
       });
     }
   }
-  if (agora % 10 === 0) confere();
+  if (agora % 10 === 0) {
+    confere();
+    cobra();
+    if (agora % 20 === 0) tenta(mantemAcordado);
+  }
 }, 1);
 
 // já estava no mundo quando o script ligou
 system.run(() => {
-  for (const d of ["overworld", "nether", "the_end"]) for (const e of tenta(() => world.getDimension(d).getEntities({ type: TIPO }), []) ?? []) adota(e);
+  for (const d of ["overworld", "nether", "the_end"]) for (const e of tenta(() => world.getDimension(d).getEntities({ type: TIPO }), []) ?? []) adota(e, true);
 });

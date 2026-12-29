@@ -1,0 +1,14 @@
+// node tools/ver/ver.js <roteiro.js> <pasta de saída>: grava os quadros de um roteiro (THREE=<pasta do three>, playwright instalado)
+const fs = require("fs"), path = require("path"), { chromium } = require("playwright");
+const B = path.join(__dirname, "../../build/rp"), le = (p) => JSON.parse(fs.readFileSync(path.join(B, p))), b64 = (p) => fs.readFileSync(path.join(B, p)).toString("base64");
+(async () => {
+  const [, , roteiro, saida] = process.argv; fs.mkdirSync(saida, { recursive: true });
+  const ent = le("entity/froggydude.entity.json")["minecraft:client_entity"].description, { quadros } = require(path.resolve(roteiro));
+  const dados = { geo: le("models/entity/froggydude.geo.json"), lingua: le("models/entity/froggydude_lingua.geo.json"), fita: le("models/entity/froggydude_fita.geo.json"), tocos: le("models/entity/froggydude_tocos.geo.json"), pecas: le("models/entity/froggydude_pecas.geo.json"), cliPeca: le("entity/pedaco.entity.json")["minecraft:client_entity"].description.scripts, cliCorda: le("entity/corda.entity.json")["minecraft:client_entity"].description.scripts, tocoTex: b64("textures/entity/froggydude/toco.png"), pre: ent.scripts.pre_animation, anim: le("animations/froggydude.animation.json").animations, linguaTex: b64("textures/entity/froggydude/lingua.png"), skins: [...Array(32)].map((_, i) => b64(ent.textures["s" + i] + ".png")) };
+  const nav = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] }), pg = await nav.newPage({ viewport: { width: 960, height: 540 } });
+  pg.on("pageerror", (e) => console.error("ERRO " + e)); pg.on("console", (m) => m.type() === "error" && console.error(m.text()));
+  await pg.route("http://ver/**", (r) => { const u = new URL(r.request().url()).pathname; if (u === "/three.js") return r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(process.env.THREE, "build/three.module.js")) }); if (u === "/cena.js") return r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(__dirname, "cena.js")) }); if (u === "/dados.js") return r.fulfill({ contentType: "text/javascript", body: "window.DADOS=" + JSON.stringify(dados) }); return r.fulfill({ contentType: "text/html", body: '<body style="margin:0"><script type="importmap">{"imports":{"three":"/three.js"}}</script><script src="/dados.js"></script><script type="module" src="/cena.js"></script>' }); });
+  await pg.goto("http://ver/"); await pg.waitForFunction("window.pronto"); await pg.waitForTimeout(400);
+  const l = quadros(); for (let i = 0; i < l.length; i++) { const u = await pg.evaluate((q) => window.quadro(q), l[i]); fs.writeFileSync(path.join(saida, `q${String(i).padStart(4, "0")}.jpg`), Buffer.from(u.split(",")[1], "base64")); }
+  console.log(l.length + " quadros"); await nav.close();
+})();
