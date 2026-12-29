@@ -7,6 +7,7 @@ import { fere, jato, poca, sangra } from "./sangue.js";
 import { Gancho, camera, derruba, ponto, presoPor, solta, soltaDe, treme } from "./presa.js";
 import { arrebenta, nada, portas } from "./terreno.js";
 import { Final } from "./golpe_final.js";
+import { arranca, daPraArrancar, ombro } from "./braco.js";
 import { Renasce, plano as planoRenascer, planeja } from "./renasce.js";
 import { ia, mostra, some, ticks } from "./ajustes.js";
 import {
@@ -21,7 +22,7 @@ const PESO = { BITE: 3, JUMP_PIN: 3, HIGH_JUMP: 2, SKY_DROP: 2, TONGUE_WHIP: 1, 
 export const GOLPES = Object.keys(DURA);
 const POSE = {
   BITE: "bite", TONGUE_WHIP: "tongue_whip", TONGUE_GRAB: "tongue_grab", TONGUE_CAPTURE: "tongue_capture", JUMP_PIN: "jump_pin",
-  HIGH_JUMP: "high_jump", SKY_DROP: "sky_drop", PIN_HOLD: "pin_hold", SMASH: "smash", CONTORTING: "contort", ROAR: "roar", FEAST: "feed_mob", FINISHER: "finisher", FLIP_UP: "feast_flip", ESCALA: "climb",
+  HIGH_JUMP: "high_jump", SKY_DROP: "sky_drop", PIN_HOLD: "pin_hold", SMASH: "smash", CONTORTING: "contort", ROAR: "roar", FEAST: "feed_mob", FINISHER: "finisher", FLIP_UP: "feast_flip", ESCALA: "climb", ARM_RIP: "arm_rip", ARM_EAT: "arm_eat",
 };
 const lingua = (s) => s.startsWith("TONGUE");
 // quanto do empurrão no chão vira passo (medido no servidor: pedindo 0,435 bloco por tick saía 0,30)
@@ -30,7 +31,7 @@ const PERIGO = /magma|campfire|cactus|sweet_berry|powder_snow|fire|web/;
 /** Quem está com arco, besta ou tridente pronto (main.js avisa). */
 export const mirando = new Set();
 // os estados em que ele tem alguém preso
-const SEGURA = new Set(["SMASH", "PIN_HOLD", "TONGUE_CAPTURE", "FINISHER"]);
+const SEGURA = new Set(["SMASH", "PIN_HOLD", "TONGUE_CAPTURE", "FINISHER", "ARM_RIP"]);
 // a resistência dele (FroggydudeEntity.resist): machado bate como espada de pedra, transformado leva 30% a menos, um golpe não
 // tira mais que 12% da vida (sorte de 1,1%), e o golpe que mataria de uma vez não faz nada e ele se adapta (dali em diante, 6%)
 const MACHADO = 5, TRANSFORMADO = 0.7, TETO = 0.12, SORTE = 0.011, ADAPTADO = 0.06;
@@ -39,8 +40,10 @@ const FAZENDA = /(villager|wandering_trader|vindicator|evocation_illager|pillage
 // o bote baixo e o alto: impulso pra cima, ticks no ar, tick em que sai do chão
 const BOTE = { JUMP_PIN: { vy: 0.4, ar: 11, sai: 4, min: 2.5, max: 7.5 }, HIGH_JUMP: { vy: 0.62, ar: 16, sai: 6, min: 3.5, max: 10 } };
 const CEU = { vy: 2.8, sai: 11, min: 7, max: 20 };
-const LONGE_PIN = 1.9, LONGE_SMASH = 1.5;
+const LONGE_PIN = 1.9, LONGE_SMASH = 1.5, LONGE_RIP = 1.5;
 const PIN = 100, SMASH = 132;
+// o braço (FroggyCombatGoal): crava no 8, arranca no 22, larga ela no 32; depois come em 90 ticks, com 3 mordidas, e engole no 80
+const RIP = 40, RIP_CRAVA = 8, RIP_ARRANCA = 22, RIP_LARGA = 32, COME = 90, MORDE = [6, 29, 52], ENGOLE = 80;
 const RAIVA = 1.6, FASE2 = 600;
 const COMIDA = ["villager", "villager_v2", "pig", "cow", "sheep", "chicken", "panda", "rabbit", "goat", "horse", "donkey", "zombie", "husk", "blaze", "llama", "wolf", "fox"].map((x) => "minecraft:" + x);
 
@@ -113,6 +116,7 @@ export class Sapo {
     if (POSE[estado]) this.pose(POSE[estado]);
     if (!lingua(estado)) this.lingua(0);
     if (estado !== "TONGUE_CAPTURE" && this.e.getProperty("froggydude:fita")) this.e.setProperty("froggydude:fita", 0);
+    if (estado !== "ARM_EAT") this.naBoca(0);
   }
   modo(m) {
     if (m === "cena") this.corre(0); // nas cenas ele nem tem navegação (entities/froggydude.json): senão terminava o caminho deslizando
@@ -130,6 +134,12 @@ export class Sapo {
     if (Math.abs(v - (this.linguaAgora ?? -1)) < 0.02) return;
     this.linguaAgora = v;
     this.e.setProperty("froggydude:lingua", v);
+  }
+  /** Quanto do braço ainda está na boca dele (0 = nada). */
+  naBoca(v) {
+    if (v === (this.bracoAgora ?? -1)) return;
+    this.bracoAgora = v;
+    this.e.setProperty("froggydude:braco", v);
   }
   ritmo(v) {
     if (Math.abs(v - (this.ritmoAgora ?? 1)) < 0.01) return;
@@ -180,6 +190,7 @@ export class Sapo {
     if (this.cansado > 0) this.cansado--;
     arrebenta(this);
     if (this.pedeFinal) this.comecaFinal();
+    if (this.pedeBraco) this.comecaPeloComando();
     this.medeAlvo();
     switch (this.estado) {
       case "FINISHER":
@@ -192,6 +203,10 @@ export class Sapo {
         return this.come();
       case "SMASH":
         return this.marreta();
+      case "ARM_RIP":
+        return this.rasga();
+      case "ARM_EAT":
+        return this.comeBraco();
       case "CONTORTING":
       case "ROAR":
         return this.muda2();
@@ -547,6 +562,9 @@ export class Sapo {
       this.lingua(this.ateEla(a, g === "TONGUE_CAPTURE" ? 10 : 8));
       toca(this.dim, this.boca(), "froggydude.tongue", { pitch: entre(0.9, 1.1) });
     }
+    // a língua que ergue: metade das vezes, em vez de morder, ele puxa de volta e arranca o braço
+    this.querBraco = g === "TONGUE_CAPTURE" && daPraArrancar(a) && (this.forcaBraco || chance(0.5));
+    this.forcaBraco = false;
   }
   ateEla(a, max) {
     return Math.min(dist(this.boca(), peito(a)), max) + 0.25;
@@ -770,6 +788,11 @@ export class Sapo {
     // puxou pra boca: morde, e metade das vezes já derruba e come vivo
     this.gancho.larga(ponto(base, c.dir, 1.6, base.y + 0.1));
     this.gancho = null;
+    if (this.querBraco && daPraArrancar(a)) {
+      this.fim("TONGUE_CAPTURE");
+      this.comecaBraco(a);
+      return true;
+    }
     this.bate(a, this.dano(5), true);
     fere(this, a, 6);
     toca(this.dim, this.boca(), "froggydude.bite", { pitch: entre(0.9, 1.1) });
@@ -889,11 +912,13 @@ export class Sapo {
     this.golpeT = -99;
     this.mordidas = 0;
     this.falou = false;
+    this.bracoEm = daPraArrancar(a) && chance(0.35) ? 50 : -1; // no meio da flexão ele resolve arrancar o braço
     this.voz.fala("PIN", fala);
   }
   come() {
     const a = this.alvo, t = this.t;
     if (!this.presaOk(a) || t >= PIN) return this.larga();
+    if (t === this.bracoEm && daPraArrancar(a)) return this.comecaBraco(a);
     this.segue(a, LONGE_PIN);
     if (t - this.golpeT <= 10) camera(a, this, "pin", t - this.golpeT);
     if (!this.falou && t >= 15) this.falou = this.voz.fala(vida(a) <= 6 ? "LAST_BITE" : "ON_TOP");
@@ -909,6 +934,112 @@ export class Sapo {
     toca(this.dim, this.boca(), doi ? "froggydude.bite" : "froggydude.chew", { volume: doi ? 0.85 : 0.7, pitch: entre(0.9, 1.15) });
     treme(a, doi ? 0.6 : 0.35, 4);
   }
+
+  // ---------------------------------------------------------------- arranca o braço e come (runArmRip, runArmEat)
+
+  comecaPeloComando() {
+    const a = this.pedeBraco;
+    this.pedeBraco = null;
+    if (!daPraArrancar(a) || this.estado === "FINISHER") return;
+    this.gancho?.larga();
+    this.gancho = null;
+    this.mira(a);
+    this.comecaBraco(a);
+  }
+  comecaBraco(a) {
+    this.doLado(a, LONGE_RIP);
+    this.muda("ARM_RIP");
+    derruba(a, this, "rip");
+    this.golpeT = -99;
+    this.voz.fala("PIN");
+  }
+  rasga() {
+    const a = this.alvo, t = this.t;
+    if (t < RIP_ARRANCA && !this.presaOk(a)) return this.larga();
+    if (t - this.golpeT <= 10 && t < RIP_LARGA) camera(a, this, "rip", t - this.golpeT);
+    if (t < RIP_ARRANCA) {
+      this.segue(a, LONGE_RIP);
+      if (t === RIP_CRAVA) {
+        // crava os dentes no ombro, e fica de boca aberta até arrancar
+        this.golpeT = t;
+        this.bate(a, this.dano(1), true);
+        camera(a, this, "rip", 0);
+        toca(this.dim, this.boca(), "froggydude.bite", { pitch: entre(0.9, 1.1) });
+        fere(this, a, 8);
+        treme(a, 0.6, 4);
+      } else if (t > RIP_CRAVA && t < RIP_ARRANCA - 1 && (t - RIP_CRAVA) % 2 === 0) {
+        fere(this, a, 3); // sacode a cabeça rasgando: a cada tranco espirra
+        if ((t - RIP_CRAVA) % 4 === 0) treme(a, 0.4, 4);
+      }
+      if (t >= RIP_CRAVA) this.abre(4);
+      return;
+    }
+    if (t === RIP_ARRANCA && vivo(a)) {
+      this.encara(a);
+      const onde = ombro(a);
+      this.temBraco = arranca(a);
+      this.golpeT = t;
+      this.bate(a, this.dano(4), true);
+      if (this.pedeFinal || !vivo(a)) return;
+      camera(a, this, "rip", 0);
+      fere(this, a, 20);
+      // o jato sai do braço que ficou na boca, pra cima e pra trás dele: do ombro, passava inteiro na frente da câmera dela
+      const r = rumo(a.location, this.e.location), em = soma(onde, vezes(sub(this.boca(), onde), 0.55));
+      jato(this.dim, em, { x: r.x, y: 1.6, z: r.z }, 60, 10);
+      poca(this.dim, em, 1.6);
+      treme(a, 1, 8);
+    }
+    if (t > RIP_ARRANCA && t <= RIP_ARRANCA + 18 && (t - RIP_ARRANCA) % 2 === 0) {
+      this.babaSangue(4);
+      this.abre(4);
+    }
+    if (t === RIP_LARGA) {
+      soltaDe(this); // ela pode fugir enquanto ele come; daqui o braço na boca é o dele
+      if (this.temBraco) this.naBoca(1);
+    }
+    if (t < RIP) return;
+    if (this.temBraco) this.muda("ARM_EAT");
+    else {
+      this.ataqueEm = this.idade + 15;
+      this.muda("CHASE");
+    }
+  }
+  /** Come na frente dela: mastiga, engole e digere. Não persegue enquanto isso. */
+  comeBraco() {
+    const t = this.t, a = this.alvo;
+    this.para();
+    if (a) this.viraAosPoucos(rumo(this.e.location, a.location), 10);
+    if (t <= ENGOLE && t % 2 === 0) this.naBoca(t >= ENGOLE ? 0 : Math.round((1 - (0.75 * t) / ENGOLE) * 1000) / 1000);
+    for (const m of MORDE) {
+      if (t === m) {
+        toca(this.dim, this.boca(), "froggydude.chew", { pitch: entre(0.85, 1.15) });
+        this.voz.fala("CHEWING");
+      } else if (t === m + 2) this.babaSangue(8);
+      else if (t > m + 4 && t <= m + 19 && (t - m) % 2 === 0) this.babaSangue(3);
+    }
+    if (t === ENGOLE) {
+      const h = this.e.getComponent("minecraft:health");
+      tenta(() => h.setCurrentValue(Math.min(h.effectiveMax, h.currentValue + h.effectiveMax * 0.15)));
+      this.estraga(2);
+      this.voz.fala("ATE_ARM", true);
+    }
+    if (t < COME) return;
+    this.ataqueEm = this.idade + ticks(20);
+    this.muda("CHASE");
+  }
+  viraAosPoucos(d, max) {
+    const y = this.e.getRotation().y, falta = ((giro(d) - y + 540) % 360) - 180;
+    this.e.setRotation({ x: 0, y: y + cl(falta, -max, max) });
+  }
+  /** Sangue saindo da boca enquanto sacode ou mastiga (spawnMouthBlood): espirra pra frente e despenca do queixo. */
+  babaSangue(n) {
+    const y = (this.e.getRotation().y * Math.PI) / 180, f = { x: -Math.sin(y), y: 0, z: Math.cos(y) }, l = this.e.location;
+    const onde = soma(l, { x: f.x * 0.35, y: 1.56, z: f.z * 0.35 });
+    jato(this.dim, onde, { x: f.x, y: 0.5, z: f.z }, n * 3.2, 4);
+    jato(this.dim, onde, { x: 0, y: -1, z: 0 }, n * 3.2, 1.2);
+    poca(this.dim, soma(l, vezes(f, 0.45)), 0.15 + n * 0.015);
+  }
+
   larga() {
     if (this.voz.tocando === "froggydude.smash_chant") this.voz.para();
     soltaDe(this);
@@ -1036,7 +1167,7 @@ export class Sapo {
       return 0;
     }
     if (acabou) return quanto;
-    if (this.estado === "FEAST") quanto *= 1.5; // comendo ele fica mais vulnerável
+    if (this.estado === "FEAST" || this.estado === "ARM_EAT") quanto *= 1.5; // comendo ele fica mais vulnerável
     quanto = this.resiste(fonte, quanto);
     if (quanto <= 0) return 0;
     // a armadura do Java (10 de armadura, 4 de dureza)

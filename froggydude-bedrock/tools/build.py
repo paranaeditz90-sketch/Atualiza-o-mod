@@ -63,6 +63,7 @@ RITMO = {
     'feed_mob': "q.property('froggydude:ritmo')",
 }
 EM_PE = {'idle', 'walk'}
+TOCOS = {'finisher': 'tocos', 'finisher_r': 'tocos_r', 'arm_rip': 'tocos_braco'}  # com os tocos de carne à mostra
 MIRA = {'bite', 'tongue_whip', 'tongue_grab', 'tongue_capture', 'tongue_throw'}
 
 
@@ -175,6 +176,13 @@ def animacoes(pivos):
     saida['animation.froggydude.fita'] = fita.fita_anim()  # a língua curva que ergue
     # o golpe final: a vítima perdendo os braços e a cabeça (que vão parar na boca dele) e os tocos
     saida['animation.froggydude.vitima_final'], saida['animation.froggydude.tocos'], saida['animation.froggydude.vitima_inteira'] = golpe_final.anima(saida['animation.froggydude.finisher'], pivos)
+    # a mesma cena pra quem a língua já tinha deixado sem o braço esquerdo
+    saida['animation.froggydude.vitima_final_r'], saida['animation.froggydude.tocos_r'], saida['animation.froggydude.vitima_inteira_r'] = golpe_final.anima(saida['animation.froggydude.finisher_r'], pivos, golpe_final.SEM_ESQUERDO)
+    # arrancando o braço: quem olha, a própria vítima, e o toco na ponta; e o braço que ele come
+    saida['animation.froggydude.vitima_braco'], saida['animation.froggydude.vitima_braco_eu'], saida['animation.froggydude.tocos_braco'] = golpe_final.arranca(saida['animation.froggydude.arm_rip'], pivos)
+    saida['animation.froggydude.braco'] = golpe_final.anima_braco()
+    # sem o braço esquerdo, até morrer (scripts/braco.js)
+    saida['animation.froggydude.sem_braco'] = {'loop': True, 'animation_length': 1.0, 'bones': {'leftArm': {'scale': 0}, 'leftItem': {'scale': 0}}}
     saida.update(pecas.animacoes())  # o renascer: os pedaços e a língua enrolada
     return {'format_version': '1.8.0', 'animations': saida}, list(fonte)
 
@@ -192,8 +200,8 @@ def controlador(nomes):
         anims.append(n + '_ext' if n + '_ext' in nomes else 'tongue_hidden')
         if n == 'swim':
             anims.append('nadar')
-        if n == 'finisher':
-            anims.append('tocos')
+        if n in TOCOS:
+            anims.append(TOCOS[n])
         estados[n] = {'animations': anims, 'blend_transition': 0.15, 'blend_via_shortest_path': True,
                       'transitions': [{m: f"q.property('froggydude:anim')=={j}"} for j, m in enumerate(corpo) if j != i]}
     return {'format_version': '1.10.0', 'animation_controllers': {
@@ -299,6 +307,7 @@ def main():
     grava(rp / 'models/entity/froggydude.geo.json', m)
     grava(rp / 'models/entity/froggydude_lingua.geo.json', l)
     grava(rp / 'models/entity/froggydude_tocos.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [golpe_final.tocos_geo()]})
+    grava(rp / 'models/entity/froggydude_braco.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [golpe_final.braco_geo(m['minecraft:geometry'][0]), golpe_final.toco_geo()]})
     grava(rp / 'models/entity/froggydude_pecas.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': pecas.geometrias(m['minecraft:geometry'][0])})
     grava(rp / 'models/entity/froggydude_fita.geo.json', {'format_version': '1.12.0', 'minecraft:geometry': [fita.fita_geo(m['minecraft:geometry'][0]), fita.volta_geo()]})
 
@@ -313,6 +322,15 @@ def main():
                 tex[f's{v * 8 + g * 2 + boca}'] = f'textures/entity/froggydude/{nome}'
     (peles / 'lingua.png').write_bytes(fita.textura())
     shutil.copyfile(ASSETS / 'textures/entity/arm_stump.png', peles / 'toco.png')
+    (peles / 'braco.png').write_bytes(golpe_final.braco_png(fita.png))
+    (rp / 'textures/items').mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ASSETS / 'textures/entity/arm_stump.png', rp / 'textures/items/froggydude_toco.png')
+    # o toco no ombro: um item preso na mão esquerda de quem perdeu o braço, desenhado no corpo (em 1ª pessoa não aparece)
+    grava(rp / 'attachables/toco.json', {'format_version': '1.10.0', 'minecraft:attachable': {'description': {
+        'identifier': 'froggydude:toco', 'materials': {'default': 'entity_alphatest'}, 'textures': {'default': 'textures/entity/froggydude/toco'},
+        'geometry': {'default': 'geometry.froggydude.toco_item'}, 'render_controllers': [{'controller.render.default': '!c.is_first_person'}]}}})
+    grava(rp / 'textures/item_texture.json', {'resource_pack_name': 'froggydude', 'texture_name': 'atlas.items',
+                                              'texture_data': {'froggydude_toco': {'textures': ['textures/items/froggydude_toco']}}})
     (rp / 'textures/particle').mkdir(parents=True, exist_ok=True)
     for a, b in (('particle/blood_0', 'froggydude_sangue'), ('particle/dust_puff_0', 'froggydude_poeira'), ('misc/blood_pool', 'froggydude_poca')):
         shutil.copyfile(ASSETS / f'textures/{a}.png', rp / f'textures/particle/{b}.png')
@@ -324,20 +342,22 @@ def main():
         'controller.render.froggydude_lingua': {'geometry': 'Geometry.lingua', 'materials': [{'*': 'Material.default'}],
                                                 'textures': ['Texture.lingua']},
         'controller.render.froggydude_tocos': {'geometry': 'Geometry.tocos', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.toco']},
+        'controller.render.froggydude_braco': {'geometry': 'Geometry.braco', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.braco']},
         'controller.render.froggydude_fita': {'geometry': 'Geometry.fita', 'materials': [{'*': 'Material.default'}], 'textures': ['Texture.lingua']},
         **pecas.controles()}})
     grava(rp / 'entity/froggydude.entity.json', {'format_version': '1.10.0', 'minecraft:client_entity': {'description': {
         'identifier': 'froggydude:froggydude', 'materials': {'default': 'entity_alphatest'},
-        'textures': {'default': tex['s0'], **tex, 'lingua': 'textures/entity/froggydude/lingua', 'toco': 'textures/entity/froggydude/toco'},
-        'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
-        'scripts': {'scale': str(ESCALA), 'pre_animation': fita.variaveis(), 'animate': ['corpo', {'fita': "q.property('froggydude:fita')>0"}]},
+        'textures': {'default': tex['s0'], **tex, 'lingua': 'textures/entity/froggydude/lingua', 'toco': 'textures/entity/froggydude/toco', 'braco': 'textures/entity/froggydude/braco'},
+        'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'braco': 'geometry.froggydude.braco', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
+        'scripts': {'scale': str(ESCALA), 'pre_animation': fita.variaveis(), 'animate': ['corpo', {'fita': "q.property('froggydude:fita')>0"}, {'braco': "q.property('froggydude:braco')>0"}]},
         'animations': {'corpo': 'controller.animation.froggydude.corpo', 'olhar': 'animation.froggydude.olhar',
-                       'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', **{n: f'animation.froggydude.{n}' for n in nomes}},
+                       'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', 'tocos_r': 'animation.froggydude.tocos_r', 'tocos_braco': 'animation.froggydude.tocos_braco', 'braco': 'animation.froggydude.braco', **{n: f'animation.froggydude.{n}' for n in nomes}},
         'particle_effects': {'poeira': 'froggydude:poeira'}, 'sound_effects': {'galope': 'mob.horse.gallop'},
         # renascendo, quem aparece são os pedaços; quem desligou o gore continua vendo ele inteiro, deitado
         'render_controllers': [{'controller.render.froggydude': "q.property('froggydude:pecas')<1||q.property('froggydude:gore')<1"}, {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1&&q.property('froggydude:fita')<1"},
                                {'controller.render.froggydude_fita': "q.property('froggydude:fita')>0"},
-                               {'controller.render.froggydude_tocos': f"q.property('froggydude:anim')=={corpo.index('finisher')}&&q.property('froggydude:gore')>0"}],
+                               {'controller.render.froggydude_braco': "q.property('froggydude:braco')>0&&q.property('froggydude:gore')>0"},
+                               {'controller.render.froggydude_tocos': '(' + '||'.join(f"q.property('froggydude:anim')=={corpo.index(n)}" for n in TOCOS) + ")&&q.property('froggydude:gore')>0"}],
         'spawn_egg': {'base_color': '#3f8f3a', 'overlay_color': '#1c1c1c'}}}})
 
     # o gancho da língua: carrega quem foi pego e mostra a volta no peito. Quem está preso, em 1ª pessoa, não vê a volta

@@ -97,6 +97,6 @@ world.afterEvents.entitySpawn.subscribe(({ entity: e }) => {
 });
 J
 sed -i "s/^level-name=.*/level-name=$N/; s/^level-seed=.*/level-seed=1/" "$BDS/server.properties"  # semente fixa: com ela sorteada, às vezes ele caía num lugar ruim e as poses paravam de contar
-(cd "$BDS"; (sleep 14; echo "tickingarea add 0 0 0 16 0 16 a true"; sleep 2; echo "summon froggydude:froggydude 5 100 5"; sleep 14; echo stop; sleep 2) | LD_LIBRARY_PATH=. timeout 50 ./bedrock_server > "/tmp/$N.log" 2>&1) || true
+(cd "$BDS"; (sleep 14; echo "tickingarea add 0 0 0 16 0 16 a true"; sleep 6; echo "summon froggydude:froggydude 5 100 5"; sleep 14; echo stop; sleep 2) | LD_LIBRARY_PATH=. timeout 56 ./bedrock_server > "/tmp/$N.log" 2>&1) || true
 cp "/tmp/$N.properties" "$BDS/server.properties"; mv "$P" "/tmp/$N.pacote"
 grep "LEITOR\]\|ERROR" "/tmp/$N.log" | cut -c1-300 | sort | uniq -c | sort -rn | head -20

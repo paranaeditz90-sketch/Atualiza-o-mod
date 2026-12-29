@@ -1,6 +1,7 @@
 pack.description={V} (versão {VERSAO}). O fan-mod do FroggyDude feito por LMzolaOFC, portado pelo próprio autor. Em construção.
 entity.froggydude:froggydude.name=FroggyDude
 item.spawn_egg.entity.froggydude:froggydude.name=Gerar FroggyDude
+item.froggydude:toco=§cSem o braço
 froggydude.join=§eFroggyDudeMC entrou no jogo
 froggydude.summoned=O FroggyDude chegou.
 froggydude.none=Não tem nenhum FroggyDude neste mundo.
@@ -11,6 +12,7 @@ froggydude.info=FroggyDude: %1 de %2 de vida, estado %3, a %4 blocos.
 froggydude.phase2=O FroggyDude começou a mudar.
 froggydude.forced=Próximo ataque do FroggyDude: %1.
 froggydude.survival_only=Só dá pra testar isso na sobrevivência.
+froggydude.armless_already=Tu já está sem o braço. Ele só volta quando tu morrer.
 action.hint.exit.froggydude:gancho=§r
 froggydude.fled_finisher=Tu saiu no meio do golpe final. Ele terminou.
 froggydude.revived=Ele se despedaçou... e a língua vai juntar os pedaços.

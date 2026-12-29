@@ -6,6 +6,7 @@ import { SONS } from "./gerado.js";
 import { cala, toca } from "./som.js";
 import { jato, jorra, poca } from "./sangue.js";
 import { dizCor, gore } from "./ajustes.js";
+import { semBraco } from "./braco.js";
 import { posa, prende, solta, treme } from "./presa.js";
 import { bateu, cl, dist, ehJogador, giro, rumo, soma, tenta, vezes, vida, vidaMax, vivo } from "./util.js";
 
@@ -16,7 +17,8 @@ export const END = 232;
 const GULPS_L = [37, 50], GULPS_R = [94, 110], GULPS_H = [215, 222], GONE_L = 64, GONE_R = 120;
 /** O áudio da cena começa no tick 4 da tabela (FinisherAudio.START_TICK). */
 const AUDIO = 4, CLOSE = RIP_H + 4;
-const ROTEIRO = "froggydude.finisher";
+/** Quem a língua já tinha deixado sem o braço esquerdo: a cena começa no direito (Finisher.SKIP), com as poses "_r" e o áudio dela. */
+const SEM_ESQUERDO = 60;
 /** Gore desligado: a tela fica preta de um tick ao outro (CinematicCamera: 4 ticks pra escurecer, 6 pra voltar). */
 const ESCURO = [[BEND_L + 2, RIP_L + 14], [BEND_R + 2, RIP_R + 14], [BEND_H + 2, END + 14]];
 
@@ -84,14 +86,18 @@ export class Final {
   constructor(sapo, a) {
     this.sapo = sapo;
     this.a = a;
-    this.t = -1;
+    const falta = semBraco(a);
+    this.de = falta ? SEM_ESQUERDO : 0;
+    this.t = this.de - 1;
+    this.nome = falta ? "froggydude.finisher_r" : "froggydude.finisher";
+    if (falta) sapo.pose("finisher_r");
     this.arrancou = false;
     this.fases = [0, 1, 2].map(() => Math.random() * 6.2832);
     // ele vem por trás dos pés: a cabeça da vítima aponta pra longe dele
     const h = (this.h = rumo(sapo.e.location, a.location, rumo({ x: 0, y: 0, z: 0 }, tenta(() => sapo.e.getViewDirection(), { x: 0, y: 0, z: 1 }))));
     this.l = { x: -h.z, y: 0, z: h.x };
     this.chao = this.ondeCaiu(a.location);
-    this.roteiro = SONS[ROTEIRO] !== undefined; // com a voz, a cena inteira toca o áudio do vídeo e o resto cala
+    this.roteiro = SONS[this.nome] !== undefined; // com a voz, a cena inteira toca o áudio do vídeo e o resto cala
     cenas.set(a.id, this);
     solta(a);
     prende(a, sapo);
@@ -99,7 +105,10 @@ export class Final {
     this.lados = this.escolheLados();
     this.segura(true);
     // quem desligou o gore vê ela se debatendo, mas inteira (e a tela de quem está na cena escurece nas partes feias)
-    for (const corta of [true, false]) posa(a, corta ? "vitima_final" : "vitima_inteira", world.getAllPlayers().filter((q) => !!gore(q).corta === corta), 0);
+    for (const corta of [true, false]) {
+      const poses = corta ? ["vitima_final", "vitima_final_r"] : ["vitima_inteira", "vitima_inteira_r"];
+      posa(a, poses[falta ? 1 : 0], world.getAllPlayers().filter((q) => !!gore(q).corta === corta), 0);
+    }
     this.escuro = gore(a).corta ? [] : ESCURO;
     tenta(() => a.onScreenDisplay.setHudVisibility(HudVisibility.Hide));
     tenta(() => a.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0.05, fadeOutTime: 0.25 } }));
@@ -169,7 +178,7 @@ export class Final {
   camera(t) {
     const { a } = this;
     // corte seco no começo, na troca de lado e no close; no resto a câmera leva 1 tick pra chegar: manda o do tick que vem
-    const corte = t === 0 || t === CUT_1 || t === CLOSE;
+    const corte = t === this.de || t === CUT_1 || t === CLOSE;
     if (t >= END) return;
     const q = corte ? t : t + 1;
     if (!corte && (q === CUT_1 || q === CLOSE)) return;
@@ -185,7 +194,7 @@ export class Final {
     }
     const com = corte ? {} : { easeOptions: { easeTime: 0.05, easeType: EasingType.Linear } };
     tenta(() => a.camera.setCamera("minecraft:free", { location: onde, rotation: { x: cl(x, -89, 89), y }, ...com }));
-    if (t === 0) tenta(() => a.camera.setFov({ fov: 70 }));
+    if (t === this.de) tenta(() => a.camera.setFov({ fov: 70 }));
     if (t === CLOSE) tenta(() => a.camera.setFov({ fov: 62 }));
     if (t === CLOSE + 1) tenta(() => a.camera.setFov({ fov: 56, easeOptions: { easeTime: (END - CLOSE) / 20, easeType: EasingType.Linear } }));
   }
@@ -195,7 +204,7 @@ export class Final {
   evento(t) {
     const { sapo, h, l } = this, dim = sapo.dim;
     const e = this.em([0.48, 0.37, 0.14]), d = this.em([0.48, -0.37, 0.14]), p = this.em([0.62, 0, 0.14]);
-    if (t === AUDIO && this.roteiro) toca(dim, soma(this.chao, { x: 0, y: 0.5, z: 0 }), ROTEIRO);
+    if (t === (this.de || AUDIO) && this.roteiro) toca(dim, soma(this.chao, { x: 0, y: 0.5, z: 0 }), this.nome);
     this.morde(t, BITE_L, RIP_L, e, l);
     this.morde(t, BITE_R, RIP_R, d, vezes(l, -1));
     this.morde(t, BITE_H, RIP_H, p, h);
@@ -206,14 +215,14 @@ export class Final {
       this.som("froggydude.crack", p, 1, 0.8);
     }
     // sacudindo o pedaço na boca
-    if (t % 4 === 0 && ((t > RIP_L && t < GULPS_L[0]) || (t > RIP_R && t < GULPS_R[0]) || (t > RIP_H && t < GULPS_H[0]))) this.babaSangue(3);
+    if (t % 4 === 0 && ((t > RIP_L && t < GULPS_L[0]) || (t > RIP_R && t < GULPS_R[0]) || (t > RIP_H && t < GULPS_H[0]))) sapo.babaSangue(3);
     // engolindo: a cabeça vai pra trás, estalo de osso
     if (GULPS_L.includes(t) || GULPS_R.includes(t) || GULPS_H.includes(t)) {
       this.som("froggydude.chew", sapo.boca(), 1, 0.62);
       this.som("froggydude.crack", sapo.boca(), 0.8, 1.2);
-      this.babaSangue(2);
+      sapo.babaSangue(2);
     }
-    if (t === GONE_L || t === GONE_R) this.som("froggydude.chew", sapo.boca(), 0.8, 0.5);
+    if ((t === GONE_L && !this.de) || t === GONE_R) this.som("froggydude.chew", sapo.boca(), 0.8, 0.5);
     if (!this.roteiro) {
       if (t === GONE_R + 6) sapo.voz.fala("CHEWING", true);
       if (t === BEND_H - 18) sapo.voz.fala("LAST_BITE", true);
@@ -244,14 +253,6 @@ export class Final {
     this.som("froggydude.rip", onde, 1, 0.85 + Math.random() * 0.15);
     for (const q of dim.getPlayers({ location: this.chao, maxDistance: 20 })) treme(q, 1.2 * (1 - dist(q.location, this.chao) / 20) + 0.2, 14);
   }
-  /** Pedaço voando da boca dele (spawnMouthBlood). */
-  babaSangue(n) {
-    const { sapo, h } = this, l = sapo.e.location, onde = { x: l.x + h.x * 0.35, y: l.y + 1.56, z: l.z + h.z * 0.35 };
-    jato(sapo.dim, onde, soma(h, { x: 0, y: 0.5, z: 0 }), n * 3.2, 4);
-    jato(sapo.dim, onde, { x: 0, y: -1, z: 0 }, n * 3.2, 1.2);
-    poca(sapo.dim, soma(l, vezes(h, 0.45)), 0.15 + n * 0.015);
-  }
-
   // ---------------------------------------------------------------- o fim
 
   mata() {
@@ -278,7 +279,7 @@ export class Final {
     if (this.acabou) return;
     this.acabou = true;
     const { sapo, a } = this;
-    if (this.roteiro) cala(ROTEIRO);
+    if (this.roteiro) cala(this.nome);
     tenta(() => a.camera.setFov());
     tenta(() => a.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0, fadeOutTime: 0.3 } }));
     tenta(() => a.removeTag(FUGIU));

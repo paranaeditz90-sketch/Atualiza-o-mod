@@ -2,6 +2,7 @@
 import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCommandStatus, Difficulty } from "@minecraft/server";
 import { GOLPES } from "./sapo.js";
 import { GORE, IA, IDIOMAS, diz, mudaGore, mudaIA, mudaIdioma, texto } from "./ajustes.js";
+import { daPraArrancar, semBraco } from "./braco.js";
 import { configura, manda } from "./telas.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
 
@@ -62,6 +63,14 @@ export function registra(reg, sapos) {
     s.pedeFinal = p;
   };
   acoes.finisher = acoes.golpefinal;
+  // teste: arranca o teu braço agora
+  acoes.braco = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!daPraArrancar(p)) return diz(p, semBraco(p) ? "armless_already" : "survival_only");
+    s.pedeBraco = p;
+  };
+  acoes.arm = acoes.braco;
   // teste: ele se despedaça agora e renasce com a língua (o "explodir" espalha mais, como numa explosão)
   const despedaca = (bum) => (p) => {
     const s = sapos.values().next().value;
@@ -113,13 +122,14 @@ export function registra(reg, sapos) {
     diz(p, "lang.changed", texto(p, "lang." + v));
   }, ...IDIOMAS);
   // testar um golpe: o próximo ataque dele é esse
-  reg.registerEnum("froggydude:golpe", GOLPES.map((g) => g.toLowerCase()));
+  reg.registerEnum("froggydude:golpe", [...GOLPES, "ARM_RIP"].map((g) => g.toLowerCase()));
   reg.registerCommand(
     { name: "froggydude:golpe", description: "FroggyDude: next attack (test)", permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, mandatoryParameters: [{ name: "froggydude:golpe", type: CustomCommandParamType.Enum }] },
     (origem, g) => {
       const s = sapos.values().next().value;
       system.run(() => {
-        if (s) s.forcado = g.toUpperCase();
+        // o braço vem pela língua que ergue
+        if (s) (s.forcaBraco = g === "arm_rip"), (s.forcado = s.forcaBraco ? "TONGUE_CAPTURE" : g.toUpperCase());
         if (origem.sourceEntity?.sendMessage) diz(origem.sourceEntity, s ? "forced" : "none", g);
       });
       return ok;

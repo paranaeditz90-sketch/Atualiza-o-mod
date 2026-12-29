@@ -142,9 +142,9 @@ def raiz(t):
     return rot, pos
 
 
-def cabeca_do_sapo(anim, pivos, t):
-    """Onde está o osso da cabeça dele (em blocos), pela animação "finisher" já convertida pro Bedrock."""
-    m = mul(T(0, 0, ONDE_SAPO), R('y', 180), S(SAPO / 16))
+def cabeca_do_sapo(anim, pivos, t, onde=ONDE_SAPO):
+    """Onde está o osso da cabeça dele (em blocos), pela animação já convertida pro Bedrock."""
+    m = mul(T(0, 0, onde), R('y', 180), S(SAPO / 16))
     antes = None
     for n in ('root', 'waist', 'body', 'head'):
         c = anim['bones'].get(n, {})
@@ -226,12 +226,16 @@ def vira_junto(rot, pos):
 HELD = {1: (RIP_L, GONE_L, 'leftArm'), 2: (RIP_R, GONE_R, 'rightArm'), 3: (RIP_H, SWALLOW, 'head')}
 
 
-def anima(finisher, pivos):
+SEM_ESQUERDO = 60                  # Finisher.SKIP: a língua já tinha arrancado o braço esquerdo, a cena começa no direito
+
+
+def anima(finisher, pivos, de=0):
     """As três animações: a da vítima (no corpo do jogador), a dos tocos (na segunda geometria do sapo) e a da vítima pra quem
-    desligou o gore (se debate igual, mas nada sai dela)."""
+    desligou o gore (se debate igual, mas nada sai dela). `de` = em que tick da tabela a cena começa."""
+    chave = lambda t: f'{(t - de) / 20:.5f}'.rstrip('0').rstrip('.') or '0'  # noqa: E731
     rr, rp, cab, pd, pe, bd, be = {}, {}, {}, {}, {}, {}, {}
     casa = {}
-    for t in range(END + 1):
+    for t in range(de, END + 1):
         d, k = debate(t), chave(t)
         rot, pos = raiz(t)
         casa[t] = (rot, pos)
@@ -253,22 +257,26 @@ def anima(finisher, pivos):
         rot, pos = ([x + (y - x) * k for x, y in zip(a[i], b[i])] for i in (0, 1))
         return mul(S(GENTE / 16), osso(PIVO['root'], None, rot, pos))
 
-    for t in range(END + 1):
+    for t in range(de, END + 1):
         m = mul(do_sapo, corpo(t))
-        rot, pos, _ = desmonta(m, (0, 0, 0), None, (-90, 180, 0) if t == 0 else ultimo)
+        rot, pos, _ = desmonta(m, (0, 0, 0), None, (-90, 180, 0) if t == de else ultimo)
         ultimo = rot
         tocos['toco_corpo']['rotation'][chave(t)], tocos['toco_corpo']['position'][chave(t)] = n3(rot), n3(pos)
     for qual, (sai, some, nome) in HELD.items():
         o = ossos[nome]
-        r = {k: v for k, v in o['rotation'].items() if float(k) < sai / 20}
+        if sai < de:  # já não tinha: nem o braço, nem o pedaço na boca dele, e o toco aparece desde o começo
+            o['scale'] = ossos.setdefault('leftItem', {})['scale'] = [0, 0, 0]
+            tocos[f'toco_{nome}'], tocos['toco_ombro_e'] = {'scale': [0, 0, 0]}, {'scale': [1, 1, 1]}
+            continue
+        r = {k: v for k, v in o['rotation'].items() if float(k) < (sai - de) / 20}
         p, s = {'0': [0, 0, 0]}, {'0': [1, 1, 1]}
         tr, tp, ts = {}, {}, {'0': [0, 0, 0]}
         def certo(t):
-            alvo = na_boca(cabeca_do_sapo(finisher, pivos, t), pivos['head'], t, qual)
+            alvo = na_boca(cabeca_do_sapo(finisher, pivos, t - de), pivos['head'], t, qual)
             tronco = mul(corpo(t), osso(PIVO['waist'], PIVO['root']), osso(PIVO['body'], PIVO['waist']))
             return mul(inv(tronco), alvo), mul(do_sapo, alvo)
         x, y = amacia(lambda t: certo(t)[0], sai, some, PIVO[nome], PIVO['body']), amacia(lambda t: certo(t)[1], sai, some, PIVO[nome], None)
-        solto = canal(o['rotation'], sai / 20)
+        solto = canal(o['rotation'], (sai - de) / 20)
         for t, (rot, pos, tam) in x.items():
             r[chave(t)], p[chave(t)], s[chave(t)] = n3(rot), n3(pos), n3(tam)
         for t, (rot, pos, tam) in y.items():
@@ -285,8 +293,102 @@ def anima(finisher, pivos):
             ossos[nome.replace('Arm', 'Item')] = {'scale': {'0': [1, 1, 1], chave(sai): {'pre': [1, 1, 1], 'post': [0, 0, 0]}}}
         # e o toco no corpo aparece
         tocos[f'toco_{ {1: "ombro_e", 2: "ombro_d", 3: "pescoco"}[qual]}'] = {'scale': {'0': [0, 0, 0], chave(sai): {'pre': [0, 0, 0], 'post': [1, 1, 1]}}}
-    base = {'loop': 'hold_on_last_frame', 'animation_length': END / 20}
+    base = {'loop': 'hold_on_last_frame', 'animation_length': (END - de) / 20}
     return {**base, 'override_previous_animation': True, 'bones': ossos}, {**base, 'bones': tocos}, {**base, 'override_previous_animation': True, 'bones': inteira}
+
+
+# ---------------------------------------------------------------- arrancando o braço (FroggyCombatGoal.runArmRip)
+
+RIP_AT, RIP_SOLTA, RIP_LONGE = 22, 32, 1.5
+DEITADA = ((-90, 0, 0), (0, 2, -26))  # a vitima_deitada do build.py: de costas, os pés pra ele
+
+
+def arranca(arm_rip, pivos):
+    """
+    Ele crava no ombro e arranca: do tick 22 ao 32 (quando larga) o braço DELA, com a skin dela, atravessado na boca dele; depois quem
+    aparece é o braço de sangue (braco_geo), que ele come longe dela. Três animações: a de quem olha, a da própria vítima (a mesma, com
+    o corpo embaixo do chão: ela não se vê) e a do toco na ponta do braço, no sapo.
+    """
+    def pose(fundo):
+        rot, pos = DEITADA[0], (DEITADA[1][0], DEITADA[1][1] - fundo, DEITADA[1][2])
+        rr, rp = vira_junto(rot, pos)
+        tronco = mul(S(GENTE / 16), osso(PIVO['root'], None, rot, pos), osso(PIVO['waist'], PIVO['root']), osso(PIVO['body'], PIVO['waist']))
+        bate = lambda t, lado: n3((-10 + lado * math.sin(math.radians(t / 20 * 720)) * 14, 0, -38 * lado))  # noqa: E731
+        anda = lambda t, lado: n3((lado * math.sin(math.radians(t / 20 * 720 + 90)) * 10, 0, -7 * lado))  # noqa: E731
+        ticks = range(RIP_SOLTA + 9)
+        o = {'root': {'rotation': rr, 'position': rp}, 'head': {'rotation': [0, 0, 0]},
+             'rightArm': {'rotation': {chave(t): bate(t, -1) for t in ticks}},
+             'leftLeg': {'rotation': {chave(t): anda(t, 1) for t in ticks}}, 'rightLeg': {'rotation': {chave(t): anda(t, -1) for t in ticks}}}
+        r, p, s = {chave(t): bate(t, 1) for t in range(RIP_AT)}, {'0': [0, 0, 0]}, {'0': [1, 1, 1]}
+        alvo = lambda t: na_boca(cabeca_do_sapo(arm_rip, pivos, t, -RIP_LONGE), pivos['head'], RIP_L, 1)  # noqa: E731
+        for t, (rot, pos, tam) in amacia(lambda t: mul(inv(tronco), alvo(t)), RIP_AT, RIP_SOLTA + 8, PIVO['leftArm'], PIVO['body']).items():
+            r[chave(t)], p[chave(t)], s[chave(t)] = n3(rot), n3(pos), n3(tam)
+        k = chave(RIP_AT)
+        r[k], p[k], s[k] = {'pre': bate(RIP_AT, 1), 'post': r[k]}, {'pre': [0, 0, 0], 'post': p[k]}, {'pre': [1, 1, 1], 'post': s[k]}
+        o['leftArm'] = {'rotation': r, 'position': p, 'scale': s}
+        o['leftItem'] = {'scale': {'0': [1, 1, 1], k: {'pre': [1, 1, 1], 'post': [0, 0, 0]}}}
+        return {'loop': 'hold_on_last_frame', 'animation_length': (RIP_SOLTA + 8) / 20, 'override_previous_animation': True, 'bones': o}, alvo
+    dela, alvo = pose(0)
+    do_sapo = inv(mul(T(0, 0, -RIP_LONGE), R('y', 180), S(SAPO / 16)))
+    r, p, s, k = {}, {}, {'0': [0, 0, 0]}, chave(RIP_AT)
+    for t, (rot, pos, tam) in amacia(lambda t: mul(do_sapo, alvo(t)), RIP_AT, RIP_SOLTA, PIVO['leftArm'], None).items():
+        r[chave(t)], p[chave(t)], s[chave(t)] = n3(rot), n3(pos), n3(tam)
+    s[k] = {'pre': [0, 0, 0], 'post': s[k]}
+    fim = chave(RIP_SOLTA)
+    s[fim] = {'pre': s[fim], 'post': [0, 0, 0]}
+    fora = {f'toco_{n}': {'scale': [0, 0, 0]} for n in ('ombro_e', 'ombro_d', 'pescoco', 'rightArm', 'head')}
+    return dela, pose(80)[0], {'loop': 'hold_on_last_frame', 'animation_length': (RIP_SOLTA + 8) / 20,
+                               'bones': {**fora, 'toco_leftArm': {'rotation': r, 'position': p, 'scale': s}}}
+
+
+def braco_geo(corpo):
+    """
+    O braço que ele come (FroggydudeRenderer.drawHeldArm), atravessado na boca. Nenhum bicho do Bedrock pode usar a skin de um jogador:
+    este é um braço genérico, encharcado de sangue. 12 fatias de 1 px, do ombro à mão, cada uma com a carne nas pontas: comido, somem
+    as da mão e o resto volta pro meio da boca (anima_braco).
+    """
+    ossos = [{k: v for k, v in b.items() if k != 'cubes'} for b in corpo['bones'] if b['name'] in ('root', 'waist', 'body', 'head')]
+    x, y, z = BOCA
+    ossos.append({'name': 'braco', 'parent': 'head', 'pivot': [x, y, z]})
+    lado = lambda c, i: {'uv': [i, c * 4], 'uv_size': [1, 4]}  # noqa: E731
+    carne = {'uv': [12, 0], 'uv_size': [4, 4]}
+    for i in range(12):
+        ossos.append({'name': f'fatia{i}', 'parent': 'braco', 'pivot': [6 - i, y, z], 'cubes': [{
+            'origin': [5 - i, y - 2, z - 2], 'size': [1, 4, 4],
+            'uv': {'north': lado(0, i), 'up': lado(1, i), 'south': lado(2, i), 'down': lado(3, i), 'east': dict(carne), 'west': dict(carne)}}]})
+    return {'description': {'identifier': 'geometry.froggydude.braco', 'texture_width': 16, 'texture_height': 16,
+                            'visible_bounds_width': 8, 'visible_bounds_height': 6, 'visible_bounds_offset': [0, 1, 0]}, 'bones': ossos}
+
+
+def anima_braco():
+    q = "q.property('froggydude:braco')"
+    return {'loop': True, 'bones': {'braco': {'position': [f'-6*(1-{q})', 0, 0]},
+                                    **{f'fatia{i}': {'scale': [f'math.clamp({q}*12-{i},0,1)', f'{q}*12>{i}?1:0', f'{q}*12>{i}?1:0']} for i in range(12)}}}
+
+
+def braco_png(png):
+    """16x16: as 4 faces do braço (12 px do ombro à mão, 4 de largura cada) e, à direita, a carne com o osso no meio."""
+    PELE, SANGUE, ESCURO, CARNE, OSSO = (190, 128, 100), (150, 16, 14), (104, 8, 10), (128, 14, 14), (222, 208, 184)
+    # s = sangue, e = sangue escuro, . = pele suja, da ponta do ombro (esquerda) pros dedos (direita)
+    faces = ['eesseses.s.. esssss.ss... eesess.s.s.. eseess.ss..s', 'eeseesss.... eessss.ss.s. esesesss.... eesess.s..s.',
+             'eseses.ss... eesess.s.... esssesss.s.. eeess.s.ss..', 'eesesess.s.. esess.ss.... eesses.s..s. eeses.ss....']
+    m = [[CARNE] * 16 for _ in range(16)]
+    for f, linhas in enumerate(faces):
+        for y, linha in enumerate(linhas.split()):
+            for x, c in enumerate(linha):
+                suja = tuple(round(a * 0.78 + b * 0.22) for a, b in zip(PELE, SANGUE))
+                m[f * 4 + y][x] = SANGUE if c == 's' else ESCURO if c == 'e' else suja
+    for y in (1, 2):
+        for x in (13, 14):
+            m[y][x] = OSSO
+    return png(m)
+
+
+def toco_geo():
+    """O toco no ombro de quem está sem o braço (Stumps.leftShoulder): um item preso na mão esquerda. O osso "body" gruda no do jogador."""
+    return {'description': {'identifier': 'geometry.froggydude.toco_item', 'texture_width': 16, 'texture_height': 16,
+                            'visible_bounds_width': 3, 'visible_bounds_height': 3, 'visible_bounds_offset': [0, 1, 0]},
+            'bones': [{'name': 'body', 'pivot': [0, 24, 0], 'cubes': tocos_geo()['bones'][1]['cubes']}]}
 
 
 def tocos_geo():

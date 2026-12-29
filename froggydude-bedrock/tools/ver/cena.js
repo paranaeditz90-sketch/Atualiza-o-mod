@@ -62,9 +62,12 @@ const pele = new T.CanvasTexture(pinta); pele.magFilter = pele.minFilter = T.Nea
 const osso = (name, parent, pivot, origin, size, uv) => ({ name, parent, pivot, cubes: origin ? [{ origin, size, uv }] : [] });
 const matL = new T.MeshLambertMaterial({ map: tex(D.linguaTex), side: T.DoubleSide }), fita = new Boneco({ "minecraft:geometry": [D.fita["minecraft:geometry"][0]] }, matL, 1.05), volta = new Boneco({ "minecraft:geometry": [D.fita["minecraft:geometry"][1]] }, matL, 1); c.add(fita.g, volta.g);
 const tocos = new Boneco(D.tocos, new T.MeshLambertMaterial({ map: tex(D.tocoTex), side: T.DoubleSide }), 1.05); c.add(tocos.g); // a carne do golpe final
+const braco = new Boneco({ "minecraft:geometry": [D.braco["minecraft:geometry"][0]] }, new T.MeshLambertMaterial({ map: tex(D.bracoTex), side: T.DoubleSide }), 1.05); c.add(braco.g); // o que ele come
 const vit = new Boneco({ "minecraft:geometry": [{ description: { texture_width: 64, texture_height: 64 }, bones: [osso("root", undefined, [0, 0, 0]), osso("waist", "root", [0, 12, 0]), osso("body", "waist", [0, 24, 0], [-4, 12, -2], [8, 12, 4], [16, 16]), osso("head", "body", [0, 24, 0], [-4, 24, -4], [8, 8, 8], [0, 0]),
   osso("rightArm", "body", [-5, 22, 0], [-8, 12, -2], [4, 12, 4], [40, 16]), osso("leftArm", "body", [5, 22, 0], [4, 12, -2], [4, 12, 4], [40, 16]), osso("rightLeg", "root", [-1.9, 12, 0], [-3.9, 0, -2], [4, 12, 4], [0, 16]), osso("leftLeg", "root", [1.9, 12, 0], [-0.1, 0, -2], [4, 12, 4], [0, 16])] }] }, new T.MeshLambertMaterial({ map: pele, side: T.DoubleSide }), 0.9375);
 c.add(vit.g);
+// o toco no ombro é um item: o osso "body" dele gruda no do jogador
+const tocoNoOmbro = new Boneco({ "minecraft:geometry": [D.braco["minecraft:geometry"][1]] }, new T.MeshLambertMaterial({ map: tex(D.tocoTex), side: T.DoubleSide }), 1).b.body.o; vit.b.body.o.add(tocoNoOmbro);
 // o renascer: os seis pedaços e a língua enrolada (cada um é uma entidade parada no lugar da cabeça)
 const pecas = D.pecas["minecraft:geometry"].slice(0, 6).map((g) => new Boneco({ "minecraft:geometry": [g] }, mats[0], 1.05)), corda = new Boneco({ "minecraft:geometry": [D.pecas["minecraft:geometry"][6]] }, matL, 1.05);
 for (const b of [...pecas, corda]) c.add(b.g);
@@ -86,9 +89,11 @@ window.quadro = (q) => {
   fita.g.visible = !!q.fita; volta.g.visible = !!q.fita && !q.semVolta;
   if (q.fita) { // q.fita = { t (tick do golpe), longe, sobe, base }
     const P = { ...q.fita, fita: 1 }; antes(["v.t=" + q.fita.t + ";", ...D.pre.slice(1)], P); fita.g.position.copy(sapo.g.position); vira(fita.g, q.sapo.yaw); fita.pose([[AN("fita"), 0, 1]], P); if (q.vit) volta.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(volta.g, q.sapo.yaw + 180); lingua.g.visible = false; }
-  const fim = q.anims.find((a) => a[0] === "finisher"); tocos.g.visible = !!fim; if (fim) { tocos.g.position.copy(sapo.g.position); vira(tocos.g, q.sapo.yaw); tocos.pose([[AN("tocos"), fim[1], 1]]); }
+  const TOCOS = { finisher: "tocos", finisher_r: "tocos_r", arm_rip: "tocos_braco" }, fim = q.anims.find((a) => TOCOS[a[0]]); tocos.g.visible = !!fim; if (fim) { tocos.g.position.copy(sapo.g.position); vira(tocos.g, q.sapo.yaw); tocos.pose([[AN(TOCOS[fim[0]]), fim[1], 1]]); }
+  braco.g.visible = q.braco > 0; if (q.braco > 0) { braco.g.position.copy(sapo.g.position); vira(braco.g, q.sapo.yaw); braco.pose([...q.anims.map(([n, t, p]) => [AN(n), t, p]), [AN("braco"), 0, 1]], { braco: q.braco, ritmo: 1 }); }
+  tocoNoOmbro.visible = !!q.vit?.toco; tocoNoOmbro.position.set(0, 0, 0);
   if (q.fov) { cam.fov = q.fov; cam.updateProjectionMatrix(); }
-  vit.g.visible = !!q.vit; if (q.vit) { vit.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(vit.g, q.vit.yaw); vit.pose([[AN(q.vit.anim), q.vit.t, 1]], q.vit); }
+  vit.g.visible = !!q.vit; if (q.vit) { vit.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(vit.g, q.vit.yaw); vit.pose([...(q.vit.anim ? [[AN(q.vit.anim), q.vit.t, 1]] : []), ...(q.vit.sem ? [[AN("sem_braco"), 0, 1]] : [])], q.vit); }
   cam.position.set(q.cam.x, q.cam.y, q.cam.z); if (q.cam.olha) cam.lookAt(q.cam.olha.x, q.cam.olha.y, q.cam.olha.z); else { const p = (q.cam.pitch * Math.PI) / 180, y = (q.cam.yaw * Math.PI) / 180; cam.lookAt(q.cam.x - Math.sin(y) * Math.cos(p), q.cam.y - Math.sin(p), q.cam.z + Math.cos(y) * Math.cos(p)); }
   if (q.cam.roll) cam.rotateZ((q.cam.roll * Math.PI) / 180);
   r.render(c, cam); return r.domElement.toDataURL("image/jpeg", 0.9);

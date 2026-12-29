@@ -62,6 +62,13 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
   "> 16"). Usar `posa()` (presa.js), que só acaba com outra pose ou com o `desfaz()`. O `nomes.py` reprova a volta disso.
 - **`q.is_local_player` responde 0 em 3ª pessoa** com a câmera livre: pra esconder algo só de uma pessoa, usar o `players` do `playAnimation`.
 - **`is_summonable: false` proíbe o script também** (`spawnEntity`), não só o `/summon`: gancho, pedaço e corda têm que ficar liberados.
+- **O braço na boca dele** é o osso da própria vítima (com a skin dela) só enquanto ela está presa. Quando ele larga, quem aparece é um braço
+  genérico encharcado de sangue: nenhum bicho do Bedrock usa a skin de um jogador. A troca cai no mesmo tick em que a câmera volta pra pessoa.
+- **O toco no ombro** é um item trancado na mão esquerda (`froggydude:toco`), com um modelo cujo osso se chama `body`: o jogo gruda ele no
+  tronco do jogador, como faz com o élitro. De quebra ocupa a mão, como no Java (sem escudo e sem totem). Na morte ele tem que ter
+  `keepOnDeath`, senão cai no chão; sai no renascimento.
+- **A vida máxima do jogador não muda por script:** a vida é segurada em 14 a cada tick e no `beforeEvents.entityHeal` (lá dentro ela já vem
+  com a cura somada). O jogo cobra a fome da cura cancelada, então a comida é devolvida.
 - **Tremida soma com tremida** (`camerashake add`): o pouso + o bote + o soco davam 1,4 de força. O `derruba` para a anterior antes.
 - **Telas:** o botão é cinza-claro (#c6c6c6) e fica verde no toque, então texto de botão vai sem código de cor (o §7 sumia). Cabem 2 linhas de
   uns 27 caracteres com ícone, e 172 pontos de altura sem rolar (cada botão tem 32). `label` só depois do último botão.
@@ -77,6 +84,9 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
    tira ela do barco, 7 golpes, marreta e comer vivo, fase 2, banquete e mortal, a resistência dele, falas na ordem, sangue, skins.
 2. **O horror (começou):** o golpe final com a decapitação (`/froggydude golpefinal` testa na hora) e o **renascer com a língua**
    (`/froggydude renascer`, ou `explodir`): a 1ª morte nunca é a morte, depois 35% (75% explodido).
+   **Arrancar o braço (0.1.7, `/froggydude braco` testa na hora):** 50% na língua que ergue e 35% na flexão. Ele crava no ombro, arranca,
+   larga a pessoa e come parado por 4,5 s. Quem perdeu fica com 7 corações, sem a mão esquerda e sangrando (até 3 corações) até morrer;
+   se ele for matar essa pessoa depois, a cena final começa direto no braço direito (`scripts/braco.js`).
 3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
    do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
    aparece na primeira vez de cada um em cada mundo.
@@ -91,7 +101,6 @@ No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se
 
 | Falta | O que é | Já pronto no pacote |
 |---|---|---|
-| Arrancar o braço | 50% na língua que ergue, 35% na flexão; ele come e a pessoa fica sem o braço | poses arm_rip, arm_eat, finisher_r, som |
 | Entrada | 1 vez por mundo: surge parado, corta a câmera, uiva pro céu | pose intro, som do uivo |
 | Sangue na tela e na cara dele | respinga na tela, e ele vai se sujando a cada soco | nada |
 | Cabeça jogável | no fim da raiva ele monta e puxa a cabeça; dá pra se soltar | pose head_grab, som |

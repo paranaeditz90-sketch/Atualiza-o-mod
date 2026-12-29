@@ -1,6 +1,7 @@
 // Quem ele pegou: deitado no chão embaixo dele (PinTracker) ou erguido pela língua (TongueHold).
 import { world, EasingType, HudElement, HudVisibility, InputPermissionCategory as Tecla } from "@minecraft/server";
-import { dist, ehJogador, giro, rumo, soma, tenta, vezes, vivo } from "./util.js";
+import { gore } from "./ajustes.js";
+import { cl, dist, ehJogador, giro, rumo, soma, tenta, vezes, vivo } from "./util.js";
 
 const TAG = "froggydude_preso";
 const TRAVA = [Tecla.Movement, Tecla.Camera, Tecla.Jump, Tecla.Sneak, Tecla.Dismount];
@@ -25,6 +26,8 @@ function trava(p, preso) {
   for (const t of TRAVA) tenta(() => p.inputPermissions.setPermissionCategory(t, !preso));
 }
 export const presoPor = (p, sapo) => presos.get(p.id)?.sapo === sapo;
+/** Está deitada embaixo dele? (erguida pela língua não conta) */
+export const presa = (p) => ["SMASH", "PIN_HOLD", "ARM_RIP"].includes(presos.get(p.id)?.sapo.estado);
 
 /** Marca e trava as teclas dela (true = não estava presa). */
 export function prende(p, sapo) {
@@ -48,8 +51,10 @@ export function derruba(p, sapo, cena) {
     tenta(() => p.teleport(p.location, { facingLocation: soma(sapo.e.location, { x: 0, y: 1, z: 0 }) }));
   }
   // quem está no chão não vê o próprio corpo (no Java é 1ª pessoa), esteja em que visão estiver; os outros veem
-  posa(p, "vitima_sumida", [p]);
-  posa(p, "vitima_deitada", world.getAllPlayers().filter((q) => q.id !== p.id));
+  const outros = world.getAllPlayers().filter((q) => q.id !== p.id), rasga = cena === "rip";
+  // arrancando o braço, a pose já traz a hora em que ele sai do ombro e vai parar na boca (tools/golpe_final.py)
+  posa(p, rasga && gore(p).corta ? "vitima_braco_eu" : "vitima_sumida", [p]);
+  for (const corta of [true, false]) posa(p, rasga && corta ? "vitima_braco" : "vitima_deitada", outros.filter((q) => !!gore(q).corta === corta));
   camera(p, sapo, cena);
 }
 
@@ -72,6 +77,8 @@ export function camera(p, sapo, cena, s, lado = 1) {
   const d = rumo(eu, ele); // dela pra ele
   const alt = 0.4; // o olho de quem está deitado no Java (o corpo dela só os outros veem: vitima_deitada)
   let x = -31, y = giro(d); // a marreta: ele inteiro na tela, de joelhos, olhando 31 graus pra cima
+  // arrancando o braço (medido na gravação do Java): a cara dele abaixada no ombro e, arrancado, lá em cima com o braço na boca
+  if (cena === "rip") x = -34 - 8 * cl((sapo.t - 22) / 3, 0, 1);
   if (cena === "pin") x = (-Math.atan2(0.94 - alt, Math.max(0.3, Math.hypot(ele.x - eu.x, ele.z - eu.z) - 0.86)) * 180) / Math.PI;
   if (s !== undefined) {
     // a câmera leva 1 tick pra chegar: manda o valor do tick que vem

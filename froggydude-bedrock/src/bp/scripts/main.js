@@ -3,6 +3,7 @@ import { world, system, Difficulty } from "@minecraft/server";
 import { Sapo, mirando } from "./sapo.js";
 import { registra } from "./comandos.js";
 import { confere, desfaz } from "./presa.js";
+import * as braco from "./braco.js";
 import { cobra, naCena, temTotem } from "./golpe_final.js";
 import { aplica, esquece } from "./ajustes.js";
 import { aviso } from "./telas.js";
@@ -41,10 +42,12 @@ world.afterEvents.entityLoad.subscribe((ev) => {
 });
 
 world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
+  tenta(() => braco.confere(p));
   if (!initialSpawn) return void desfaz(p); // renasceu: o corpo inteiro de volta, se a pose do golpe final ainda estava nele
   system.runTimeout(() => tenta(() => (aplica(p), aviso(p))), 60);
 });
-world.afterEvents.playerLeave.subscribe((ev) => esquece(ev.playerId));
+world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId)));
+world.beforeEvents.entityHeal.subscribe((ev) => ehJogador(ev.healedEntity) && braco.limitaCura(ev, (f) => system.run(f)));
 
 // quem está mirando: puxando o arco ou o tridente, carregando a besta ou com ela carregada na mão (até atirar)
 const DE_LONGE = /:(bow|crossbow|trident)$/;
@@ -89,6 +92,7 @@ world.afterEvents.entityHurt.subscribe((ev) => {
 });
 world.afterEvents.entityDie.subscribe((ev) => {
   const e = ev.deadEntity;
+  if (ehJogador(e)) braco.devolve(e);
   const s = sapos.get(e.id);
   if (s) {
     s.acaba(true);
@@ -148,6 +152,11 @@ system.runInterval(() => {
       });
     }
   }
+  try {
+    braco.sangraTodos();
+  } catch (err) {
+    console.error(`[FroggyDude] braco: ${err}\n${err?.stack ?? ""}`);
+  }
   if (agora % 10 === 0) {
     confere();
     cobra();
@@ -157,5 +166,6 @@ system.runInterval(() => {
 
 // já estava no mundo quando o script ligou
 system.run(() => {
+  for (const p of world.getAllPlayers()) tenta(() => braco.confere(p));
   for (const d of ["overworld", "nether", "the_end"]) for (const e of tenta(() => world.getDimension(d).getEntities({ type: TIPO }), []) ?? []) adota(e, true);
 });

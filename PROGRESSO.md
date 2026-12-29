@@ -30,6 +30,8 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
   **0.1.6 = V6 (testes do LM no celular, 29/12):** a câmera da marreta treme como nas mordidas (3,9 → ~2 graus por quadro); as telas
   refeitas (o "Desligado" sumia: cinza no cinza), com a cara dele no ícone de cada nível; o corpo da vítima não levanta mais no meio da
   decapitação (acontecia com quem estava em 3ª pessoa) e não fica na frente da câmera de quem apanha. **Falta o LM conferir no celular.**
+  **0.1.7 = V7 (LM 29/12: "Pode sim começa do bedrock"):** ele arranca o braço e come (língua que ergue e flexão), com tudo que o Java faz com
+  quem fica sem o braço, e o golpe final de quem já não tem o esquerdo. Próximo da lista do LEIA.md: a entrada dele.
 - **Java 0.7.119:** os pedaços do renascer e os cacos não afundam mais no chão (`Piece.contact`; o defeito apareceu fazendo o Bedrock).
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock

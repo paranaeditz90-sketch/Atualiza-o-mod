@@ -1,6 +1,7 @@
 pack.description={V} (version {VERSAO}). The FroggyDude fan mod by LMzolaOFC, ported by its own author. Work in progress.
 entity.froggydude:froggydude.name=FroggyDude
 item.spawn_egg.entity.froggydude:froggydude.name=Spawn FroggyDude
+item.froggydude:toco=§cMissing arm
 froggydude.join=§eFroggyDudeMC joined the game
 froggydude.summoned=FroggyDude is here.
 froggydude.none=There is no FroggyDude in this world.
@@ -11,6 +12,7 @@ froggydude.info=FroggyDude: %1 of %2 health, state %3, %4 blocks away.
 froggydude.phase2=FroggyDude is starting to change.
 froggydude.forced=FroggyDude's next attack: %1.
 froggydude.survival_only=This only works in survival.
+froggydude.armless_already=You already lost your arm. It only comes back when you die.
 action.hint.exit.froggydude:gancho=§r
 froggydude.fled_finisher=You left in the middle of his final blow. He finished it.
 froggydude.revived=He fell to pieces... and the tongue will gather them back.

@@ -18,7 +18,7 @@ function grava(comeca, segue, ticks, antes) {
   const giro = [], treme = []; let t = 0;
   const p = { id: comeca + ticks + !!antes, typeId: "minecraft:player", isValid: true, location: { x: 0, y: 0, z: 0 }, addTag() {}, playAnimation() {}, teleport() {}, spawnParticle() {}, getDynamicProperty() {}, getComponent: () => ({ currentValue: 20 }), inputPermissions: { setPermissionCategory() {} },
     onScreenDisplay: { setHudVisibility() {} }, camera: { setCamera: (_, o) => (giro[t] = o.rotation) }, runCommand: (c) => { const m = c.match(/^camerashake add @s ([\d.]+) ([\d.]+)/); if (m) treme.push({ t, f: +m[1], d: Math.round(m[2] * 20) }); else if (/^camerashake stop/.test(c)) for (const x of treme) x.d = Math.min(x.d, t - x.t); } };
-  const eu = Object.assign(Object.create(Sapo.prototype), { alvo: p, raiva: 0, voz: { som() {}, fala() {}, para() {} }, e: { id: "s", location: { x: 0, y: 0, z: comeca === "comecaMarreta" ? 1.5 : 1.9 } }, doLado() {}, muda() {}, segue() {}, bate() {}, ritmo() {}, presaOk: () => true, larga() {}, boca: () => p.location });
+  const eu = Object.assign(Object.create(Sapo.prototype), { alvo: p, raiva: 0, voz: { som() {}, fala() {}, para() {} }, e: { id: "s", location: { x: 0, y: 0, z: comeca === "comecaComer" ? 1.9 : 1.5 } }, doLado() {}, muda() {}, segue() {}, bate() {}, ritmo() {}, presaOk: () => true, larga() {}, encara() {}, naBoca() {}, abre() {}, babaSangue() {}, boca: () => p.location });
   Object.defineProperty(eu, "dim", { value: { playSound() {}, spawnParticle() {}, getPlayers: () => [], getBlockBelow() {} } });
   antes?.(p); eu[comeca](p, ...(eu[comeca].length > 2 ? [comeca === "comecaMarreta" ? 1.4 : 0.8, false] : eu[comeca].length === 2 ? [comeca === "comecaMarreta" ? 1.4 : false] : []));
   for (t = 0; t < ticks; t++) (eu.t = t), eu[segue]();
@@ -43,6 +43,7 @@ function mede(nome, g, ini = 0, fim = 99) {
 const ceu = (p) => p.runCommand("camerashake add @s 0.56 0.80 rotational"); // o pouso dele, que quem está perto sente
 const bote = grava("comecaMarreta", "marreta", 125), doCeu = grava("comecaMarreta", "marreta", 125, ceu), morde = grava("comecaComer", "come", 98);
 const M = mede("mordidas (a que o LM achou boa)", morde, 1), C = mede("marreta, 1º segundo (depois do bote)", bote, 0, 1), E = mede("marreta, 1º segundo (caiu do céu)", doCeu, 0, 1), R = mede("marreta, o resto", bote, 1);
+if (Sapo.prototype.rasga) mede("arrancando o braço", grava("comecaBraco", "rasga", 32)); // é o auge: pode passar um pouco, não o dobro
 if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify({ marreta: quadros(doCeu), morde: quadros(morde) }));
 fs.rmSync(D, { recursive: true });
 if (!process.argv[2]) { for (const x of [C, E, R]) assert(x < M * 1.25, "a marreta treme mais que as mordidas"); console.log("== a marreta treme como as mordidas, do começo ao fim"); }
