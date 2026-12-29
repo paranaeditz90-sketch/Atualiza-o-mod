@@ -34,7 +34,9 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
   quem fica sem o braço, e o golpe final de quem já não tem o esquerdo.
   **0.1.8 = V8 (LM 29/12: "continuar com os pendentes"):** a entrada dele (uma vez por mundo) e o sangue: na tela, nele (vai se sujando, a boca
   da cor do que comeu) e em todo bicho que apanha. Consertado de quebra: de noite e na chuva ele nunca dava o pulo do céu (desde o 0.1.2).
-  **O sangue na tela é a única parte que só dá pra ver no celular** (`/froggydude tela`). Próximo da lista do LEIA.md: a cabeça jogável.
+  **O sangue na tela é a única parte que só dá pra ver no celular** (`/froggydude tela`).
+  **0.1.9 = V9 (LM 29/12: "Pode sim"):** a cutscene jogável da cabeça (no fim da raiva; dá pra se soltar), o corpo mole de quem leva a pior e a
+  raiva de quem leva tiro caído. Consertado: no golpe final o corpo dele andava 3 ticks atrás do som. Próximo da lista: raiva do céu e raiva 2.
 - **Java 0.7.119:** os pedaços do renascer e os cacos não afundam mais no chão (`Piece.contact`; o defeito apareceu fazendo o Bedrock).
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock

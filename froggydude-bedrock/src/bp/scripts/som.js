@@ -11,6 +11,9 @@ const DO_JOGO = {
   "froggydude.rip": [["mob.zombie.woodbreak", 1.4, 32], ["game.player.attack.strong", 0.6, 32]],
   "froggydude.sky_land": [["random.explode", 0.6, 48], ["random.anvil_land", 0.5, 48]],
   "froggydude.feast_squish": [["mob.slime.small", 0.6, 24]],
+  "froggydude.tombo": [["damage.fallbig", 0.75, 32]],
+  "froggydude.baque": [["damage.fallsmall", 0.8, 24], ["hit.cloth", 0.7, 24]],
+  "froggydude.pancada": [["game.player.attack.strong", 1, 24]],
   "froggydude.anula": [["random.anvil_land", 0.6, 24]],
   "froggydude.escudo": [["item.shield.block", 0.6, 24]],
   // sem a voz no pacote: o que o mod usa no lugar

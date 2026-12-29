@@ -67,7 +67,7 @@ EM_PE = {'idle', 'walk'}
 # as cores que ficam na boca dele depois de comer (BloodType do Java), na ordem de NA_BOCA (src/bp/scripts/sangue.js):
 # sangue, zumbi, creeper e aranha, enderman, ferro e osso, blaze, slime; cada uma em 3 forças
 BOCAS = (0x8E0A0A, 0x4B1A0C, 0x4E8A1E, 0x6B1C92, 0xD9D9D0, 0xEFAE2E, 0x7CC45A)
-TOCOS = {'finisher': 'tocos', 'finisher_r': 'tocos_r', 'arm_rip': 'tocos_braco'}  # com os tocos de carne à mostra
+TOCOS = {'finisher': 'tocos', 'finisher_r': 'tocos_r', 'finisher_h': 'tocos_h', 'arm_rip': 'tocos_braco'}  # com os tocos de carne à mostra
 MIRA = {'bite', 'tongue_whip', 'tongue_grab', 'tongue_capture', 'tongue_throw'}
 
 
@@ -88,6 +88,9 @@ def instantes(quadros):
 # (FroggydudeEntity.smashAnimTicks e pushupAnimTicks). Assim o punho, a mordida e a língua caem no mesmo tick do dano.
 MISTURA = 0.15
 COMECA = {'smash': 0.25, 'pin_hold': 0.20, 'feed_mob': 0.20}
+# estas no Java andam no relógio da cena, sem esperar a mistura (PacedAnimationController.externalClock). Até o 0.1.8 o golpe final
+# esperava, e o corpo dele ia 3 ticks atrás do som e do sangue
+NA_HORA = {'finisher', 'finisher_r', 'head_grab'}
 
 
 def seg(t):
@@ -136,7 +139,7 @@ def animacoes(pivos):
                     canais[c] = instantes(q)
         if nome in COMECA:
             gira(d, COMECA[nome])
-        elif d['loop'] is not True and not nome.endswith('_ext'):  # (a língua no Java não tem mistura)
+        elif d['loop'] is not True and not nome.endswith('_ext') and nome not in NA_HORA:  # (a língua no Java não tem mistura)
             atrasa(d)
         if nome in RITMO:
             d['anim_time_update'] = f'q.anim_time+q.delta_time*{RITMO[nome]}'
@@ -182,13 +185,17 @@ def animacoes(pivos):
     saida['animation.froggydude.vitima_final'], saida['animation.froggydude.tocos'], saida['animation.froggydude.vitima_inteira'] = golpe_final.anima(saida['animation.froggydude.finisher'], pivos)
     # a mesma cena pra quem a língua já tinha deixado sem o braço esquerdo
     saida['animation.froggydude.vitima_final_r'], saida['animation.froggydude.tocos_r'], saida['animation.froggydude.vitima_inteira_r'] = golpe_final.anima(saida['animation.froggydude.finisher_r'], pivos, golpe_final.SEM_ESQUERDO)
+    # a cutscene da cabeça: ela com a cabeça na boca dele e, se não se soltou, a mesma cena só da cabeça (Finisher.HEAD_ONLY)
+    saida['animation.froggydude.finisher_h'] = golpe_final.corta(saida['animation.froggydude.finisher'], golpe_final.SO_CABECA)
+    saida['animation.froggydude.vitima_final_h'], saida['animation.froggydude.tocos_h'], saida['animation.froggydude.vitima_inteira_h'] = golpe_final.anima(saida['animation.froggydude.finisher_h'], pivos, golpe_final.SO_CABECA, True)
+    saida['animation.froggydude.vitima_cabeca'] = golpe_final.presa_na_boca()
     # arrancando o braço: quem olha, a própria vítima, e o toco na ponta; e o braço que ele come
     saida['animation.froggydude.vitima_braco'], saida['animation.froggydude.vitima_braco_eu'], saida['animation.froggydude.tocos_braco'] = golpe_final.arranca(saida['animation.froggydude.arm_rip'], pivos)
     saida['animation.froggydude.braco'] = golpe_final.anima_braco()
     # sem o braço esquerdo, até morrer (scripts/braco.js)
     saida['animation.froggydude.sem_braco'] = {'loop': True, 'animation_length': 1.0, 'bones': {'leftArm': {'scale': 0}, 'leftItem': {'scale': 0}}}
     saida.update(pecas.animacoes())  # o renascer: os pedaços e a língua enrolada
-    return {'format_version': '1.8.0', 'animations': saida}, list(fonte)
+    return {'format_version': '1.8.0', 'animations': saida}, list(fonte) + ['finisher_h']
 
 
 def controlador(nomes):
@@ -337,6 +344,10 @@ def main():
     for nome, b in tela.respingos([tela.le_png((ASSETS / f'textures/gui/blood_splat_{i}.png').read_bytes()) for i in range(6)], fita.png).items():
         (rp / f'textures/ui/froggydude/{nome}.png').write_bytes(b)
     grava(rp / 'ui/hud_screen.json', tela.hud())
+    # o triângulo do alerta (textures/gui/alert.png), como uma letra: \ue... no texto em cima da barra de itens
+    alerta, vazio = tela.le_png((ASSETS / 'textures/gui/alert.png').read_bytes()), (0, 0, 0, 0)
+    (rp / 'font').mkdir()
+    (rp / 'font/glyph_EC.png').write_bytes(fita.png([[*(alerta[y] if y < len(alerta) else [vazio] * len(alerta)), *[vazio] * (256 - len(alerta))] for y in range(256)]))
     (rp / 'textures/items').mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ASSETS / 'textures/entity/arm_stump.png', rp / 'textures/items/froggydude_toco.png')
     # o toco no ombro: um item preso na mão esquerda de quem perdeu o braço, desenhado no corpo (em 1ª pessoa não aparece)
@@ -369,10 +380,10 @@ def main():
         'geometry': {'default': 'geometry.froggydude', 'tocos': 'geometry.froggydude.tocos', 'braco': 'geometry.froggydude.braco', 'lingua': 'geometry.froggydude.lingua', 'fita': 'geometry.froggydude.fita'},
         'scripts': {'scale': str(ESCALA), 'pre_animation': fita.variaveis(), 'animate': ['corpo', {'fita': "q.property('froggydude:fita')>0"}, {'braco': "q.property('froggydude:braco')>0"}]},
         'animations': {'corpo': 'controller.animation.froggydude.corpo', 'olhar': 'animation.froggydude.olhar',
-                       'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', 'tocos_r': 'animation.froggydude.tocos_r', 'tocos_braco': 'animation.froggydude.tocos_braco', 'braco': 'animation.froggydude.braco', **{n: f'animation.froggydude.{n}' for n in nomes}},
+                       'mirar': 'animation.froggydude.mirar', 'mirar_alto': 'animation.froggydude.mirar_alto', 'fita': 'animation.froggydude.fita', 'nadar': 'animation.froggydude.nadar', 'tocos': 'animation.froggydude.tocos', 'tocos_r': 'animation.froggydude.tocos_r', 'tocos_braco': 'animation.froggydude.tocos_braco', 'tocos_h': 'animation.froggydude.tocos_h', 'braco': 'animation.froggydude.braco', **{n: f'animation.froggydude.{n}' for n in nomes}},
         'particle_effects': {'poeira': 'froggydude:poeira'}, 'sound_effects': {'galope': 'mob.horse.gallop'},
         # renascendo, quem aparece são os pedaços; quem desligou o gore continua vendo ele inteiro, deitado
-        'render_controllers': [{'controller.render.froggydude': "q.property('froggydude:pecas')<1||q.property('froggydude:gore')<1"},
+        'render_controllers': [{'controller.render.froggydude': "q.property('froggydude:pecas')<1||(q.property('froggydude:pecas')<2&&q.property('froggydude:gore')<1)"},
                                {'controller.render.froggydude_boca': "q.property('froggydude:boca')>0&&q.property('froggydude:pecas')<1&&q.property('froggydude:gore')>0"},
                                {'controller.render.froggydude_lingua': "q.property('froggydude:lingua')>0.1&&q.property('froggydude:fita')<1"},
                                {'controller.render.froggydude_fita': "q.property('froggydude:fita')>0"},
@@ -400,7 +411,9 @@ def main():
           f'export const MISTO = {json.dumps(misto)};\n'
           f'export const TELA = {json.dumps(tela.pro_script(), ensure_ascii=False)};\n'
           # os pedaços do renascer: centro e meia-caixa, em px do modelo (o x espelhado, como no Java)
-          f'export const PECAS = {json.dumps(pecas.medidas(m["minecraft:geometry"][0]))};\n')
+          f'export const PECAS = {json.dumps(pecas.medidas(m["minecraft:geometry"][0]))};\n'
+          # o corpo mole: as juntas, a caixa do tronco e o centro de cada parte desenhada
+          f'export const MOLE = {json.dumps(pecas.juntas(m["minecraft:geometry"][0]))};\n')
     grava(bp / 'manifest.json', {'format_version': 2, 'header': {'name': f'FroggyDude: In Your World (Bedrock) V{NUM[-1]}', 'description': 'pack.description', 'uuid': UUID['bp'],
           'version': NUM, 'min_engine_version': MOTOR}, 'modules': [{'type': 'data', 'uuid': UUID['dados'], 'version': NUM},
           {'type': 'script', 'language': 'javascript', 'entry': 'scripts/main.js', 'uuid': UUID['script'], 'version': NUM}],

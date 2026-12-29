@@ -17,6 +17,9 @@ N = 24                             # gomos da língua
 # ReviveScene.PartId: os ossos de cada pedaço e os que são outro pedaço
 PARTES = [('cabeca', ['head'], []), ('tronco', ['body'], ['head', 'right_arm', 'left_arm']), ('braco_d', ['right_arm'], []),
           ('braco_e', ['left_arm'], []), ('perna_d', ['right_leg'], []), ('perna_e', ['left_leg'], [])]
+# o corpo mole (RagdollScene.Part) dobra o joelho: usa o tronco, a cabeça e os braços daqui de cima e estas quatro no lugar das pernas
+PERNAS = [('coxa_d', ['right_leg'], ['right_shin']), ('canela_d', ['right_shin'], []), ('coxa_e', ['left_leg'], ['left_shin']), ('canela_e', ['left_shin'], [])]
+TODAS = PARTES + PERNAS
 
 
 def _cubos(ossos, nome, fora):
@@ -27,10 +30,10 @@ def _cubos(ossos, nome, fora):
     return r
 
 
-def medidas(corpo):
+def medidas(corpo, partes=PARTES):
     """Centro e meia-caixa de cada pedaço em px, no espaço do Java (o x do arquivo espelhado): FroggydudeRenderer.measureParts."""
     r = []
-    for _, ossos, fora in PARTES:
+    for _, ossos, fora in partes:
         lo, hi = [1e9] * 3, [-1e9] * 3
         for c in (c for o in ossos for c in _cubos(corpo['bones'], o, fora)):
             i = c.get('inflate', 0)
@@ -41,10 +44,27 @@ def medidas(corpo):
     return r
 
 
+def juntas(corpo):
+    """As 16 juntas do corpo mole na pose de descanso e a caixa do tronco, em px no espaço do Java (RagdollScene.geometry)."""
+    osso = {b['name']: b for b in corpo['bones']}
+    def caixa(n):
+        c = next(c for c in osso[n]['cubes'] if not c.get('inflate'))
+        return [-c['origin'][0] - c['size'][0], c['origin'][1], c['origin'][2], -c['origin'][0], c['origin'][1] + c['size'][1], c['origin'][2] + c['size'][2]]
+    piv = lambda n: [-osso[n]['pivot'][0] + 0.0, *osso[n]['pivot'][1:]]  # noqa: E731
+    b, h = caixa('body'), caixa('head')
+    cx, cy, cz = ((b[k] + b[k + 3]) / 2 for k in range(3))
+    dy, pesc = (b[4] - b[1]) / 4, piv('head')
+    r = [piv('right_leg'), piv('left_leg'), piv('right_arm'), piv('left_arm'), pesc, [cx, cy + dy, cz - 1], [cx, cy - dy, cz - 1], [cx, cy + dy, cz + 1],
+         [cx, cy - dy, cz + 1], [pesc[0], (h[1] + h[4]) / 2, (h[2] + h[5]) / 2]]
+    r += [[piv(n)[0], caixa(n)[1], piv(n)[2]] for n in ('right_arm', 'left_arm')] + [piv('right_shin'), piv('left_shin')]
+    r += [[piv(n)[0], caixa(n)[1], piv(n)[2]] for n in ('right_shin', 'left_shin')]
+    return {'juntas': r, 'tronco': b, 'centros': [m['c'] for m in medidas(corpo, TODAS)]}
+
+
 def geometrias(corpo):
     """Um modelo por pedaço, com o centro dele na origem (é em volta do centro que a física gira)."""
     saida = []
-    for (nome, ossos, fora), m in zip(PARTES, medidas(corpo)):
+    for (nome, ossos, fora), m in zip(TODAS, medidas(corpo, TODAS)):
         centro = (-m['c'][0], m['c'][1], m['c'][2])
         cubos = []
         for c in (c for o in ossos for c in _cubos(corpo['bones'], o, fora)):
@@ -144,7 +164,7 @@ def animacoes():
 
 
 def controles():
-    lista = [f'Geometry.{n}' for n, _, _ in PARTES]
+    lista = [f'Geometry.{n}' for n, _, _ in TODAS]
     return {'controller.render.froggydude_peca': {
                 'arrays': {'textures': {'Array.skins': [f'Texture.s{i}' for i in range(32)]}, 'geometries': {'Array.partes': lista}},
                 'geometry': "Array.partes[q.property('froggydude:parte')]", 'materials': [{'*': 'Material.default'}],
@@ -156,7 +176,7 @@ def clientes(tex):
     ve = "q.property('froggydude:gore')>0"
     base = {'materials': {'default': 'entity_alphatest'}}
     peca = {**base, 'identifier': 'froggydude:pedaco', 'textures': {'default': tex['s0'], **tex},
-            'geometry': {'default': 'geometry.froggydude.peca_cabeca', **{n: f'geometry.froggydude.peca_{n}' for n, _, _ in PARTES}},
+            'geometry': {'default': 'geometry.froggydude.peca_cabeca', **{n: f'geometry.froggydude.peca_{n}' for n, _, _ in TODAS}},
             'scripts': {'scale': str(fita.ESCALA), 'initialize': _zera(PECA), 'pre_animation': peca_pre(), 'animate': ['peca']},
             'animations': {'peca': 'animation.froggydude.peca'}, 'render_controllers': [{'controller.render.froggydude_peca': ve}]}
     corda = {**base, 'identifier': 'froggydude:corda', 'textures': {'default': 'textures/entity/froggydude/lingua'},
@@ -172,7 +192,7 @@ def entidades():
     num = lambda a, b, d=0.0: {'type': 'float', 'range': [float(a), float(b)], 'default': float(d), 'client_sync': True}  # noqa: E731
     int_ = lambda a, b, d=0: {'type': 'int', 'range': [a, b], 'default': d, 'client_sync': True}  # noqa: E731
     comum = {'vez': int_(0, 7), 'gore': int_(0, 1, 1)}
-    props = {'pedaco': {**comum, 'parte': int_(0, 5), 'skin': int_(0, 31), **{n: num(-24, 24) for n in 'xyz'}, **{n: num(-1, 1, n == 'qw') for n in ('qx', 'qy', 'qz', 'qw')}},
+    props = {'pedaco': {**comum, 'parte': int_(0, 9), 'skin': int_(0, 31), **{n: num(-24, 24) for n in 'xyz'}, **{n: num(-1, 1, n == 'qw') for n in ('qx', 'qy', 'qz', 'qw')}},
              'corda': {**comum, **{n: num(-24, 24) for n in ('ex', 'ey', 'ez', 'gx', 'gy', 'gz')}, 'th': num(-1080, 1080), 'sp': num(-360, 360),
                        'fr': num(0, 1), 'wv': num(0, 1), 'lf': num(0, 1)}}
     return {n: {'format_version': '1.21.100', 'minecraft:entity': {

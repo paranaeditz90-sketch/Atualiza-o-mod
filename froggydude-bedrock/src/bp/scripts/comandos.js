@@ -3,7 +3,7 @@ import { world, system, CommandPermissionLevel, CustomCommandParamType, CustomCo
 import { GOLPES } from "./sapo.js";
 import { GORE, IA, IDIOMAS, diz, indiceGore, mudaGore, mudaIA, mudaIdioma, texto } from "./ajustes.js";
 import { daPraArrancar, semBraco } from "./braco.js";
-import { vaiEntrar } from "./entrada.js";
+import { naFrente, vaiEntrar } from "./entrada.js";
 import { mostra as mostraTela } from "./tela.js";
 import { configura, manda } from "./telas.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
@@ -83,6 +83,23 @@ export function registra(reg, sapos) {
     s.pedeEntrada = p;
   };
   acoes.intro = acoes.entrada;
+  // teste: a cutscene da cabeça agora (ele aparece na tua frente e pula)
+  acoes.cabeca = acoes.head = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.serve(p)) return diz(p, "survival_only");
+    if (!s.livreAgora) return diz(p, "busy");
+    const l = naFrente(p);
+    if (l) s.e.teleport(l);
+    s.pedeCabeca = p;
+  };
+  // teste: ele leva um tiro e voa mole (pra depois chegar perto com o arco e atirar nele caído)
+  acoes.mole = acoes.ragdoll = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.livreAgora) return diz(p, "busy");
+    s.derrubado(p, true);
+  };
   // teste: o sangue na tela (respingos e um pouco de vermelho), sem precisar apanhar
   acoes.tela = acoes.screen = (p) => (indiceGore(p) < 2 ? diz(p, "screen_off") : mostraTela(p));
   // teste: ele se despedaça agora e renasce com a língua (o "explodir" espalha mais, como numa explosão)

@@ -19,7 +19,7 @@ const GULPS_L = [37, 50], GULPS_R = [94, 110], GULPS_H = [215, 222], GONE_L = 64
 /** O áudio da cena começa no tick 4 da tabela (FinisherAudio.START_TICK). */
 const AUDIO = 4, CLOSE = RIP_H + 4;
 /** Quem a língua já tinha deixado sem o braço esquerdo: a cena começa no direito (Finisher.SKIP), com as poses "_r" e o áudio dela. */
-const SEM_ESQUERDO = 60;
+const SEM_ESQUERDO = 60, SO_CABECA = BEND_H - 16;
 /** Gore desligado: a tela fica preta de um tick ao outro (CinematicCamera: 4 ticks pra escurecer, 6 pra voltar). */
 const ESCURO = [[BEND_L + 2, RIP_L + 14], [BEND_R + 2, RIP_R + 14], [BEND_H + 2, END + 14]];
 
@@ -84,14 +84,15 @@ export function plano(t, lados) {
 }
 
 export class Final {
-  constructor(sapo, a) {
+  /** soCabeca = ela não se soltou da cutscene da cabeça: os braços ficam, e a cena começa quando ele abaixa pra ela (Finisher.HEAD_ONLY). */
+  constructor(sapo, a, soCabeca = false) {
     this.sapo = sapo;
     this.a = a;
-    const falta = semBraco(a);
-    this.de = falta ? SEM_ESQUERDO : 0;
+    const falta = !soCabeca && semBraco(a), qual = soCabeca ? "_h" : falta ? "_r" : "";
+    this.de = soCabeca ? SO_CABECA : falta ? SEM_ESQUERDO : 0;
     this.t = this.de - 1;
-    this.nome = falta ? "froggydude.finisher_r" : "froggydude.finisher";
-    if (falta) sapo.pose("finisher_r");
+    this.nome = "froggydude.finisher" + qual;
+    sapo.pose("finisher" + qual);
     this.arrancou = false;
     this.fases = [0, 1, 2].map(() => Math.random() * 6.2832);
     // ele vem por trás dos pés: a cabeça da vítima aponta pra longe dele
@@ -107,14 +108,13 @@ export class Final {
     this.segura(true);
     // quem desligou o gore vê ela se debatendo, mas inteira (e a tela de quem está na cena escurece nas partes feias)
     for (const corta of [true, false]) {
-      const poses = corta ? ["vitima_final", "vitima_final_r"] : ["vitima_inteira", "vitima_inteira_r"];
-      posa(a, poses[falta ? 1 : 0], world.getAllPlayers().filter((q) => !!gore(q).corta === corta), 0);
+      posa(a, (corta ? "vitima_final" : "vitima_inteira") + qual, world.getAllPlayers().filter((q) => !!gore(q).corta === corta), 0);
     }
     this.escuro = gore(a).corta ? [] : ESCURO;
     filmando(a, true); // a câmera está do lado de fora: nada na lente
     tenta(() => a.onScreenDisplay.setHudVisibility(HudVisibility.Hide));
     tenta(() => a.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0.05, fadeOutTime: 0.25 } }));
-    sapo.voz.fala("PIN", true);
+    if (!soCabeca) sapo.voz.fala("PIN", true);
     this.som("froggydude.pin", this.chao, 1, 0.9, true);
   }
   /** Um ponto no corpo deitado: ao longo da cabeça, pro lado esquerdo dela, pra cima. */

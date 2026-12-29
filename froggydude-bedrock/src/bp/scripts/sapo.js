@@ -8,6 +8,8 @@ import { Gancho, camera, derruba, ponto, presoPor, solta, soltaDe, treme } from 
 import { arrebenta, nada, portas } from "./terreno.js";
 import { Final } from "./golpe_final.js";
 import { Entrada, falta, plateia } from "./entrada.js";
+import { Cabeca, DE_NOVO, Raiva, da as daNaCabeca } from "./cabeca.js";
+import { Mole } from "./mole.js";
 import { arranca, daPraArrancar, ombro } from "./braco.js";
 import { Renasce, plano as planoRenascer, planeja } from "./renasce.js";
 import { ia, mostra, some, ticks } from "./ajustes.js";
@@ -23,7 +25,7 @@ const PESO = { BITE: 3, JUMP_PIN: 3, HIGH_JUMP: 2, SKY_DROP: 2, TONGUE_WHIP: 1, 
 export const GOLPES = Object.keys(DURA);
 const POSE = {
   BITE: "bite", TONGUE_WHIP: "tongue_whip", TONGUE_GRAB: "tongue_grab", TONGUE_CAPTURE: "tongue_capture", JUMP_PIN: "jump_pin",
-  HIGH_JUMP: "high_jump", SKY_DROP: "sky_drop", PIN_HOLD: "pin_hold", SMASH: "smash", CONTORTING: "contort", ROAR: "roar", FEAST: "feed_mob", FINISHER: "finisher", FLIP_UP: "feast_flip", ESCALA: "climb", ARM_RIP: "arm_rip", ARM_EAT: "arm_eat", INTRO: "intro",
+  HIGH_JUMP: "high_jump", SKY_DROP: "sky_drop", PIN_HOLD: "pin_hold", SMASH: "smash", CONTORTING: "contort", ROAR: "roar", FEAST: "feed_mob", FINISHER: "finisher", FLIP_UP: "feast_flip", ESCALA: "climb", ARM_RIP: "arm_rip", ARM_EAT: "arm_eat", INTRO: "intro", HEAD_LEAP: "jump_pin", HEAD_GRAB: "head_grab", RAGDOLL: "revive_lie",
 };
 const lingua = (s) => s.startsWith("TONGUE");
 // quanto do empurrão no chão vira passo (medido no servidor: pedindo 0,435 bloco por tick saía 0,30)
@@ -34,7 +36,7 @@ export const mirando = new Set();
 /** As dimensões em que está chovendo (main.js avisa quando muda). */
 export const chovendo = new Set();
 // os estados em que ele tem alguém preso
-const SEGURA = new Set(["SMASH", "PIN_HOLD", "TONGUE_CAPTURE", "FINISHER", "ARM_RIP", "INTRO"]);
+const SEGURA = new Set(["SMASH", "PIN_HOLD", "TONGUE_CAPTURE", "FINISHER", "ARM_RIP", "INTRO", "HEAD_GRAB"]);
 // a resistência dele (FroggydudeEntity.resist): machado bate como espada de pedra, transformado leva 30% a menos, um golpe não
 // tira mais que 12% da vida (sorte de 1,1%), e o golpe que mataria de uma vez não faz nada e ele se adapta (dali em diante, 6%)
 const MACHADO = 5, TRANSFORMADO = 0.7, TETO = 0.12, SORTE = 0.011, ADAPTADO = 0.06;
@@ -75,6 +77,7 @@ export class Sapo {
     this.tipoAte = 0;
     this.semQueda = 0;
     this.fome = 1200; // com quantos ticks de vida ele volta a caçar bicho
+    this.cabecaEm = 0; // antes disto não tem outro bote na cabeça
     this.sujo = tenta(() => e.getDynamicProperty("sujo")) ?? 0; // o sangue grudado nele, de 0 a 3,5 (goreSoak)
     this.mancha = tenta(() => JSON.parse(e.getDynamicProperty("boca")), null) ?? { cor: 0, q: 0 };
     this.falta = falta(e); // a entrada: é o primeiro deste mundo e ninguém viu ainda
@@ -193,11 +196,16 @@ export class Sapo {
       if (this.renasce.tick()) this.levantou();
       return;
     }
-    if (this.raiva > 0 && --this.raiva === 0) this.cansa();
+    if (this.raiva > 0 && --this.raiva === 0) {
+      // o fim da raiva é o bote na cabeça (FroggydudeEntity.endRage), se der nos próximos 3 s; senão ele só cansa
+      if (ehJogador(this.alvo) && this.idade >= this.cabecaEm) this.querCabeca = this.idade + 60;
+      else this.cansa();
+    }
     if (this.cansado > 0) this.cansado--;
     arrebenta(this);
     if (this.pedeFinal) this.comecaFinal();
     if (this.pedeBraco) this.comecaPeloComando();
+    if (this.pedeCabeca && this.livreAgora) this.comecaCabeca(this.pedeCabeca);
     if (this.pedeEntrada || (this.falta && this.idade % 10 === 2)) this.comecaEntrada();
     this.medeAlvo();
     switch (this.estado) {
@@ -205,6 +213,13 @@ export class Sapo {
         return this.final.tick();
       case "INTRO":
         return this.entra();
+      case "HEAD_LEAP":
+      case "HEAD_GRAB":
+        return this.naCabeca();
+      case "RAGDOLL":
+        return this.molenga();
+      case "RAGE":
+        return this.comRaiva();
       case "IDLE":
         return this.aToa();
       case "CHASE":
@@ -295,6 +310,64 @@ export class Sapo {
     this.entrada = null;
   }
 
+  // ---------------------------------------------------------------- a cabeça, o corpo mole e a raiva (cabeca.js, mole.js)
+
+  comecaCabeca(p) {
+    this.pedeCabeca = null;
+    this.querCabeca = 0;
+    this.cansa(); // o cansaço da raiva passa durante a cena
+    this.cabecaEm = this.idade + DE_NOVO;
+    this.mira(p);
+    this.muda("HEAD_LEAP");
+    this.cabeca = new Cabeca(this, p);
+  }
+  /** (Cabeca) Montou nela. */
+  agarrou() {
+    this.muda("HEAD_GRAB");
+  }
+  naCabeca() {
+    const c = this.cabeca, r = c ? c.tick() : "errou";
+    if (!r) return;
+    if (r === "arrancou") {
+      this.pedeFinal = c.p;
+      return this.comecaFinal(true);
+    }
+    c?.larga();
+    this.cabeca = null;
+    if (r === "soltou") return this.derrubado(c.p, !!c.foiTiro);
+    this.ataqueEm = this.idade + 15;
+    this.muda("CHASE");
+  }
+  /** Voa mole pra longe dessa pessoa. */
+  derrubado(p, tiro) {
+    this.gancho?.larga();
+    this.gancho = null;
+    this.voz.para();
+    this.muda("RAGDOLL");
+    this.mole = new Mole(this, p, tiro);
+  }
+  molenga() {
+    const m = this.mole;
+    if (m && !m.tick()) return;
+    m?.limpa();
+    this.mole = null;
+    this.ataqueEm = this.idade + 10;
+    const p = m?.quem;
+    if (!p || !this.serve(p)) return this.muda("CHASE");
+    this.mira(p);
+    if (!m.tiros) return this.muda("CHASE");
+    // tentaram matar ele com tiro caído: muita raiva
+    this.muda("RAGE");
+    this.furia = new Raiva(this, p);
+  }
+  comRaiva() {
+    const f = this.furia;
+    if (f && !f.tick()) return;
+    this.furia = null;
+    this.muda("CHASE");
+    if (f && this.idade >= this.cabecaEm && daNaCabeca(this, f.p)) this.comecaCabeca(f.p);
+  }
+
   // ---------------------------------------------------------------- quem ele caça
 
   serve(p) {
@@ -382,6 +455,11 @@ export class Sapo {
     if (!a) {
       this.voz.fala("WANTS_MORE");
       return this.muda("IDLE");
+    }
+    if (this.querCabeca) {
+      if (daNaCabeca(this, a) && this.e.isOnGround) return this.comecaCabeca(a);
+      if (this.idade > this.querCabeca) (this.querCabeca = 0), this.cansa();
+      else this.ataqueEm = Math.max(this.ataqueEm, this.idade + 2); // só chega perto
     }
     if (this.querFase2()) return this.comecaFase2();
     const eu = this.e.location, l = a.location, d = dist(eu, l);
@@ -1115,15 +1193,17 @@ export class Sapo {
   // ---------------------------------------------------------------- matou: o banquete
 
   /** O golpe que mataria (FinisherEvents): em vez de morrer na hora, a cena. */
-  comecaFinal() {
+  comecaFinal(soCabeca = false) {
     const a = this.pedeFinal;
     this.pedeFinal = null;
     if (!vivo(a) || !this.serve(a)) return;
+    this.cabeca?.larga();
+    this.cabeca = null;
     this.gancho?.larga();
     this.gancho = null;
     this.mira(a);
     this.muda("FINISHER");
-    this.final = new Final(this, a);
+    this.final = new Final(this, a, soCabeca);
   }
   matou(a, onde = tenta(() => ({ ...a.location }), this.e.location)) {
     this.final = null;
@@ -1301,6 +1381,9 @@ export class Sapo {
     return quanto > max * TETO && Math.random() >= SORTE ? max * TETO : quanto;
   }
   apanhou(fonte, quanto) {
+    this.cabeca?.doeu(fonte);
+    this.mole?.apanhou(fonte);
+    if (this.furia) this.furia.apanhou = true;
     const c = fonte.cause, q = fonte.damagingEntity;
     if (/fire|lava|magma/i.test(c)) this.estraga(1);
     else if (/xplosion|anvil/i.test(c) || (/fall/i.test(c) && quanto >= 4)) this.estraga(3);
@@ -1320,6 +1403,9 @@ export class Sapo {
     if (morreu && !tenta(() => this.e.isValid, false)) some(this.e);
     this.final?.aborta(!morreu);
     if (morreu) this.acabaEntrada();
+    this.cabeca?.larga();
+    this.mole?.limpa();
+    this.cabeca = this.mole = this.furia = null;
     this.entrada = null; // (sumiu com o mapa no meio dela: faz de novo quando voltar)
     this.gancho?.larga();
     this.gancho = null;

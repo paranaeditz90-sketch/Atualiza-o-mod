@@ -1,5 +1,5 @@
 // Liga tudo: um FroggyDude por mundo, os eventos e os comandos.
-import { world, system, Difficulty } from "@minecraft/server";
+import { world, system, ButtonState, Difficulty, EntitySwingSource, InputButton } from "@minecraft/server";
 import { Sapo, chovendo, mirando } from "./sapo.js";
 import { registra } from "./comandos.js";
 import { confere, desfaz } from "./presa.js";
@@ -36,6 +36,7 @@ system.beforeEvents.startup.subscribe((ev) => registra(ev.customCommandRegistry,
 const DE_CENA = new Set(["froggydude:gancho", "froggydude:pedaco", "froggydude:corda"]);
 world.afterEvents.entitySpawn.subscribe((ev) => {
   const doMapa = ev.cause === "Loaded";
+  tenta(() => atirou(ev.entity));
   if (tenta(() => DE_CENA.has(ev.entity.typeId) && doMapa)) tenta(() => ev.entity.remove());
   else tenta(() => adota(ev.entity, doMapa));
 });
@@ -43,6 +44,17 @@ world.afterEvents.entityLoad.subscribe((ev) => {
   if (DE_CENA.has(tenta(() => ev.entity.typeId))) tenta(() => ev.entity.remove());
   else tenta(() => adota(ev.entity, true));
 });
+
+// a cutscene da cabeça: quem está embaixo dele bate (o braço mexeu, ou acertou), agacha (no toque) ou atira
+const naCabeca = (p, segurando) => sapos.forEach((s) => s.cabeca?.golpe(p, segurando));
+world.afterEvents.playerSwingStart.subscribe((ev) => ev.swingSource !== EntitySwingSource.DropItem && naCabeca(ev.player, ev.swingSource === EntitySwingSource.Mine));
+// (clicando rápido o jogo não avisa balanço em cima de balanço, mas avisa o acerto)
+world.afterEvents.entityHitEntity.subscribe((ev) => ehJogador(ev.damagingEntity) && naCabeca(ev.damagingEntity, false));
+world.afterEvents.playerButtonInput.subscribe((ev) => ev.button === InputButton.Sneak && ev.newButtonState === ButtonState.Pressed && naCabeca(ev.player, false));
+function atirou(e) {
+  const c = [...sapos.values()].find((s) => s.cabeca)?.cabeca, dono = c && e.getComponent("minecraft:projectile")?.owner;
+  if (dono) c.tiro(dono);
+}
 
 world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
   tenta(() => braco.confere(p));

@@ -21,35 +21,35 @@ const ORDEM = [1, 2, 3, 4, 5], TRONCO = 1;
 const TESTA = (28 * Math.PI) / 180, MIRA_MAX = (40 * Math.PI) / 180, R_LIVRE = 0.72 * S, R_VOLTA = 0.34 * S, MOLA = 420, FREIO = 26, SUB = 3, DT = 1 / (20 * SUB);
 
 // ---------------------------------------------------------------- vetores [x,y,z] e giros [x,y,z,w] (como o JOML do Java)
-const som3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const men3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const vez3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const esc3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const uni = (a) => {
+export const som3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const men3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const vez3 = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+export const esc3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const uni = (a) => {
   const l = Math.hypot(...a);
   return l < 1e-9 ? [0, 0, 0] : vez3(a, 1 / l);
 };
-const qx = (a, b) => [
+export const qx = (a, b) => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
   a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
   a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
   a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
 ];
-const volta = (q) => [-q[0], -q[1], -q[2], q[3]];
-const gira = (q, v) => {
+export const volta = (q) => [-q[0], -q[1], -q[2], q[3]];
+export const gira = (q, v) => {
   const t = vez3(cruz(q, v), 2);
   return som3(som3(v, vez3(t, q[3])), cruz(q, t));
 };
-const eixo = (ang, e) => {
+export const eixo = (ang, e) => {
   const u = uni(e), s = Math.sin(ang / 2);
   return [u[0] * s, u[1] * s, u[2] * s, Math.cos(ang / 2)];
 };
-const nor = (q) => {
+export const nor = (q) => {
   const l = Math.hypot(...q);
   return q.map((v) => v / l);
 };
-function slerp(a, b, k) {
+export function slerp(a, b, k) {
   let c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
   const s = c < 0 ? -1 : 1;
   c = Math.min(1, Math.abs(c));
@@ -58,18 +58,18 @@ function slerp(a, b, k) {
   const p = Math.sin((1 - k) * an) / Math.sin(an), q = (Math.sin(k * an) / Math.sin(an)) * s;
   return a.map((v, i) => v * p + b[i] * q);
 }
-const macio = (k) => ((k = cl(k, 0, 1)), k * k * (3 - 2 * k));
+export const macio = (k) => ((k = cl(k, 0, 1)), k * k * (3 - 2 * k));
 /** passa um tico do ponto e volta */
 const passa = (k) => ((k = cl(k, 0, 1) - 1), k * k * (2.8 * k + 1.8) + 1);
 const enrola = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
 const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(Math.PI * 2 * Math.random());
-const dirDe = (yaw) => [-Math.sin((yaw * Math.PI) / 180), 0, Math.cos((yaw * Math.PI) / 180)];
-const girado = (yaw) => eixo(((180 - yaw) * Math.PI) / 180, [0, 1, 0]);
+export const dirDe = (yaw) => [-Math.sin((yaw * Math.PI) / 180), 0, Math.cos((yaw * Math.PI) / 180)];
+export const girado = (yaw) => eixo(((180 - yaw) * Math.PI) / 180, [0, 1, 0]);
 
 // ---------------------------------------------------------------- os blocos do lugar
 
 /** A caixa de cada bloco em volta (guardada): [baixo, topo], ou nada se dá pra passar. O topo é medido por um raio (laje, neve, terra arada...). */
-class Chao {
+export class Chao {
   constructor(dim) {
     this.dim = dim;
     this.b = new Map();
@@ -568,21 +568,30 @@ export class Renasce {
     this.poe(corda, { ex: e[0], ey: e[1], ez: e[2], th: graus, sp: cl(sp * G, -360, 360), gx: g[0], gy: g[1], gz: g[2], fr: cl(fr, 0, 1), wv, lf });
   }
 
-  // ---- pro cliente: só o que mudou, e o número da vez pra ele saber que é um tick novo
-  poe(quem, v) {
-    tenta(() => {
-      for (const k in v) quem.e.setProperty("froggydude:" + k, /^[eg]?[xyz]$/.test(k) ? cl(v[k], -24, 24) : v[k]);
-      quem.e.setProperty("froggydude:vez", (quem.vez = (quem.vez + 1) % 8));
-    });
-  }
   manda(q) {
-    const c = this.p.cabeca, r = q.rot;
-    // meia-volta em y: do mundo pro espaço do osso (tools/pecas.py)
-    let g = [r[2], r[3], -r[0], -r[1]];
-    if (q.foi && g[0] * q.foi[3] + g[1] * q.foi[4] + g[2] * q.foi[5] + g[3] * q.foi[6] < 0) g = g.map((v) => -v);
-    const v = [q.pos[0] - c[0], q.pos[1] - c[1], q.pos[2] - c[2], ...g];
-    if (q.foi && v.every((x, i) => Math.abs(x - q.foi[i]) < 5e-4)) return;
-    q.foi = v;
-    this.poe(q, { x: v[0], y: v[1], z: v[2], qx: cl(v[3], -1, 1), qy: cl(v[4], -1, 1), qz: cl(v[5], -1, 1), qw: cl(v[6], -1, 1) });
+    manda(q, this.p.cabeca);
   }
+  poe(quem, v) {
+    poe(quem, v);
+  }
+}
+
+// ---------------------------------------------------------------- pro cliente: só o que mudou, e o número da vez pra ele saber que é um tick novo
+
+function poe(quem, v) {
+  tenta(() => {
+    for (const k in v) quem.e.setProperty("froggydude:" + k, /^[eg]?[xyz]$/.test(k) ? cl(v[k], -24, 24) : v[k]);
+    quem.e.setProperty("froggydude:vez", (quem.vez = (quem.vez + 1) % 8));
+  });
+}
+/** Um pedaço no lugar: q = { e, pos, rot, vez }, c = onde a entidade dele está parada. */
+export function manda(q, c) {
+  const r = q.rot;
+  // meia-volta em y: do mundo pro espaço do osso (tools/pecas.py)
+  let g = [r[2], r[3], -r[0], -r[1]];
+  if (q.foi && g[0] * q.foi[3] + g[1] * q.foi[4] + g[2] * q.foi[5] + g[3] * q.foi[6] < 0) g = g.map((v) => -v);
+  const v = [q.pos[0] - c[0], q.pos[1] - c[1], q.pos[2] - c[2], ...g];
+  if (q.foi && v.every((x, i) => Math.abs(x - q.foi[i]) < 5e-4)) return;
+  q.foi = v;
+  poe(q, { x: v[0], y: v[1], z: v[2], qx: cl(v[3], -1, 1), qy: cl(v[4], -1, 1), qz: cl(v[5], -1, 1), qw: cl(v[6], -1, 1) });
 }

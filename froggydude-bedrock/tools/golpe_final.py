@@ -229,9 +229,9 @@ HELD = {1: (RIP_L, GONE_L, 'leftArm'), 2: (RIP_R, GONE_R, 'rightArm'), 3: (RIP_H
 SEM_ESQUERDO = 60                  # Finisher.SKIP: a língua já tinha arrancado o braço esquerdo, a cena começa no direito
 
 
-def anima(finisher, pivos, de=0):
+def anima(finisher, pivos, de=0, so_cabeca=False):
     """As três animações: a da vítima (no corpo do jogador), a dos tocos (na segunda geometria do sapo) e a da vítima pra quem
-    desligou o gore (se debate igual, mas nada sai dela). `de` = em que tick da tabela a cena começa."""
+    desligou o gore (se debate igual, mas nada sai dela). `de` = em que tick da tabela a cena começa. `so_cabeca` = os braços ficam."""
     chave = lambda t: f'{(t - de) / 20:.5f}'.rstrip('0').rstrip('.') or '0'  # noqa: E731
     rr, rp, cab, pd, pe, bd, be = {}, {}, {}, {}, {}, {}, {}
     casa = {}
@@ -264,6 +264,9 @@ def anima(finisher, pivos, de=0):
         tocos['toco_corpo']['rotation'][chave(t)], tocos['toco_corpo']['position'][chave(t)] = n3(rot), n3(pos)
     for qual, (sai, some, nome) in HELD.items():
         o = ossos[nome]
+        if so_cabeca and qual != 3:
+            tocos[f'toco_{nome}'] = tocos['toco_ombro_' + ('e' if qual == 1 else 'd')] = {'scale': [0, 0, 0]}
+            continue
         if sai < de:  # já não tinha: nem o braço, nem o pedaço na boca dele, e o toco aparece desde o começo
             o['scale'] = ossos.setdefault('leftItem', {})['scale'] = [0, 0, 0]
             tocos[f'toco_{nome}'], tocos['toco_ombro_e'] = {'scale': [0, 0, 0]}, {'scale': [1, 1, 1]}
@@ -295,6 +298,66 @@ def anima(finisher, pivos, de=0):
         tocos[f'toco_{ {1: "ombro_e", 2: "ombro_d", 3: "pescoco"}[qual]}'] = {'scale': {'0': [0, 0, 0], chave(sai): {'pre': [0, 0, 0], 'post': [1, 1, 1]}}}
     base = {'loop': 'hold_on_last_frame', 'animation_length': (END - de) / 20}
     return {**base, 'override_previous_animation': True, 'bones': ossos}, {**base, 'bones': tocos}, {**base, 'override_previous_animation': True, 'bones': inteira}
+
+
+SO_CABECA = 158 - 16               # Finisher.HEAD_FROM (BEND_H - 16): a cutscene da cabeça falhou, a cena começa quando ele abaixa pra ela
+
+
+def corta(a, de):
+    """A mesma animação começando no tick `de`."""
+    s = de / 20
+    return {**a, 'animation_length': round(a['animation_length'] - s, 5), 'bones': {o: {
+        c: {'0': n3(canal(q, s)), **{f'{float(t) - s:.5f}'.rstrip('0').rstrip('.'): v for t, v in q.items() if float(t) > s + 1e-6}} if isinstance(q, dict) else q
+        for c, q in ch.items()} for o, ch in a['bones'].items()}}
+
+
+# ---------------------------------------------------------------- com a cabeça presa na boca dele (HeadGrab, VictimRender.Thrash.grab)
+
+CRAVA, JANELA, LADO, SOBE = 17.0, 84, 1.8, 10.0
+
+
+def sacode(t):
+    """Pra que lado a boca dele está, de -1 a 1 (HeadGrab.shake): os picos são os quadros da animação dele."""
+    if t <= CRAVA:
+        return 0.0
+    u = (t - CRAVA) / LADO - 0.5
+    if u < 0:
+        return (t - CRAVA) / (LADO * 0.5)
+    k = math.floor(u)
+    return (1 if k % 2 == 0 else -1) * (1 - 2 * (u - k))
+
+
+def torto_junto(m, pos):
+    """O mesmo que vira_junto, pra um giro qualquer m (3x3): Ry(giro da cabeça) x m, nos três ângulos do osso."""
+    y = 'q.target_y_rotation'
+    f = lambda a, b: f'({a:.4f}*math.cos({y}){-b:+.4f}*math.sin({y}))'  # noqa: E731  (o giro do jogo é o contrário do das matrizes daqui)
+    g = lambda a, b: f'({b:.4f}*math.cos({y}){a:+.4f}*math.sin({y}))'  # noqa: E731
+    x, a, z = n3(pos)
+    return ([f'-math.atan2({g(m[0][1], m[2][1])},{g(m[0][2], m[2][2])})', f'math.asin({g(m[0][0], m[2][0])})',
+             f'math.atan2({m[1][0]:.4f},{f(m[0][0], m[2][0])})'],
+            [f'{x:g}*math.cos({y})+({z:g})*math.sin({y})', a, f'{z:g}*math.cos({y})-({x:g})*math.sin({y})'])
+
+
+def presa_na_boca():
+    """Deitada embaixo dele, se debatendo; dos 17 ticks em diante os dentes dele estão na cabeça dela: tomba, torce e sobe junto."""
+    px, o = 16 / GENTE, {n: {} for n in ('rr', 'rp', 'cab', 'pd', 'pe', 'bd', 'be')}
+    tempos = sorted({float(t) for t in range(JANELA + 30)} | {round(CRAVA + LADO * (k + 0.5), 3) for k in range(60) if CRAVA + LADO * (k + 0.5) < JANELA + 29})
+    for t in tempos:
+        d, k = debate(t), chave(t)
+        s, entra = sacode(t), min(1.0, max(0.0, (t - CRAVA) / 3))
+        alto = 0.0 if t <= CRAVA else 0.5 - 0.5 * math.cos(2 * math.pi * (t - CRAVA) / SOBE)
+        vai = lambda a, b: a + (b - a) * entra  # noqa: E731
+        giro, queixo, tomba = vai(d['giro'], 18 * s), vai(d['queixo'], 12 + 16 * alto), 36 * s * entra
+        m = mul(T(-(d['lado'] + 0.05 * s * entra) * px, (0.14 + d['pulo']) * px, 0), R('z', d['rola'] + 8 * s * entra), T(0, 0, -0.9 * px),
+                R('x', -(4 + 11 * alto) * entra), R('x', 90))
+        o['rr'][k], o['rp'][k] = torto_junto(m, desmonta(m, PIVO['root'], None, (-90, 0, 0))[1])
+        o['cab'][k] = n3((queixo, giro, tomba))
+        g = math.degrees(d['pernas'])
+        o['pd'][k], o['pe'][k] = n3((math.cos(d['f']) * 1.4 * g, 0, 0)), n3((-math.cos(d['f']) * 1.4 * g, 0, 0))
+        o['bd'][k], o['be'][k] = n3((-math.cos(d['f']) * g, 0, 2.9)), n3((math.cos(d['f']) * g, 0, -2.9))
+    return {'loop': 'hold_on_last_frame', 'animation_length': (JANELA + 29) / 20, 'override_previous_animation': True, 'bones': {
+        'root': {'rotation': o['rr'], 'position': o['rp']}, 'head': {'rotation': o['cab']}, 'leftArm': {'rotation': o['be']}, 'rightArm': {'rotation': o['bd']},
+        'leftLeg': {'rotation': o['pe']}, 'rightLeg': {'rotation': o['pd']}}}
 
 
 # ---------------------------------------------------------------- arrancando o braço (FroggyCombatGoal.runArmRip)

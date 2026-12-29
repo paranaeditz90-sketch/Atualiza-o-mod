@@ -37,6 +37,7 @@ rasgo = {1: (g.RIP_AT, g.RIP_SOLTA, 'leftArm')}
 CENAS = {
     'golpe final': ('finisher', 'vitima_final', 0, g.HELD, g.ONDE_SAPO, lambda t: t),
     'final sem o esquerdo': ('finisher_r', 'vitima_final_r', g.SEM_ESQUERDO, {k: v for k, v in g.HELD.items() if k > 1}, g.ONDE_SAPO, lambda t: t),
+    'só a cabeça': ('finisher_h', 'vitima_final_h', g.SO_CABECA, {3: g.HELD[3]}, g.ONDE_SAPO, lambda t: t),
     'arranca, quem olha': ('arm_rip', 'vitima_braco', 0, rasgo, -g.RIP_LONGE, lambda t: g.RIP_L),
     'arranca, a vítima': ('arm_rip', 'vitima_braco_eu', 0, rasgo, -g.RIP_LONGE, lambda t: g.RIP_L),
 }

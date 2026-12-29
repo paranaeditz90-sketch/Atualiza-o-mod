@@ -46,6 +46,8 @@ for n, a in J.items():
             tj, tb = ((idade - 5) * 2 + 5) % 10 / 20, (s * 2) % Lb
         elif n in ('pin_hold', 'feed_mob'):
             tj, tb = ((idade - 3) % 7) / 20, s % Lb
+        elif n in ('finisher', 'finisher_r', 'head_grab'):
+            tj, tb = min(s, L), min(s, Lb)  # no relógio da cena, sem esperar a mistura
         elif volta:
             continue  # andar, correr, parado: não têm hora marcada
         else:

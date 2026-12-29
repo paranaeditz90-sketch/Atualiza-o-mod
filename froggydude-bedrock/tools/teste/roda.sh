@@ -4,8 +4,9 @@
 #   experiência "gtst" (Beta APIs) ligada. O log vai pra /tmp/froggy-<cena>.log
 set -e
 AQUI=$(cd "$(dirname "$0")" && pwd); B=$AQUI/../../build; T=${2:-50}; : "${BDS:?diga onde está o servidor: BDS=...}"
+# (o main.js que vai é o do teste; os outros scripts vão junto pra cena poder usar)
 D=$BDS/development_behavior_packs; mkdir -p "$D/froggy" "$D/teste/scripts"; cp -r "$B/bp/." "$D/froggy/"; cp "$AQUI/manifest.json" "$D/teste/"
-cp "$AQUI/main.js" "$B/bp/scripts/gerado.js" "$B/bp/scripts/util.js" "$D/teste/scripts/"; cp "$AQUI/cenas/$1.js" "$D/teste/scripts/cena.js"
+rm -f "$D/teste/scripts/"*.js; cp "$B/bp/scripts/"*.js "$D/teste/scripts/"; cp "$AQUI/main.js" "$D/teste/scripts/"; cp "$AQUI/cenas/$1.js" "$D/teste/scripts/cena.js"
 # VIRGEM=1: como num mundo que nunca teve ele (a entrada só acontece uma vez por mundo)
 [ -z "$VIRGEM" ] || sed -i "s/\"froggydude:\(qual\|entrada\)\"/\"froggydude:\1$RANDOM\"/" "$D/froggy/scripts/"*.js
 python3 - "$B/bp/manifest.json" "$AQUI/manifest.json" > "$BDS/worlds/teste/world_behavior_packs.json" <<'P'

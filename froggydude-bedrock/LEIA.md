@@ -10,10 +10,11 @@ BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um j
                                                             # arvore, pausa, raio,
                                                             # bugs1-3, salva1 e 2, salva3 e 4, velho, longe, portas, agua, barco, regras, limite, adapta,
                                                             # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config,
-                                                            # braco, braco2, entrada, sangue, luz; VIRGEM=1 = mundo que nunca teve ele)
+                                                            # braco, braco2, entrada, sangue, luz, cabeca, mole, fimraiva, custo; VIRGEM=1 = mundo que nunca teve ele)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
 node tools/teste/tela.mjs                   # o sangue na tela: todo código mandado existe no ui/hud_screen.json? some sozinho?
+node tools/teste/mole.mjs                   # o corpo mole: 260 tombos, nada afunda nem estica, e ele sossega
 node tools/teste/tremida.mjs                # quanto a câmera de quem apanha mexe: a marreta não pode passar das mordidas
 python3 tools/icones.py                     # só quando mudar um desenho das telas (precisa do Pillow)
 BDS=<servidor oficial> bash tools/teste/leitor.sh           # o jogo lê as animações? as 48 poses trocam? a conta da fita bate?
@@ -77,6 +78,12 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 - **Desenhar na tela do jogo:** script não consegue. Quem desenha é o `ui/hud_screen.json` (feito pelo `tools/tela.py`), que acende cada figura
   se o título na tela tiver o código dela. O título é só código de cor ("§a§3"): se o desenho falhar, ninguém vê nada. Só dá pra ver de
   verdade no celular: `/froggydude tela` mostra na hora.
+- **A câmera de fora não atrapalha bater:** com as teclas presas e a câmera livre, o jogo ainda avisa o balanço do braço (`playerSwingStart`) e
+  o acerto (`entityHitEntity`). Clicando rápido só o acerto vem: contar os dois. A flecha sabe quem atirou assim que nasce.
+- **O golpe final andava 3 ticks atrás do som** até o 0.1.8: no Java essas poses seguem o relógio da cena (`externalClock`), sem esperar a
+  mistura. As que são assim estão em `NA_HORA` (build.py).
+- **Conta pesada custa caro no motor do jogo:** o corpo mole com os números do Java dava 8 ms por tick no servidor daqui (no celular, umas 3
+  vezes isso). Com 2 passos de 3 voltas e sem criar lista à toa, 1,7 ms e o mesmo tombo (cena `custo`).
 - **Procurar pedaço de nome em `typeId` é armadilha:** "raft" está dentro de "minec*raft*:player". Usar `_raft`.
 - **Telas:** o botão é cinza-claro (#c6c6c6) e fica verde no toque, então texto de botão vai sem código de cor (o §7 sumia). Cabem 2 linhas de
   uns 27 caracteres com ícone, e 172 pontos de altura sem rolar (cada botão tem 32). `label` só depois do último botão.
@@ -100,6 +107,12 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
    **O sangue (0.1.8):** todo golpe que corta tira sangue de quem tem, cada bicho da sua cor; respinga e escorre na tela, que avermelha com
    1 coração ou menos (Médio pra cima); ele vai se sujando a cada soco e a boca fica da cor do que comeu; seca em minutos, a água e a chuva
    lavam (`scripts/sangue.js`, `scripts/tela.js`). `/froggydude tela` mostra o da tela na hora.
+   **A cabeça (0.1.9, `/froggydude cabeca`):** no fim da raiva ele pula em cima de quem persegue, crava a boca na cabeça e chacoalha por 4,2 s,
+   com a câmera de fora. Solta com 2 golpes de espada ou machado, 3 socos ou 1 tiro de arco ou besta (no toque, agachar também vale); senão,
+   a cabeça sai (`scripts/cabeca.js`). Quem se solta joga ele longe **mole** (`scripts/mole.js`, a física do Java): caído, com o arco na mão perto
+   dele, ele pede tiro; atirou, ele levanta com raiva e vem pra cabeça de novo. `/froggydude mole` derruba ele na hora.
+   **Diferença do Java:** lá o corpo mole e a raiva começam com arma de fogo de outro mod. Aqui não tem: o papel dela é do arco, da besta e do
+   tridente (só com ele caído), e o bote na cabeça vem também no fim da fase 2. Flecha nele em pé não derruba (LM 29/12: "deixo como está").
 3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
    do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
    aparece na primeira vez de cada um em cada mundo.
@@ -115,7 +128,6 @@ No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se
 | Falta | O que é | Já pronto no pacote |
 |---|---|---|
 | Mancha de sangue na skin | onde o golpe pegou, em quem apanha e nele | nada (o jogo não deixa pintar a skin de um jogador; dá pra tentar com um item no corpo) |
-| Cabeça jogável | no fim da raiva ele monta e puxa a cabeça; dá pra se soltar | pose head_grab, som |
 | Raiva do céu e raiva 2 | 30% ao morrer ele sobe e mergulha; "FUJA! AGORA!" | poses sky_*, rage*, sons |
 | Faro e procura | segue o rastro, "I smell you", procura onde tu sumiu | falas SMELL, SEARCH, FOUND |
 | Susto e emboscada | aparece do nada (40%), espera na floresta | sons ambush_* |

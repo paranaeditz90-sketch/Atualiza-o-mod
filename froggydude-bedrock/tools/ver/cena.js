@@ -70,8 +70,10 @@ c.add(vit.g);
 // o toco no ombro é um item: o osso "body" dele gruda no do jogador
 const tocoNoOmbro = new Boneco({ "minecraft:geometry": [D.braco["minecraft:geometry"][1]] }, new T.MeshLambertMaterial({ map: tex(D.tocoTex), side: T.DoubleSide }), 1).b.body.o; vit.b.body.o.add(tocoNoOmbro);
 // o renascer: os seis pedaços e a língua enrolada (cada um é uma entidade parada no lugar da cabeça)
-const pecas = D.pecas["minecraft:geometry"].slice(0, 6).map((g) => new Boneco({ "minecraft:geometry": [g] }, mats[0], 1.05)), corda = new Boneco({ "minecraft:geometry": [D.pecas["minecraft:geometry"][6]] }, matL, 1.05);
+const pecas = D.pecas["minecraft:geometry"].slice(0, 6).map((g) => new Boneco({ "minecraft:geometry": [g] }, mats[0], 1.05)), corda = new Boneco({ "minecraft:geometry": [D.pecas["minecraft:geometry"].at(-1)] }, matL, 1.05);
 for (const b of [...pecas, corda]) c.add(b.g);
+// o corpo mole: as dez geometrias, cada uma no lugar e no giro (quatérnio) que a física deu
+const moles = D.pecas["minecraft:geometry"].slice(0, 10).map((g) => { const b = new Boneco({ "minecraft:geometry": [g] }, mats[0], 1.05), o = new T.Group(); o.add(b.g); c.add(o); return { b, o }; });
 // blocos soltos do cenário: [x, y, z, largura, altura, fundo]
 const blocos = new T.Group(); c.add(blocos);
 const cam = new T.PerspectiveCamera(window.FOV ?? 70, L / A, 0.05, 200);
@@ -86,7 +88,7 @@ function desenha(e, t, X, Y, W, H) {
   const x = X + de[0] * W + (ox / 100) * W - ate[0] * w, y = Y + de[1] * H + (oy / 100) * H - ate[1] * h; if (e.type === "image") { fx.globalAlpha = e.alpha ?? 1; fx.drawImage(figuras[e.texture], x, y, w, h); fx.globalAlpha = 1; }
   for (const k of e.controls ?? []) for (const f of Object.values(k)) desenha(f, t, x, y, w, h);
 }
-/** q = { sapo:{x,y,z,yaw}, anims:[[nome,t,peso]], skin, boca (0 a 21), tela (o título do tela.js), lingua, vit:{x,y,z,yaw,anim,t}|null, cam:{x,y,z, pitch,yaw | olha:{x,y,z}} } */
+/** q = { sapo:{x,y,z,yaw}, anims:[[nome,t,peso]], skin, boca (0 a 21), tela (o título do tela.js), mole:[[parte,x,y,z,qx,qy,qz,qw]], lingua, vit:{x,y,z,yaw,anim,t}|null, cam:{x,y,z, pitch,yaw | olha:{x,y,z}} } */
 window.quadro = (q) => {
   for (const b of [sapo, lingua]) { b.g.position.set(q.sapo.x, q.sapo.y, q.sapo.z); vira(b.g, q.sapo.yaw); b.pose(q.anims.map(([n, t, p]) => [AN(n), t, p]), { lingua: q.lingua ?? 0, ritmo: 1, olhaX: q.olhaX, olhaY: q.olhaY, vh: q.vh, vy: q.vy }); }
   lingua.g.visible = (q.lingua ?? 0) > 0.1; sapo.g.traverse((m) => m.isMesh && (m.material = mats[q.skin ?? 0]));
@@ -96,6 +98,8 @@ window.quadro = (q) => {
     const poe = (b, cli, anim, P) => { antes([...cli.initialize, ...cli.pre_animation], { vez: 1, ...P }); b.g.position.set(...R.o); vira(b.g, 0); b.pose([[AN(anim), 0, 1]], P); };
     pecas.forEach((b, i) => { b.g.traverse((m) => m.isMesh && (m.material = mats[q.skin ?? 0])); poe(b, D.cliPeca, "peca", Object.fromEntries(["x", "y", "z", "qx", "qy", "qz", "qw"].map((k, j) => [k, R.p[i][j]]))); });
     corda.g.visible = !!R.c && R.c.fr > 0.01; if (corda.g.visible) poe(corda, D.cliCorda, "corda", R.c); }
+  for (const m of moles) m.o.visible = false;
+  if (q.mole) { sapo.g.visible = lingua.g.visible = false; for (const [p, x, y, z, a, b, c2, w] of q.mole) { const m = moles[p]; m.o.visible = true; m.o.position.set(q.sapo.x + x, q.sapo.y + y, q.sapo.z + z); m.o.quaternion.set(a, b, c2, w); m.b.g.traverse((k) => k.isMesh && (k.material = mats[q.skin ?? 0])); } }
   if (q.blocos) { blocos.clear(); for (const [x, y, z, w, h, d, cor] of q.blocos) { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshLambertMaterial({ color: cor ?? 0x8a8a8a })); m.position.set(x + w / 2, y + h / 2, z + d / 2); blocos.add(m); } }
   fita.g.visible = !!q.fita; volta.g.visible = !!q.fita && !q.semVolta;
   if (q.fita) { // q.fita = { t (tick do golpe), longe, sobe, base }

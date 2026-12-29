@@ -45,7 +45,7 @@ function chao(dim, x, y, z, perto) {
   return null;
 }
 /** De 3,5 a 5 blocos dela, num leque de uns 70 graus na frente e sem nada tapando; sem lugar assim, qualquer lado serve. */
-function naFrente(p) {
+export function naFrente(p) {
   const l = p.location, dim = p.dimension, olho = p.getHeadLocation(), v = p.getViewDirection(), frente = Math.atan2(v.z, v.x);
   const coberta = !!tenta(() => dim.getBlockAbove(olho, { includePassableBlocks: false, maxDistance: 40 }));
   for (const livre of [false, true]) {
