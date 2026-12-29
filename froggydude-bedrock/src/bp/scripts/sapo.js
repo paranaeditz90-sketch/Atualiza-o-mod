@@ -699,8 +699,8 @@ export class Sapo {
       this.ataqueEm = this.idade + 5;
       return;
     }
-    if (!alto && chance(0.5)) this.comecaMarreta(a, 1.4);
-    else this.comecaComer(a, alto ? 1.6 : 1.2, true);
+    if (!alto && chance(0.5)) this.comecaMarreta(a);
+    else this.comecaComer(a, true);
   }
 
   // ---------------------------------------------------------------- a língua que ergue
@@ -775,7 +775,7 @@ export class Sapo {
     toca(this.dim, this.boca(), "froggydude.bite", { pitch: entre(0.9, 1.1) });
     if (!vivo(a)) return true;
     this.fim("TONGUE_CAPTURE");
-    if (chance(0.5)) this.comecaComer(a, 1, true);
+    if (chance(0.5)) this.comecaComer(a, true);
     return true;
   }
   cabe(p) {
@@ -831,7 +831,7 @@ export class Sapo {
       fere(this, a, 6);
       if (!vivo(a)) return;
       this.fim("SKY_DROP");
-      this.comecaMarreta(a, 1.8);
+      this.comecaMarreta(a);
     } else this.fim("SKY_DROP");
   }
 
@@ -853,18 +853,18 @@ export class Sapo {
   presaOk(a) {
     return vivo(a) && a === this.alvo && dist(a.location, this.e.location) <= 2.8 && (!ehJogador(a) || presoPor(a, this));
   }
-  comecaMarreta(a, tremor) {
+  comecaMarreta(a) {
     this.doLado(a, LONGE_SMASH);
     this.muda("SMASH");
     derruba(a, this, "smash");
-    treme(a, tremor, 18);
+    treme(a, 0.6, 4); // curta: o primeiro soco vem em 5 ticks, e tremida soma com tremida
     this.socos = 0;
     this.falou = false;
   }
   marreta() {
     const a = this.alvo, t = this.t;
     if (!this.presaOk(a)) return this.larga();
-    if (t >= SMASH) return this.comecaComer(a, 0.8, false); // esmagou: agora come vivo
+    if (t >= SMASH) return this.comecaComer(a, false); // esmagou: agora come vivo
     this.segue(a, LONGE_SMASH);
     if (t < 5) return;
     const soca = !((t - 5) % 5) && this.socos < 24;
@@ -875,15 +875,15 @@ export class Sapo {
     // 24 socos de 0,2: o Bedrock só deixa entrar um dano a cada 10 ticks, então um sim, um não, com o dobro
     if (this.socos % 2) this.bate(a, this.dano(0.4), true);
     fere(this, a, 5);
-    treme(a, 1.1, 4);
+    treme(a, 0.45, 4);
     if (!this.voz.falando) toca(this.dim, this.e.location, "froggydude.smash", { pitch: entre(0.8, 1.05) });
   }
-  comecaComer(a, tremor, fala) {
+  comecaComer(a, fala) {
     this.voz.tocando === "froggydude.smash_chant" && this.voz.para();
     this.doLado(a, LONGE_PIN);
     this.muda("PIN_HOLD");
     derruba(a, this, "pin");
-    treme(a, tremor, 18);
+    treme(a, 0.8, 18);
     this.ritmo(cl(0.95 + (this.raiva > 0 ? 0.3 : 0) + entre(0, 0.15), 0.8, 1.4));
     this.fase = 0;
     this.golpeT = -99;

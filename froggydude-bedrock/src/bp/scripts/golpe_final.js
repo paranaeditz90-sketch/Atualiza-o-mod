@@ -6,7 +6,7 @@ import { SONS } from "./gerado.js";
 import { cala, toca } from "./som.js";
 import { jato, jorra, poca } from "./sangue.js";
 import { dizCor, gore } from "./ajustes.js";
-import { prende, solta, treme } from "./presa.js";
+import { posa, prende, solta, treme } from "./presa.js";
 import { bateu, cl, dist, ehJogador, giro, rumo, soma, tenta, vezes, vida, vidaMax, vivo } from "./util.js";
 
 // ---------------------------------------------------------------- a tabela (entity/Finisher.java, em ticks)
@@ -99,10 +99,7 @@ export class Final {
     this.lados = this.escolheLados();
     this.segura(true);
     // quem desligou o gore vê ela se debatendo, mas inteira (e a tela de quem está na cena escurece nas partes feias)
-    for (const corta of [true, false]) {
-      const ve = world.getAllPlayers().filter((q) => !!gore(q).corta === corta);
-      if (ve.length) tenta(() => a.playAnimation(corta ? "animation.froggydude.vitima_final" : "animation.froggydude.vitima_inteira", { controller: "froggydude_vitima", blendOutTime: 0, stopExpression: "q.anim_time>16", players: ve }));
-    }
+    for (const corta of [true, false]) posa(a, corta ? "vitima_final" : "vitima_inteira", world.getAllPlayers().filter((q) => !!gore(q).corta === corta), 0);
     this.escuro = gore(a).corta ? [] : ESCURO;
     tenta(() => a.onScreenDisplay.setHudVisibility(HudVisibility.Hide));
     tenta(() => a.camera.fade({ fadeColor: { red: 0, green: 0, blue: 0 }, fadeTime: { fadeInTime: 0, holdTime: 0.05, fadeOutTime: 0.25 } }));

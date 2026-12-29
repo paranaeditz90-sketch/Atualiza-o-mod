@@ -9,6 +9,18 @@ const SOME = [HudElement.TouchControls, HudElement.PaperDoll, HudElement.ToolTip
 /** id do jogador -> { p, sapo } */
 const presos = new Map();
 
+/**
+ * Uma pose no corpo de quem foi pego, até a próxima (ou o `desfaz`). Nada de "para depois de N segundos": o q.anim_time da condição de
+ * parada conta desde que a pessoa entrou em 3ª pessoa, não desde o começo da pose (vídeo do LM, 29/12: trocou a visão aos 6,6 s e o corpo
+ * dele levantou aos 22,6 s, no meio da decapitação; a condição era "> 16"). A idade nunca é negativa: esta não para sozinha.
+ */
+export function posa(p, pose, players, blendOutTime = 0.1) {
+  if (players && !players.length) return;
+  tenta(() => p.playAnimation("animation.froggydude." + pose, { controller: "froggydude_vitima", blendOutTime, stopExpression: "q.life_time<0", ...(players ? { players } : {}) }));
+}
+/** De volta ao corpo normal (a pose de um quadro só entra no lugar da outra e acaba). */
+export const desfaz = (p) => tenta(() => p.playAnimation("animation.froggydude.vitima_solta", { controller: "froggydude_vitima", blendOutTime: 0.1 }));
+
 function trava(p, preso) {
   for (const t of TRAVA) tenta(() => p.inputPermissions.setPermissionCategory(t, !preso));
 }
@@ -30,18 +42,23 @@ export function derruba(p, sapo, cena) {
     tenta(() => p.addEffect("slowness", 200, { amplifier: 9, showParticles: false }));
     return;
   }
+  tenta(() => p.runCommand("camerashake stop @s")); // a tremida do pouso (ou da língua) somava com a da cena
   if (prende(p, sapo)) {
     tenta(() => p.onScreenDisplay.setHudVisibility(HudVisibility.Hide, SOME));
     tenta(() => p.teleport(p.location, { facingLocation: soma(sapo.e.location, { x: 0, y: 1, z: 0 }) }));
   }
-  tenta(() => p.playAnimation("animation.froggydude.vitima_deitada", { controller: "froggydude_vitima", blendOutTime: 0.1, stopExpression: "q.anim_time>14" }));
+  // quem está no chão não vê o próprio corpo (no Java é 1ª pessoa), esteja em que visão estiver; os outros veem
+  posa(p, "vitima_sumida", [p]);
+  posa(p, "vitima_deitada", world.getAllPlayers().filter((q) => q.id !== p.id));
   camera(p, sapo, cena);
 }
 
 /**
- * Quanto a câmera abaixa (graus) `s` ticks depois da pancada: a sacudida de dano do vanilla Java (até 14, some em 10
- * ticks) e, na marreta, o tranco do smashKick (5 graus, some em 3,5). Medido na gravação do Java: 31 -> ~15 -> 31.
+ * Quanto a câmera abaixa (graus) `s` ticks depois da pancada. Na mordida é a sacudida de dano do vanilla Java (até 14, some em 10
+ * ticks). A marreta do Java soma a ela o tranco do smashKick (5 graus, some em 3,5), mas lá são 4 socos por segundo: no celular do LM
+ * dava 3,9 graus por quadro contra 1,75 das mordidas ("tremendo demais", 29/12). Aqui os dois vão menores: mesma tremida das mordidas.
  */
+const SOCO = { sacode: 5 / 14, tranco: 2.5, lado: 0.6 };
 const sacode = (s) => (s < 10 ? 14 * Math.sin(Math.PI * (1 - s / 10) ** 4) : 0);
 const tranco = (s) => (s < 3.5 ? (1 - s / 3.5) ** 2 : 0);
 
@@ -58,8 +75,8 @@ export function camera(p, sapo, cena, s, lado = 1) {
   if (cena === "pin") x = (-Math.atan2(0.94 - alt, Math.max(0.3, Math.hypot(ele.x - eu.x, ele.z - eu.z) - 0.86)) * 180) / Math.PI;
   if (s !== undefined) {
     // a câmera leva 1 tick pra chegar: manda o valor do tick que vem
-    x += sacode(s + 1);
-    if (cena === "smash") (x += 5 * tranco(s + 1)), (y += lado * tranco(s + 1));
+    if (cena === "smash") (x += SOCO.sacode * sacode(s + 1) + SOCO.tranco * tranco(s + 1)), (y += lado * SOCO.lado * tranco(s + 1));
+    else x += sacode(s + 1);
   }
   const easeOptions = s === undefined ? { easeTime: 0.2, easeType: EasingType.OutCubic } : { easeTime: 0.05, easeType: EasingType.Linear };
   tenta(() => p.camera.setCamera("minecraft:free", { location: { x: eu.x, y: eu.y + alt, z: eu.z }, rotation: { x, y }, easeOptions }));
@@ -88,7 +105,7 @@ function livra(p) {
   tenta(() => p.onScreenDisplay.resetHudElementsVisibility());
   tenta(() => p.removeTag(TAG));
   tenta(() => p.camera.clear());
-  tenta(() => p.playAnimation("animation.froggydude.vitima_solta", { controller: "froggydude_vitima", blendOutTime: 0.1 }));
+  desfaz(p);
 }
 
 /** Ninguém fica travado por engano: morreu, saiu e voltou, o sapo sumiu, o mundo fechou no meio. */
@@ -120,7 +137,7 @@ export class Gancho {
       trava(alvo, true);
       tenta(() => alvo.onScreenDisplay.setHudVisibility(HudVisibility.Hide, SOME)); // e o botão de "descer do cavalo" junto
       tenta(() => alvo.inputPermissions.setPermissionCategory(Tecla.Camera, true)); // no ar ela olha em volta
-      tenta(() => alvo.playAnimation("animation.froggydude.vitima_erguida", { controller: "froggydude_vitima", blendOutTime: 0.1, stopExpression: "q.anim_time>6" }));
+      posa(alvo, "vitima_erguida");
     }
   }
   segura() {

@@ -2,7 +2,7 @@
 import { world, system, Difficulty } from "@minecraft/server";
 import { Sapo, mirando } from "./sapo.js";
 import { registra } from "./comandos.js";
-import { confere } from "./presa.js";
+import { confere, desfaz } from "./presa.js";
 import { cobra, naCena, temTotem } from "./golpe_final.js";
 import { aplica, esquece } from "./ajustes.js";
 import { aviso } from "./telas.js";
@@ -41,7 +41,7 @@ world.afterEvents.entityLoad.subscribe((ev) => {
 });
 
 world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
-  if (!initialSpawn) return;
+  if (!initialSpawn) return void desfaz(p); // renasceu: o corpo inteiro de volta, se a pose do golpe final ainda estava nele
   system.runTimeout(() => tenta(() => (aplica(p), aviso(p))), 60);
 });
 world.afterEvents.playerLeave.subscribe((ev) => esquece(ev.playerId));

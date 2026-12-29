@@ -1,5 +1,6 @@
 // As chamadas de jogador que a cena usa, SEM o "tenta" (que engole erro): se o jogo recusar uma, aparece aqui.
 import { EasingType, HudElement, HudVisibility, InputPermissionCategory as Tecla } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
 export async function CENA(c) {
   const p = c.p, l = p.location, prova = (n, f) => { try { f(); c.say("== ok " + n); } catch (e) { c.say("== RECUSOU " + n + ": " + e); } };
   const cam = (x, y, easeOptions) => p.camera.setCamera("minecraft:free", { location: { x: l.x, y: l.y + 0.42, z: l.z }, rotation: { x, y }, easeOptions });
@@ -11,7 +12,13 @@ export async function CENA(c) {
   prova("some o HUD", () => p.onScreenDisplay.setHudVisibility(HudVisibility.Hide, [HudElement.TouchControls, HudElement.PaperDoll, HudElement.ToolTips]));
   prova("volta o HUD", () => p.onScreenDisplay.resetHudElementsVisibility());
   for (const t of ["Movement", "Camera", "Jump", "Sneak", "Dismount"]) prova("trava " + t, () => (p.inputPermissions.setPermissionCategory(Tecla[t], false), p.inputPermissions.setPermissionCategory(Tecla[t], true)));
-  prova("deita", () => p.playAnimation("animation.froggydude.vitima_deitada", { controller: "froggydude_vitima", blendOutTime: 0.1, stopExpression: "q.anim_time>14" }));
+  const pose = (n) => () => p.playAnimation("animation.froggydude." + n, { controller: "froggydude_vitima", blendOutTime: 0.1, stopExpression: "q.life_time<0", players: [p] });
+  for (const n of ["vitima_sumida", "vitima_deitada", "vitima_erguida", "vitima_final", "vitima_inteira"]) prova(n, pose(n));
   prova("treme", () => { const r = p.runCommand("camerashake add @s 0.38 0.20 rotational"); if (!r.successCount) throw "0 jogadores"; });
+  prova("para de tremer", () => { const r = p.runCommand("camerashake stop @s"); if (!r.successCount) throw "0 jogadores"; });
   prova("camera solta", () => p.camera.clear());
+  prova("tela com desenho, 2 linhas e texto no fim", () => new ActionFormData().title({ translate: "a" }).body({ rawtext: [{ translate: "a" }, { text: "\n§eb" }] }).button({ rawtext: [{ text: "§l" }, { translate: "a" }, { text: "§r\n" }] }, "textures/ui/froggydude/gore_off").label({ rawtext: [{ translate: "a" }] }));
+  prova("/summon froggydude:froggydude", () => c.d.runCommand(`summon froggydude:froggydude ${l.x + 9} ${l.y} ${l.z}`));
+  p.kill();
+  prova("tira a pose de quem morreu", () => p.playAnimation("animation.froggydude.vitima_solta", { controller: "froggydude_vitima", blendOutTime: 0.1 }));
 }

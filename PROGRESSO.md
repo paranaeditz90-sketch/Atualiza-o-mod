@@ -25,7 +25,12 @@ some quando ela fecha. Por isso tudo que importa está anotado aqui ou nos `NOTE
   preso no barco, preso no lago, congelado de longe, te caçando logo depois de te devorar...). O que falta está numa tabela no LEIA.md de lá.
   **0.1.4 (pedido do LM 29/12):** o renascer com a língua (a física dos pedaços do Java rodando no servidor, comparado em vídeo com o Java) e
   as configurações (`/froggydude:config`: IA do mundo, gore e idioma de cada um). De quebra, a corrida ficou igual à do Java (reta, pega
-  velocidade em 5 ticks), e consertado o golpe final que começava cedo demais desde o 0.1.2 (com até 16 de vida em vez de 8). Achado no Java: 1 em cada 5 pedaços do renascer afunda no chão (`Piece.contact`); ainda não mexi lá, perguntar ao LM.
+  velocidade em 5 ticks), e consertado o golpe final que começava cedo demais desde o 0.1.2 (com até 16 de vida em vez de 8). **0.1.5 = V5:** o número da versão no nome e na descrição do
+  pacote (LM 29/12: na lista do jogo todas apareciam iguais). Toda versão nova sobe esse número.
+  **0.1.6 = V6 (testes do LM no celular, 29/12):** a câmera da marreta treme como nas mordidas (3,9 → ~2 graus por quadro); as telas
+  refeitas (o "Desligado" sumia: cinza no cinza), com a cara dele no ícone de cada nível; o corpo da vítima não levanta mais no meio da
+  decapitação (acontecia com quem estava em 3ª pessoa) e não fica na frente da câmera de quem apanha. **Falta o LM conferir no celular.**
+- **Java 0.7.119:** os pedaços do renascer e os cacos não afundam mais no chão (`Piece.contact`; o defeito apareceu fazendo o Bedrock).
 
 ## Agora (28/12): dragão com o sapo atrapalhando e a escopeta (0.7.117); depois, a atualização de Natal e o Bedrock
 

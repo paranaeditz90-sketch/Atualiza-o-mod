@@ -159,10 +159,14 @@ def animacoes(pivos):
     # quem ele pegou, no corpo do jogador: deitado de costas com os pés pra ele, e pendurado na língua se debatendo
     saida['animation.froggydude.vitima_deitada'] = {'loop': True, 'animation_length': 0.5, 'override_previous_animation': True, 'bones': {
         'head': {'rotation': [0, 0, 0]},
-        # quem está deitado não vê o próprio corpo (no Java é 1ª pessoa); e o corpo acompanha a cabeça, que é virada pra ele
-        'root': dict(zip(('rotation', 'position'), golpe_final.vira_junto((-90, 0, 0), (0, 2, -26))), scale='q.is_local_player?0:1'),
+        # o corpo acompanha a cabeça, que é virada pra ele
+        'root': dict(zip(('rotation', 'position'), golpe_final.vira_junto((-90, 0, 0), (0, 2, -26)))),
         'leftArm': {'rotation': ['-10+math.sin(q.anim_time*720)*14', 0, -38]}, 'rightArm': {'rotation': ['-10-math.sin(q.anim_time*720)*14', 0, 38]},
         'leftLeg': {'rotation': ['math.sin(q.anim_time*720+90)*10', 0, -7]}, 'rightLeg': {'rotation': ['-math.sin(q.anim_time*720+90)*10', 0, 7]}}}
+    # o mesmo, pra tela de quem está deitado: sem tamanho e embaixo do chão. (Era "q.is_local_player?0:1" na de cima, mas em 3ª pessoa
+    # o jogo responde 0 e a cabeça dela ficava na frente da câmera: vídeo do LM, 29/12)
+    saida['animation.froggydude.vitima_sumida'] = {'loop': True, 'animation_length': 0.5, 'override_previous_animation': True, 'bones': {
+        'root': {'position': [0, -80, 0], 'scale': 0}}}
     # erguida: os braços presos embaixo da volta e as pernas penduradas, como no Java (lá ela não se mexe enquanto está presa)
     saida['animation.froggydude.vitima_erguida'] = {'loop': True, 'animation_length': 1.0, 'override_previous_animation': True, 'bones': {
         'leftArm': {'rotation': [0, 0, 0]}, 'rightArm': {'rotation': [0, 0, 0]}, 'leftLeg': {'rotation': [0, 0, 0]}, 'rightLeg': {'rotation': [0, 0, 0]}}}
@@ -272,8 +276,11 @@ def textos():
     chaves = {n: [k for k, _ in v] for n, v in le.items()}
     if chaves['pt'] != chaves['en']:
         sys.exit(f"textos diferentes: {set(chaves['pt']) ^ set(chaves['en']) or 'a ordem'}")
-    fixo = [f"froggydude.{n}.{k[len('froggydude.'):]}={v}" for n in ('pt', 'en') for k, v in le[n] if k.startswith('froggydude.')]
-    return {lang: '\n'.join([f'{k}={v}' for k, v in le[n]] + fixo) + '\n' for lang, n in (('en_US', 'en'), ('pt_BR', 'pt'), ('pt_PT', 'pt'))}
+    # (LM 29/12) o V na lista de pacotes: o jogo guarda todas as versões instaladas, e sem ele todas apareciam iguais
+    def numero(t):
+        return t.replace('{V}', f'V{NUM[-1]}').replace('{VERSAO}', '.'.join(map(str, NUM)))
+    fixo = [f"froggydude.{n}.{k[len('froggydude.'):]}={numero(v)}" for n in ('pt', 'en') for k, v in le[n] if k.startswith('froggydude.')]
+    return {lang: '\n'.join([f'{k}={numero(v)}' for k, v in le[n]] + fixo) + '\n' for lang, n in (('en_US', 'en'), ('pt_BR', 'pt'), ('pt_PT', 'pt'))}
 
 
 # ------------------------------------------------------------------ montagem
@@ -353,17 +360,14 @@ def main():
           f'export const MISTO = {json.dumps(misto)};\n'
           # os pedaços do renascer: centro e meia-caixa, em px do modelo (o x espelhado, como no Java)
           f'export const PECAS = {json.dumps(pecas.medidas(m["minecraft:geometry"][0]))};\n')
-    grava(bp / 'manifest.json', {'format_version': 2, 'header': {'name': 'pack.name', 'description': 'pack.description', 'uuid': UUID['bp'],
+    grava(bp / 'manifest.json', {'format_version': 2, 'header': {'name': f'FroggyDude: In Your World (Bedrock) V{NUM[-1]}', 'description': 'pack.description', 'uuid': UUID['bp'],
           'version': NUM, 'min_engine_version': MOTOR}, 'modules': [{'type': 'data', 'uuid': UUID['dados'], 'version': NUM},
           {'type': 'script', 'language': 'javascript', 'entry': 'scripts/main.js', 'uuid': UUID['script'], 'version': NUM}],
           'dependencies': [{'uuid': UUID['rp'], 'version': NUM}, {'module_name': '@minecraft/server', 'version': API}, {'module_name': '@minecraft/server-ui', 'version': TELAS}],
           'metadata': {'authors': ['LMzolaOFC'], 'license': 'All Rights Reserved'}})
-    grava(rp / 'manifest.json', {'format_version': 2, 'header': {'name': 'pack.name', 'description': 'pack.description', 'uuid': UUID['rp'],
+    grava(rp / 'manifest.json', {'format_version': 2, 'header': {'name': f'FroggyDude: In Your World (Bedrock) V{NUM[-1]}', 'description': 'pack.description', 'uuid': UUID['rp'],
           'version': NUM, 'min_engine_version': MOTOR, 'pack_scope': 'world'}, 'modules': [{'type': 'resources', 'uuid': UUID['recursos'], 'version': NUM}],
           'metadata': {'authors': ['LMzolaOFC'], 'license': 'All Rights Reserved'}})
-    for a, b in (('flag_br', 'froggydude_br'), ('flag_us', 'froggydude_us')):
-        (rp / 'textures/ui').mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ASSETS / f'textures/gui/{a}.png', rp / f'textures/ui/{b}.png')
     for p in (bp, rp):
         for lang, t in textos().items():
             grava(p / f'texts/{lang}.lang', t)

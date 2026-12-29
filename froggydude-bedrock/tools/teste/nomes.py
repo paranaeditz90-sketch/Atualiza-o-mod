@@ -31,8 +31,10 @@ for l in textos:
 ruim += [f'texto só numa língua: {k}' for k in sorted(set(textos['pt_BR']) ^ set(textos['en_US']))]
 part = set(re.findall(r'spawnParticle\("([^"]+)"', js)); tem = {json.loads(p.read_text())['particle_effect']['description']['identifier'] for p in (R / 'src/rp/particles').glob('*.json')}
 ruim += [f'partícula que não existe: {n}' for n in sorted(part - tem)]
-anims = set(re.findall(r'playAnimation\("([^"]+)"', js)); A = set(json.loads((R / 'build/rp/animations/froggydude.animation.json').read_text())['animations'])
+anims = {n for n in re.findall(r'playAnimation\("([^"]+)"', js) if not n.endswith('.')} | {'animation.froggydude.' + n for a in re.findall(r'\bposa\(([^;]*)\);', js) for n in re.findall(r'"(vitima_[a-z]+)"', a)}; A = set(json.loads((R / 'build/rp/animations/froggydude.animation.json').read_text())['animations'])
 ruim += [f'animação de jogador que não existe: {n}' for n in sorted(anims - A)]
+# (LM 29/12) o relógio da condição de parada é o da visão de quem joga, não o da pose: o corpo levantou no meio da decapitação
+ruim += [f'pose que para pelo relógio errado: {n}' for n in re.findall(r'stopExpression: "([^"]*(?:anim_time|state_time)[^"]*)"', js)]
 props = set(re.findall(r'etProperty\("([^"]+)"', js)); E = json.loads((R / 'src/bp/entities/froggydude.json').read_text())['minecraft:entity']
 ruim += [f'propriedade que não existe: {n}' for n in sorted(props - {'froggydude:'} - {n for f in (R / 'build/bp/entities').glob('*.json') for n in json.loads(f.read_text())['minecraft:entity']['description'].get('properties', {})})]  # (o pedaço e a corda do renascer saem do build)
 print('\n'.join(ruim) or 'nomes: tudo que ele pede existe')

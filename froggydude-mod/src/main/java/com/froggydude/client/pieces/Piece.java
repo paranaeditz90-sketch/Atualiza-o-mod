@@ -39,6 +39,7 @@ final class Piece {
     /** Uma fresta de contato: encostado sem afundar ainda conta (atrito e repouso). */
     private static final double SKIN = 0.003D;
     private static final int MAX_CONTACTS = 64;
+    private static final int UP = 0, WEST = 1, EAST = 2, NORTH = 3, SOUTH = 4, DOWN = 5;
 
     // rascunhos (só a thread do cliente mexe)
     private static final Quaternionf QA = new Quaternionf(), QB = new Quaternionf();
@@ -47,6 +48,7 @@ final class Piece {
     private static final Vector3f VB = new Vector3f(), TT = new Vector3f(), P = new Vector3f(), L = new Vector3f();
     private static final Vector3f J = new Vector3f();
     private static final float[][] CONTACTS = new float[MAX_CONTACTS][7];
+    private static final BlockPos.MutableBlockPos NEAR = new BlockPos.MutableBlockPos();
 
     /** O que desenhar: as faces do caco, no espaço dele. */
     static final class Draw {
@@ -227,7 +229,9 @@ final class Piece {
     /**
      * O ponto p entrou num bloco? out = {px,py,pz, nx,ny,nz, profundidade}. A normal é
      * a face por onde ele entrou (onde estava antes do passo); se já estava dentro, a
-     * saída mais curta.
+     * saída mais curta. (v0.7.119) Só vale face que dá pro vazio: a quina perto da emenda
+     * de dois blocos era empurrada de lado, pra dentro do vizinho, perdia o apoio e o
+     * pedaço ia afundando no chão (1 em cada 5 do renascer, 1 em cada 7 cacos).
      */
     private static boolean contact(Level level, Vector3f p, float qx, float qy, float qz, float[] out) {
         // o bloco do ponto e o de baixo (quem está quase encostando no chão)
@@ -247,28 +251,36 @@ final class Piece {
                         || p.z <= minZ - SKIN || p.z >= maxZ + SKIN) {
                     continue;
                 }
-                float nx = 0, ny = 0, nz = 0;
+                // por qual face sai: primeiro uma das que ele acabou de atravessar; se já estava dentro, a saída mais
+                // curta (pra cima ganha empate)
+                int face = -1;
                 double depth = Double.MAX_VALUE;
-                // por qual face entrou
-                if (qy >= maxY - 1.0E-4D && maxY - p.y < depth) { depth = maxY - p.y; nx = 0; ny = 1; nz = 0; }
-                if (qy <= minY + 1.0E-4D && p.y - minY < depth) { depth = p.y - minY; nx = 0; ny = -1; nz = 0; }
-                if (qx <= minX + 1.0E-4D && p.x - minX < depth) { depth = p.x - minX; nx = -1; ny = 0; nz = 0; }
-                if (qx >= maxX - 1.0E-4D && maxX - p.x < depth) { depth = maxX - p.x; nx = 1; ny = 0; nz = 0; }
-                if (qz <= minZ + 1.0E-4D && p.z - minZ < depth) { depth = p.z - minZ; nx = 0; ny = 0; nz = -1; }
-                if (qz >= maxZ - 1.0E-4D && maxZ - p.z < depth) { depth = maxZ - p.z; nx = 0; ny = 0; nz = 1; }
-                if (depth == Double.MAX_VALUE) {
-                    // já estava dentro: a saída mais curta (pra cima ganha empate)
-                    double best = maxY - p.y;
-                    nx = 0;
-                    ny = 1;
-                    nz = 0;
-                    if (p.x - minX < best - 1.0E-4D) { best = p.x - minX; nx = -1; ny = 0; nz = 0; }
-                    if (maxX - p.x < best - 1.0E-4D) { best = maxX - p.x; nx = 1; ny = 0; nz = 0; }
-                    if (p.z - minZ < best - 1.0E-4D) { best = p.z - minZ; nx = 0; ny = 0; nz = -1; }
-                    if (maxZ - p.z < best - 1.0E-4D) { best = maxZ - p.z; nx = 0; ny = 0; nz = 1; }
-                    if (p.y - minY < best - 1.0E-4D) { best = p.y - minY; nx = 0; ny = -1; nz = 0; }
-                    depth = best;
+                for (int pass = 0; pass < 2 && face < 0; pass++) {
+                    for (int f = 0; f < 6; f++) {
+                        boolean came;
+                        double d;
+                        switch (f) {
+                            case UP -> { came = qy >= maxY - 1.0E-4D; d = maxY - p.y; }
+                            case WEST -> { came = qx <= minX + 1.0E-4D; d = p.x - minX; }
+                            case EAST -> { came = qx >= maxX - 1.0E-4D; d = maxX - p.x; }
+                            case NORTH -> { came = qz <= minZ + 1.0E-4D; d = p.z - minZ; }
+                            case SOUTH -> { came = qz >= maxZ - 1.0E-4D; d = maxZ - p.z; }
+                            default -> { came = qy <= minY + 1.0E-4D; d = p.y - minY; }
+                        }
+                        if (pass == 0 && !came || d >= depth - (pass == 1 ? 1.0E-4D : 0D)) continue;
+                        if (!open(level, p, f, minX, minY, minZ, maxX, maxY, maxZ)) continue;
+                        depth = d;
+                        face = f;
+                    }
                 }
+                if (face < 0) {
+                    // cercado por todo lado: pra cima
+                    face = UP;
+                    depth = maxY - p.y;
+                }
+                float nx = face == WEST ? -1 : face == EAST ? 1 : 0;
+                float ny = face == UP ? 1 : face == DOWN ? -1 : 0;
+                float nz = face == NORTH ? -1 : face == SOUTH ? 1 : 0;
                 out[0] = p.x;
                 out[1] = p.y;
                 out[2] = p.z;
@@ -280,6 +292,26 @@ final class Piece {
             }
         }
         return false;
+    }
+
+    /** Logo depois desta face é vazio? (senão é emenda com o bloco do lado, ou com a outra metade da escada) */
+    private static boolean open(Level level, Vector3f p, int face, double minX, double minY, double minZ,
+                                double maxX, double maxY, double maxZ) {
+        double x = face == WEST ? minX - SKIN : face == EAST ? maxX + SKIN : p.x;
+        double y = face == DOWN ? minY - SKIN : face == UP ? maxY + SKIN : p.y;
+        double z = face == NORTH ? minZ - SKIN : face == SOUTH ? maxZ + SKIN : p.z;
+        NEAR.set(x, y, z);
+        if (!level.isLoaded(NEAR)) return true;
+        BlockState state = level.getBlockState(NEAR);
+        if (state.isAir()) return true;
+        if (state.isCollisionShapeFullBlock(level, NEAR)) return false;
+        VoxelShape shape = state.getCollisionShape(level, NEAR);
+        if (shape.isEmpty()) return true;
+        double lx = x - NEAR.getX(), ly = y - NEAR.getY(), lz = z - NEAR.getZ();
+        for (AABB b : shape.toAabbs()) {
+            if (lx > b.minX && lx < b.maxX && ly > b.minY && ly < b.maxY && lz > b.minZ && lz < b.maxZ) return false;
+        }
+        return true;
     }
 
     /** Impulsos: não atravessar (com um quique pequeno) e atrito. */

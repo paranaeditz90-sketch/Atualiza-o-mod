@@ -1,4 +1,4 @@
-# Froggydude - v0.7.118: o Lookout3D sai do End depois de matar o dragão (sobre a v0.7.117)
+# Froggydude - v0.7.119: os pedaços não afundam mais no chão (sobre a v0.7.118)
 
 Mod para Minecraft 1.20.1 / Forge + GeckoLib. O plano completo, por partes,
 está em `../PLANO.md`.
@@ -13,7 +13,16 @@ está em `../PLANO.md`.
   em todos os mobs, o golpe final da zebra, a língua chata, o pulo foguete, e
   o anti-trapaça (com a invasão do 911) foi REMOVIDO inteiro.
 
-O que testar agora (v0.7.118):
+O que testar agora (v0.7.119):
+- **Os pedaços não afundam mais no chão** (achado fazendo a versão Bedrock; LM 29/12: "conserta no Java também"). Vale pro renascer com
+  a língua e pros cacos de quem ele mata. A quina de um pedaço perto da emenda de dois blocos era empurrada pra dentro do bloco vizinho
+  em vez de pra cima, perdia o apoio e ia afundando devagar.
+  - Medido no `Piece.java` de verdade, com 30 mil pedaços em chão plano, degrau, laje, caminho de terra, escada e parede: antes 4.509
+    afundavam (até meio bloco), agora 2 (menos de 10 cm). O peso é o mesmo.
+  - Pra ver: `/froggydude renascer` num gramado e olha os pedaços de perto antes de a língua puxar.
+- Protocolo de rede igual ao da 0.7.118.
+
+O que tinha pra testar na v0.7.118:
 - **O Lookout3D saía preso do End:** com o dragão morto, ele ficava pulando pra sempre num buraco do lado do portal de saída.
   As camas dele cavam o chão em volta, a borda do portal fica 2 blocos acima e o pulo sobe 1. Agora, se está mais baixo que o
   portal, ele põe um bloco embaixo dos pés e entra. Provado no mesmo mundo em que travou: saiu em 2 segundos.

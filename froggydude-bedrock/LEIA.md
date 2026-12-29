@@ -12,12 +12,17 @@ BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um j
                                                             # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
+node tools/teste/tremida.mjs                # quanto a câmera de quem apanha mexe: a marreta não pode passar das mordidas
+python3 tools/icones.py                     # só quando mudar um desenho das telas (precisa do Pillow)
 BDS=<servidor oficial> bash tools/teste/leitor.sh           # o jogo lê as animações? as 48 poses trocam? a conta da fita bate?
 python3 tools/teste/relogio.py                              # compara cada pose com a do Java, tick a tick
 python3 tools/teste/nomes.py                                # todo som, fala, pose e texto pedido existe? e o que nunca toca?
 python3 tools/teste/boca.py                                 # golpe final: o pedaço arrancado está mesmo na boca dele?
 THREE=<pasta do three> node tools/ver/ver.js <roteiro> <saida>   # desenha o pacote fora do jogo (prévia, não é o jogo)
 ```
+
+**Toda versão nova:** subir o último número em `src/versao.json` (0.1.5 = V5). O V sai sozinho no nome e na descrição do pacote (pedido do
+LM: o jogo guarda todas as versões instaladas e elas apareciam iguais na lista).
 
 Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2.6.0). Não precisa de experimento ligado.
 
@@ -50,8 +55,16 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 - **Os pedaços do renascer** são entidades paradas no lugar da cabeça: o lugar e o giro (quatérnio) vão em propriedades a cada tick, e o
   molang do cliente anda de um valor pro outro em 1/20 s (`tools/pecas.py`). Assim não depende de como o jogo alisa entidade teleportada.
   O `leitor.sh` faz o motor do jogo rodar essas contas e compara com uma versão à parte.
-- **Defeito do Java achado aqui** (ainda está lá, em `Piece.contact`): a quina de um pedaço perto da emenda de dois blocos é empurrada pra
+- **Defeito do Java achado aqui** (consertado lá também, na 0.7.119, em `Piece.contact`): a quina de um pedaço perto da emenda de dois blocos é empurrada pra
   dentro do vizinho, e 1 em cada 5 pedaços afunda uns 0,2 bloco no chão. Aqui só vale face que dá pro vazio: 0 em 6000.
+- **Pose no jogador não para por tempo:** na `stopExpression` do `playAnimation`, o `q.anim_time` é o relógio de outra animação dele, e conta
+  desde que a pessoa entrou em 3ª pessoa (vídeo do LM de 29/12: trocou a visão aos 6,6 s, o corpo levantou aos 22,6 s, a condição era
+  "> 16"). Usar `posa()` (presa.js), que só acaba com outra pose ou com o `desfaz()`. O `nomes.py` reprova a volta disso.
+- **`q.is_local_player` responde 0 em 3ª pessoa** com a câmera livre: pra esconder algo só de uma pessoa, usar o `players` do `playAnimation`.
+- **`is_summonable: false` proíbe o script também** (`spawnEntity`), não só o `/summon`: gancho, pedaço e corda têm que ficar liberados.
+- **Tremida soma com tremida** (`camerashake add`): o pouso + o bote + o soco davam 1,4 de força. O `derruba` para a anterior antes.
+- **Telas:** o botão é cinza-claro (#c6c6c6) e fica verde no toque, então texto de botão vai sem código de cor (o §7 sumia). Cabem 2 linhas de
+  uns 27 caracteres com ícone, e 172 pontos de altura sem rolar (cada botão tem 32). `label` só depois do último botão.
 - Cada jogador pode ver uma coisa diferente da mesma entidade: `setPropertyOverrideForEntity`, `spawnParticle` do jogador e
   `playAnimation` com `players`. É assim que o nível de gore é de cada um.
 - O jogador falso não abre tela, e `runCommand` de script passa por cima de permissão e trapaça: testar isso de verdade só no celular.

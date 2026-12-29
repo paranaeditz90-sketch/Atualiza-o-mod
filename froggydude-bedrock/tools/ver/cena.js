@@ -90,6 +90,7 @@ window.quadro = (q) => {
   if (q.fov) { cam.fov = q.fov; cam.updateProjectionMatrix(); }
   vit.g.visible = !!q.vit; if (q.vit) { vit.g.position.set(q.vit.x, q.vit.y, q.vit.z); vira(vit.g, q.vit.yaw); vit.pose([[AN(q.vit.anim), q.vit.t, 1]], q.vit); }
   cam.position.set(q.cam.x, q.cam.y, q.cam.z); if (q.cam.olha) cam.lookAt(q.cam.olha.x, q.cam.olha.y, q.cam.olha.z); else { const p = (q.cam.pitch * Math.PI) / 180, y = (q.cam.yaw * Math.PI) / 180; cam.lookAt(q.cam.x - Math.sin(y) * Math.cos(p), q.cam.y - Math.sin(p), q.cam.z + Math.cos(y) * Math.cos(p)); }
+  if (q.cam.roll) cam.rotateZ((q.cam.roll * Math.PI) / 180);
   r.render(c, cam); return r.domElement.toDataURL("image/jpeg", 0.9);
 };
 window.pronto = true;
