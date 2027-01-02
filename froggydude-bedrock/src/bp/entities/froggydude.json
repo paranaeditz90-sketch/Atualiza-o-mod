@@ -38,7 +38,9 @@
         },
         "minecraft:behavior.melee_box_attack": {"priority": 2, "track_target": true, "speed_multiplier": 1.0, "cooldown_time": 1.0}
       },
-      "froggydude:cena": {}
+      "froggydude:cena": {},
+      "froggydude:voa": {"minecraft:physics": {"has_gravity": false, "has_collision": false}},
+      "froggydude:pousa": {"minecraft:physics": {"has_gravity": true, "has_collision": true}}
     },
     "components": {
       "minecraft:type_family": {"family": ["froggydude", "monster", "mob"]},
@@ -63,6 +65,8 @@
       "froggydude:livre": {"remove": {"component_groups": ["froggydude:caca", "froggydude:cena"]}, "add": {"component_groups": ["froggydude:livre"]}},
       "froggydude:caca": {"remove": {"component_groups": ["froggydude:livre", "froggydude:cena"]}, "add": {"component_groups": ["froggydude:caca"]}},
       "froggydude:cena": {"remove": {"component_groups": ["froggydude:livre", "froggydude:caca"]}, "add": {"component_groups": ["froggydude:cena"]}},
+      "froggydude:voa": {"remove": {"component_groups": ["froggydude:pousa"]}, "add": {"component_groups": ["froggydude:voa"]}},
+      "froggydude:pousa": {"remove": {"component_groups": ["froggydude:voa"]}, "add": {"component_groups": ["froggydude:pousa"]}},
       "froggydude:sumir": {"add": {"component_groups": ["froggydude:cena"]}}
     }
   }

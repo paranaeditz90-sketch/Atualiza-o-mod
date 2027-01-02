@@ -239,6 +239,9 @@ def modelos():
 
 # ------------------------------------------------------------------ sons
 
+# estes acompanham a pessoa (ClientboundSoundEntityPacket nela): correndo, não ficam pra trás
+NA_CABECA = {'froggydude.sky_prophecy', 'froggydude.sky_scream'}
+
 def sons(rp):
     """Os sons da voz com os mesmos nomes do Java; 'max_distance' = o alcance de lá (volume acima de 1 = mais longe)."""
     defs, misto = {}, {}
@@ -268,6 +271,9 @@ def sons(rp):
         if jogo:  # mistura com som do Minecraft (a mordida): a voz vai à parte, com a chance dela
             misto[nome] = round(sum(x['weight'] for x in lista) / (jogo + sum(x['weight'] for x in lista)), 3)
             nome += '.voz'
+        if nome in NA_CABECA:
+            for x in lista:
+                x['is3D'] = False
         defs[nome] = {'category': 'hostile', 'min_distance': 3.0, 'max_distance': float(max(longe, 40 if fala else longe)), 'sounds': lista}
     for c in usados:
         dst = rp / 'sounds/froggydude' / (c + '.ogg')

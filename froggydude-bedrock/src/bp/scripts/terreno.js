@@ -21,6 +21,15 @@ export function arrebenta(sapo) {
   quebra(sapo, v);
 }
 
+/**
+ * Bloco que ele quebra: dureza de 0 a 3, sem nada guardado dentro e sem ser água (SkyRage.crash). O Bedrock não diz a dureza: esta é a lista
+ * dos que passam de 3.
+ */
+const DURO = /(bedrock|obsidian|barrier|command_block|structure_|jigsaw|portal|deepslate|_block$|ancient_debris|anvil|enchanting_table|respawn_anchor|iron_(bars|door|trapdoor)|copper(?!_ore)|:bell$|cauldron|hopper|furnace|smoker|spawner|vault|lodestone|grindstone|stonecutter|(:|soul_)lantern$|chain$|dragon_egg|heavy_core|:allow$|:deny$|:web$)/;
+const MACIO = /(^|:)(hay_block|slime|snow|clay|magma|honey_block|honeycomb_block|mud|grass_block|moss_block|dripstone_block|.*_mushroom_block|melon_block|.*wart_block|bone_block|quartz_block|lapis_block|raw_.*|amethyst_block|.*coral.*_block|dried_kelp_block|resin_block|sponge|packed_mud)$/;
+const GUARDA = /(chest|barrel|shulker_box|_sign|sign$|_bed$|^minecraft:bed$|beacon|banner|skull|head$|campfire|lectern|jukebox|dispenser|dropper|crafter|beehive|bee_nest|brewing|conduit|decorated_pot|sculk_(sensor|shrieker|catalyst)|calibrated|suspicious|flower_pot|frame|bookshelf$)/;
+export const fragil = (b) => !!b && !b.isAir && !b.isLiquid && !GUARDA.test(b.typeId) && (MACIO.test(b.typeId) || !DURO.test(b.typeId));
+
 // ---------------------------------------------------------------- nadar
 
 const agua = (dim, p, y) => /water/.test(tenta(() => dim.getBlock({ x: Math.floor(p.x), y: Math.floor(p.y + y), z: Math.floor(p.z) })?.typeId) ?? "");

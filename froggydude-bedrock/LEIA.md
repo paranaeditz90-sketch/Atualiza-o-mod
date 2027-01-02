@@ -11,7 +11,9 @@ BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um j
                                                             # bugs1-3, salva1 e 2, salva3 e 4, velho, longe, portas, agua, barco, regras, limite, adapta,
                                                             # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config,
                                                             # braco, braco2, entrada, sangue, luz, cabeca, mole, fimraiva, custo, golpes10,
-                                                            # fuga, fuga2, fuga3, amarelos, bagunca; VIRGEM=1 = mundo que nunca teve ele)
+                                                            # fuga, fuga2, fuga3, amarelos, bagunca,
+                                                            # raivaceu, raivaceu2, raivaceu3, raiva2, raiva2b, raiva2c, acertos, salva5 e 6; VIRGEM=1 = mundo que nunca teve ele;
+                                                            # TROCA=<sed> = muda uma conta nos scripts da rodada: raivaceu3, raiva2b e raiva2c dizem qual)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
 node tools/teste/tela.mjs                   # o sangue na tela: todo código mandado existe no ui/hud_screen.json? some sozinho?
@@ -105,6 +107,12 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
   toda cena começa pondo no Alto.
 - `tenta()` engole erro: chamada nova de câmera, HUD ou trava entra também na cena `camera`, que chama sem ele.
 
+- **Tirar o peso e a batida nos blocos de um mob:** grupo de componentes com `minecraft:physics` `has_gravity` e `has_collision` falsos
+  (`froggydude:voa`); pra voltar, outro grupo com os dois verdadeiros (só tirar o primeiro não garante). Subindo ele vai por velocidade, o que
+  falta até o lugar certo a cada tick; no mergulho, por teleporte (no Java também: `setSnap`).
+- **No Java a disparada da raiva 2 e o cansaço não mudam a velocidade da caçada:** eles mexem no atributo, e o `chaseSpeed` divide por ele. Aqui
+  também não (até o 0.1.11 o cansaço durava 10 s, deixava ele 40% mais lento e sem bater; lá são 3 s, na mesma velocidade e batendo).
+
 ## Partes
 1. **O sapo (feita; o LM viu no celular: vivo, a marreta funciona).** Anda, vê, caça de quatro, escala, nada, abre e arromba porta,
    tira ela do barco, 7 golpes, marreta e comer vivo, fase 2, banquete e mortal, a resistência dele, falas na ordem, sangue, skins.
@@ -129,6 +137,12 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
    ribbits subindo e a fase 2 com a vida cheia, `/froggydude irritar`). Contra isso (`scripts/fuga.js`): com 3 corações e ele a 10 blocos, 4 s de
    velocidade com as bordas da tela pulsando (`/froggydude adrenalina`), e carne largada no chão, que ele para pra comer (3 a 5 s, de novo só em
    30 s). Diferença do Java: lá a armadura também gasta mais; aqui gasta o normal.
+   **A raiva do céu e a raiva 2 (0.1.12):** morreu de verdade (sem renascer), 30% das vezes ele sobe girando 32 blocos enquanto profetiza, avisa,
+   e mergulha em quem matou. Parado, a pessoa morre; desviando quando ele trava a mira (uns 30 blocos antes), ele abre uma cratera e fica 4 s
+   tonto, a única hora em que apanha (`scripts/raiva_ceu.js`, `/froggydude ceu`). Com a raiva em 95% (`scripts/vontades.js`: sobe apanhando e
+   quando a presa escapa) ele trava 14,6 s, a tela diz "FUJA! AGORA!", e no fim pula reto em quem ficou a até 12 blocos ou dispara atrás de
+   quem fugiu (`scripts/raiva2.js`, `/froggydude raiva2`; `/froggydude vontades` e `/froggydude:vontade raiva 100` mostram e mudam).
+   **Diferença do Java:** o aviso do canto da tela sai em cima da barra de itens, e não tem borrão.
 3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
    do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
    aparece na primeira vez de cada um em cada mundo.
@@ -138,14 +152,13 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 | Mín a Máx | alcance (0,55 a 1,5), tempo entre golpes (1,7 a 0,62), quanto prevê, velocidade, dano (0,75 a 1,2); arrombar e cortar caminho do Médio pra cima; ziguezague contra arco e cortar caminho de quem pula do Extra pra cima |
 | Real | Máx + sabe onde a pessoa está atrás da parede, "I see you" chegando por trás, sem pulo do céu, transformado só corre e morde. Faltam: fugir pra se curar, tocaia no teto, massacre da vila, atravessar lava |
 
-## O que falta (caça de 28/12, refeita em 29/12 arquivo por arquivo contra o Java)
+## O que falta (caça de 28/12, refeita em 02/01 arquivo por arquivo contra o Java)
 No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se nota pro que menos se nota:
 
 | Falta | O que é | Já pronto no pacote |
 |---|---|---|
 | Beco sem saída | a cena de quem se enfiou num lugar sem saída (`NoEscape`) | nada |
 | Mancha de sangue na skin | onde o golpe pegou, em quem apanha e nele | nada (o jogo não deixa pintar a skin de um jogador; dá pra tentar com um item no corpo) |
-| Raiva do céu e raiva 2 | 30% ao morrer ele sobe e mergulha; "FUJA! AGORA!" | poses sky_*, rage*, sons |
 | Faro e procura | segue o rastro, "I smell you", procura onde tu sumiu | falas SMELL, SEARCH, FOUND |
 | Susto e emboscada | aparece do nada (40%), espera na floresta | sons ambush_* |
 | Pôr e comer bloco | torre, ponte, come a parede de quem se trancou | pose feed |

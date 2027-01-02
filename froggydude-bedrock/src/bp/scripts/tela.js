@@ -55,6 +55,8 @@ function batida(t, p, agora) {
   const f = ((agora - u.em) % u.cada) / u.cada;
   return (f < 0.25 ? f / 0.25 : 1 - (f - 0.25) / 0.75) * Math.min(1, (u.ate - agora) / 12);
 }
+/** A raiva do céu (client/SkyRageClient): ele na cara dela, e a tela enche de vermelho em `dura` ticks. Em qualquer nível, como lá. */
+export const tinge = (p, dura) => void (tela(p).enche = { t: 0, dura, ate: dura + 50 });
 /** Começou (ou acabou) uma cena com a câmera de fora: limpa e não respinga nada até ela acabar. */
 export function filmando(p, sim) {
   if (sim) fora.add(p.id);
@@ -63,7 +65,7 @@ export function filmando(p, sim) {
 }
 export function limpa(p) {
   const t = telas.get(p.id);
-  if (t) (t.l = []), (t.v = t.segura = 0);
+  if (t) (t.l = []), (t.v = t.segura = 0), (t.enche = undefined);
 }
 export const saiu = (id) => (telas.delete(id), fora.delete(id));
 
@@ -80,7 +82,7 @@ export function pinta(agora, chuva) {
     const v = vida(p), baixa = v > 0 && v <= POUCA && pode(p);
     if (!baixa && !telas.has(p.id)) continue;
     const t = tela(p), g = indiceGore(p), agua = tenta(() => p.isInWater && /water/.test(p.dimension.getBlock(p.getHeadLocation())?.typeId ?? ""), false);
-    if (g < MEDIO) limpa(p);
+    if (g < MEDIO && !t.enche) limpa(p);
     // quase morrendo: o vermelho sobe aos poucos, mais forte quanto menos vida sobra; com mais de 1 coração vai sumindo
     const alvo = baixa ? 0.3 + 0.6 * (1 - v / POUCA) : 0;
     if (t.v < alvo) (t.v = Math.min(alvo, t.v + 0.015 * PULA)), (t.segura = Math.max(t.segura, 10));
@@ -88,6 +90,9 @@ export function pinta(agora, chuva) {
     else t.v *= (v > POUCA ? 0.95 : g === EXTREMO ? 0.997 : 0.985) ** PULA;
     if (agua) t.v *= 0.9 ** PULA;
     if (t.v < 0.03) t.v = 0;
+    const c = t.enche;
+    if (c && (c.t += PULA) < c.ate) t.v = Math.max(t.v, Math.min(1, c.t / c.dura));
+    else if (c) (t.enche = undefined), (t.v = Math.min(t.v, 0.3));
     const anda = PULA * (agua ? 12 : t.l.length && chuva(p) ? 2 : 1); // a água lava, a chuva ajuda
     for (const r of t.l) r.idade += anda;
     t.l = t.l.filter((r) => r.idade < r.vida);

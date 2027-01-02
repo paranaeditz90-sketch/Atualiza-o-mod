@@ -7,6 +7,7 @@ import { naFrente, vaiEntrar } from "./entrada.js";
 import { dispara } from "./fuga.js";
 import { mostra as mostraTela } from "./tela.js";
 import { configura, manda } from "./telas.js";
+import { VONTADES } from "./vontades.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
 
 const ok = { status: CustomCommandStatus.Success };
@@ -118,6 +119,26 @@ export function registra(reg, sapos) {
   };
   acoes.renascer = acoes.revive = despedaca(false);
   acoes.explodir = acoes.explode = despedaca(true);
+  // teste: a raiva do céu (ele sobe e mergulha em ti) e a raiva 2 ("FUJA! AGORA!")
+  acoes.ceu = acoes.sky = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.serve(p)) return diz(p, "survival_only");
+    diz(p, s.ceuJa(p) ? "cmd.skyrage" : "cmd.skyrage_no");
+  };
+  acoes.raiva2 = acoes.rage2 = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    if (!s.serve(p)) return diz(p, "survival_only");
+    if (!s.livreAgora) return diz(p, "busy");
+    s.pedeRaiva2 = p;
+    diz(p, "cmd.rage2");
+  };
+  acoes.vontades = acoes.drives = (p) => {
+    const v = sapos.values().next().value?.vontades;
+    if (!v) return diz(p, "none");
+    diz(p, "cmd.drives", ...[v.fome, v.raiva, v.tedio].map((x) => Math.round(x * 100) + "%"));
+  };
   acoes.config = configura;
   acoes.remove = acoes.remover;
   acoes.phase2 = acoes.fase2;
@@ -160,6 +181,19 @@ export function registra(reg, sapos) {
     mudaIdioma(p, v);
     diz(p, "lang.changed", texto(p, "lang." + v));
   }, ...IDIOMAS);
+  // testar as vontades: /froggydude:vontade raiva 100
+  reg.registerEnum("froggydude:qual", Object.keys(VONTADES));
+  reg.registerCommand(
+    { name: "froggydude:vontade", description: "FroggyDude: drives (test)", permissionLevel: CommandPermissionLevel.GameDirectors, cheatsRequired: true, mandatoryParameters: [{ name: "froggydude:qual", type: CustomCommandParamType.Enum }, { name: "valor", type: CustomCommandParamType.Integer }] },
+    (origem, qual, valor) => {
+      system.run(() => {
+        const v = sapos.values().next().value?.vontades, p = origem.sourceEntity;
+        if (v) v[VONTADES[qual]] = Math.max(0, Math.min(1, valor / 100));
+        if (p?.sendMessage) v ? acoes.vontades(p) : diz(p, "none");
+      });
+      return ok;
+    },
+  );
   // testar um golpe: o próximo ataque dele é esse
   reg.registerEnum("froggydude:golpe", [...GOLPES, "ARM_RIP"].map((g) => g.toLowerCase()));
   reg.registerCommand(

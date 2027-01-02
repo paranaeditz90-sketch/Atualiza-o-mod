@@ -15,7 +15,7 @@ world.afterEvents.worldLoad.subscribe(async () => {
   await esp(60);
   for (let x = -64; x < 80; x += 32) { d.runCommand(`fill ${x} 120 -32 ${x + 31} 120 31 stone`); d.runCommand(`fill ${x} 121 -32 ${x + 31} 128 31 air`); }
   await esp(20);
-  globalThis.ANTES = d.getEntities().filter((e) => /^froggydude:/.test(e.typeId)).map((e) => `${e.typeId.slice(11)}${e.typeId.endsWith("froggydude") ? ` pose ${NOME[e.getProperty("froggydude:anim")]} pecas ${e.getProperty("froggydude:pecas")} vida ${e.getComponent("health").currentValue}` : ""}`).join(", ") || "nenhuma entidade nossa";
+  globalThis.ANTES = d.getEntities().filter((e) => /^froggydude:/.test(e.typeId)).map((e) => `${e.typeId.slice(11)}${e.typeId.endsWith("froggydude") ? ` pose ${NOME[e.getProperty("froggydude:anim")]} pecas ${e.getProperty("froggydude:pecas")} vida ${e.getComponent("health").currentValue} y ${f(e.location.y)}` : ""}`).join(", ") || "nenhuma entidade nossa";
   d.runCommand("kill @e[type=!player]"); await esp(5);
   const p = spawnSimulatedPlayer({ dimension: d, x: 0.5, y: 121, z: 0.5 }, "Falso", GameMode.Survival);
   p.commandPermissionLevel = 2; p.runCommand("froggydude:ia alto"); await esp(2); p.commandPermissionLevel = 0; // a IA fica salva no mundo: toda cena começa no padrão

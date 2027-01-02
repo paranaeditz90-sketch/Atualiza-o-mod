@@ -31,23 +31,42 @@ const DO_JOGO = {
   "froggydude.contort": [["mob.warden.agitated", 0.8, 48]],
   "froggydude.scream": [["mob.warden.roar", 1.3, 64]],
   "froggydude.sky_drop": [["mob.ravager.roar", 1.2, 48]],
+  "froggydude.sky_prophecy": [["ambient.cave", 0.7, 64]],
+  "froggydude.sky_scream": [["mob.ravager.roar", 1.3, 128]],
+  "froggydude.estouro": [["random.explode", 1, 48]],
+  "froggydude.rage2": [["mob.endermen.scream", 0.75, 64]],
+  "froggydude.contort_grunt": [["mob.frog.hurt", 0.55, 24]],
+  "froggydude.ambient": [["mob.frog.ambient", 0.55, 16]],
+  "froggydude.eat": [["mob.frog.eat", 0.7, 16]],
+  "froggydude.pin": [["mob.ravager.roar", 1.3, 16]],
+  "froggydude.pain": [["mob.ravager.hurt", 1.3, 16]],
+  "froggydude.frenzy_run": [["mob.ravager.roar", 1.25, 48]],
+  "froggydude.intro_howl": [["mob.hoglin.howl", 0.7, 64]],
 };
 
+/** O som de verdade desse nome: [id, tom, alcance]; o do Minecraft, se a voz não está no pacote. */
+function acha(nome, pitch) {
+  if (MISTO[nome] && Math.random() < MISTO[nome]) nome += ".voz";
+  if (SONS[nome] !== undefined) return [nome, pitch, SONS[nome]];
+  if (!DO_JOGO[nome]) return;
+  const [id, t, longe] = sorteia(DO_JOGO[nome]);
+  return [id, pitch * t, longe];
+}
 /** Toca pra cada jogador que ouve daquele lugar (o alcance é o do som no Java). */
 export function toca(dim, onde, nome, { volume = 1, pitch = 1 } = {}) {
-  if (MISTO[nome] && Math.random() < MISTO[nome]) nome += ".voz";
-  let id = nome, longe = SONS[nome], tom = pitch;
-  if (longe === undefined) {
-    const op = DO_JOGO[nome];
-    if (!op) return;
-    let t;
-    [id, t, longe] = sorteia(op);
-    tom = pitch * t;
-  }
+  const som = acha(nome, pitch);
+  if (!som) return;
+  const [id, tom, longe] = som;
   for (const p of tenta(() => dim.getPlayers(), []) ?? []) {
     if (dist(p.location, onde) <= longe) tenta(() => p.playSound(id, { location: onde, volume, pitch: tom }));
   }
 }
+/** Só pra essa pessoa, sem lugar (acompanha ela). */
+export function tocaPra(p, nome, { volume = 1, pitch = 1 } = {}) {
+  const som = acha(nome, pitch);
+  if (som) tenta(() => p.playSound(som[0], { volume, pitch: som[1] }));
+}
+export const calaPra = (p, nome) => [nome, ...(DO_JOGO[nome] ?? []).map((x) => x[0])].forEach((n) => tenta(() => p.runCommand(`stopsound @s ${n}`)));
 export function cala(nome) {
   for (const p of world.getAllPlayers()) tenta(() => p.runCommand(`stopsound @s ${nome}`));
 }
