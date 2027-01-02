@@ -34,7 +34,7 @@ world.afterEvents.worldLoad.subscribe(async () => {
       ult = a;
     } catch (e) { say("obs: " + e); }
   }, 1);
-  const nasce = (x, z = 0.5) => { for (const e of d.getEntities({ type: "froggydude:froggydude" })) e.remove(); sapo = d.spawnEntity("froggydude:froggydude", { x, y: 121, z }); };
+  const nasce = (x, z = 0.5) => { for (const e of d.getEntities({ type: "froggydude:froggydude" })) e.remove(); sapo = d.spawnEntity("froggydude:froggydude", { x, y: 121, z }); const q = p.location; sapo.setRotation({ x: 0, y: (Math.atan2(x - q.x, q.z - z) * 180) / Math.PI }); }; // (já olhando pra ela: de costas ele ia pelo cheiro)
   const volta = () => { try { if (p.getComponent("health").currentValue <= 0 || morto) { p.respawn(); morto = false; } p.teleport({ x: 0.5, y: 121, z: 0.5 }); cura(); } catch (e) { say("volta " + e); } };
   for (let i = 0; i < 40; i++) { if ([-40, 0.5, 20, 45].every((x) => { try { return !!d.getBlock({ x, y: 120, z: 3 }); } catch { return false; } })) break; await esp(5); }
   // o que outra cena deixou (piscina, abismo, parede), agora que o mapa carregou: o mundo de teste fica salvo

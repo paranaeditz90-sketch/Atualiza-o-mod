@@ -8,6 +8,7 @@ import { dispara } from "./fuga.js";
 import { mostra as mostraTela } from "./tela.js";
 import { configura, manda } from "./telas.js";
 import { VONTADES } from "./vontades.js";
+import * as cacada from "./cacada.js";
 import { dist, entre, tenta, vida, vidaMax } from "./util.js";
 
 const ok = { status: CustomCommandStatus.Success };
@@ -50,6 +51,7 @@ export function registra(reg, sapos) {
         s.acaba();
         s.e.remove();
       }
+      cacada.esquece();
       diz(p, "removed");
     },
     fase2: (p) => {
@@ -138,6 +140,12 @@ export function registra(reg, sapos) {
     const v = sapos.values().next().value?.vontades;
     if (!v) return diz(p, "none");
     diz(p, "cmd.drives", ...[v.fome, v.raiva, v.tedio].map((x) => Math.round(x * 100) + "%"));
+  };
+  // o que ele está pensando (pra entender por que ele fez uma coisa)
+  acoes.pensamento = acoes.thought = (p) => {
+    const s = sapos.values().next().value;
+    if (!s) return diz(p, "none");
+    diz(p, "cmd.thought", s.mente.descreve());
   };
   acoes.config = configura;
   acoes.remove = acoes.remover;

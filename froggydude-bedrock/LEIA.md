@@ -12,8 +12,9 @@ BDS=<servidor oficial> bash tools/teste/roda.sh golpes 60   # sem tela, com um j
                                                             # renasce, renasce2, ia, ia2, ia3, real, real2, veloc, config,
                                                             # braco, braco2, entrada, sangue, luz, cabeca, mole, fimraiva, custo, golpes10,
                                                             # fuga, fuga2, fuga3, amarelos, bagunca,
-                                                            # raivaceu, raivaceu2, raivaceu3, raiva2, raiva2b, raiva2c, acertos, salva5 e 6; VIRGEM=1 = mundo que nunca teve ele;
-                                                            # TROCA=<sed> = muda uma conta nos scripts da rodada: raivaceu3, raiva2b e raiva2c dizem qual)
+                                                            # raivaceu, raivaceu2, raivaceu3, raiva2, raiva2b, raiva2c, acertos, salva5 e 6,
+                                                            # faro, olhos, visao, ouvido, palpite, reflexo, longe2; VIRGEM=1 = mundo que nunca teve ele;
+                                                            # TROCA=<sed> = muda uma conta nos scripts da rodada: a própria cena diz qual, na 2ª linha)
 python3 tools/teste/renasce.py              # depois da cena renasce: a física dos pedaços, tick a tick
 node tools/teste/telas.mjs                  # clica nas telas de configuração com um jogo de mentira
 node tools/teste/tela.mjs                   # o sangue na tela: todo código mandado existe no ui/hud_screen.json? some sozinho?
@@ -113,6 +114,10 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 - **No Java a disparada da raiva 2 e o cansaço não mudam a velocidade da caçada:** eles mexem no atributo, e o `chaseSpeed` divide por ele. Aqui
   também não (até o 0.1.11 o cansaço durava 10 s, deixava ele 40% mais lento e sem bater; lá são 3 s, na mesma velocidade e batendo).
 
+- **Visão:** `getBlockFromRay` com `excludeTypes` deixa ver por vidro e grade (cena `visao`). Em chunk não carregado ele não acusa nada: conta como "vê".
+- **Trocar de dimensão por script** (`teleport` com `dimension`) mantém a mesma entidade e o mesmo cérebro (cena `longe2`).
+- **O jogador falso mexe em porta e baú sem disparar o `playerInteractWithBlock`**: esses dois barulhos só dá pra ver no celular.
+
 ## Partes
 1. **O sapo (feita; o LM viu no celular: vivo, a marreta funciona).** Anda, vê, caça de quatro, escala, nada, abre e arromba porta,
    tira ela do barco, 7 golpes, marreta e comer vivo, fase 2, banquete e mortal, a resistência dele, falas na ordem, sangue, skins.
@@ -143,6 +148,12 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
    quando a presa escapa) ele trava 14,6 s, a tela diz "FUJA! AGORA!", e no fim pula reto em quem ficou a até 12 blocos ou dispara atrás de
    quem fugiu (`scripts/raiva2.js`, `/froggydude raiva2`; `/froggydude vontades` e `/froggydude:vontade raiva 100` mostram e mudam).
    **Diferença do Java:** o aviso do canto da tela sai em cima da barra de itens, e não tem borrão.
+   **Os sentidos e a caçada que não acaba (0.1.13):** ele só sabe o que viu, ouviu ou farejou (`scripts/mente.js`, `ouvido.js`, `faro.js`). Vê num cone
+   de 65 graus, até 96 blocos de dia, bem menos no escuro e com a pessoa agachada. Ouve passo (9 blocos; agachada, nada), porta, baú, bloco quebrado (18),
+   flecha. Sumiu da vista por 3 s, ele segue o rastro de até 1 minuto (agachada ou na chuva, metade; na água não fica), varre em volta onde acabou, e
+   sem cheiro vai pelo palpite de onde a pessoa pode estar, até desistir em 45 s (`rastro.js`). Longe demais (72 blocos, ou outra dimensão) por 1 a 3
+   minutos, reaparece escondido a 28 a 44 blocos; empacado 45 s, sai e volta pelas costas a 10 a 18 (`cacada.js`), nunca com alguém olhando. Quem vem pra
+   cima leva o bote antes, e quem ele cola atrás leva o bote em 8 ticks. `/froggydude pensamento` diz o que ele está pensando.
 3. **Configurações (0.1.4):** `/froggydude:config` (sem trapaças) abre as abas IA, Gore e Idioma. Gore e idioma são de cada jogador, a IA é
    do mundo e só o dono muda. Atalhos: `/froggydude:ia extra`, `/froggydude:gore leve`, `/froggydude:idioma pt`. O aviso de violência
    aparece na primeira vez de cada um em cada mundo.
@@ -150,7 +161,7 @@ Precisa do Minecraft Bedrock **1.26.10** ou mais novo (API `@minecraft/server` 2
 | IA | O que muda no Bedrock (números do `AiLevel.java`) |
 |---|---|
 | Mín a Máx | alcance (0,55 a 1,5), tempo entre golpes (1,7 a 0,62), quanto prevê, velocidade, dano (0,75 a 1,2); arrombar e cortar caminho do Médio pra cima; ziguezague contra arco e cortar caminho de quem pula do Extra pra cima |
-| Real | Máx + sabe onde a pessoa está atrás da parede, "I see you" chegando por trás, sem pulo do céu, transformado só corre e morde. Faltam: fugir pra se curar, tocaia no teto, massacre da vila, atravessar lava |
+| Real | Máx + fala quando acha um rastro, "I see you" chegando por trás, sem pulo do céu, transformado só corre e morde. Faltam: fugir pra se curar, tocaia no teto, massacre da vila, atravessar lava |
 
 ## O que falta (caça de 28/12, refeita em 02/01 arquivo por arquivo contra o Java)
 No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se nota pro que menos se nota:
@@ -159,7 +170,6 @@ No Java estes aparecem pra quem joga no **padrão** (IA no Alto), do que mais se
 |---|---|---|
 | Beco sem saída | a cena de quem se enfiou num lugar sem saída (`NoEscape`) | nada |
 | Mancha de sangue na skin | onde o golpe pegou, em quem apanha e nele | nada (o jogo não deixa pintar a skin de um jogador; dá pra tentar com um item no corpo) |
-| Faro e procura | segue o rastro, "I smell you", procura onde tu sumiu | falas SMELL, SEARCH, FOUND |
 | Susto e emboscada | aparece do nada (40%), espera na floresta | sons ambush_* |
 | Pôr e comer bloco | torre, ponte, come a parede de quem se trancou | pose feed |
 | Corpo em pedaços | quem morre se desmonta | nada |

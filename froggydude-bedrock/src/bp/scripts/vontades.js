@@ -31,6 +31,10 @@ export class Vontades {
   escapou() {
     this.raiva = um(this.raiva + 0.25);
   }
+  /** O rastro acabou e ele não achou ninguém. */
+  perdeuRastro() {
+    this.raiva = um(this.raiva + 0.08);
+  }
   matou() {
     this.raiva = um(this.raiva - 0.5);
     this.comeu(0.7);

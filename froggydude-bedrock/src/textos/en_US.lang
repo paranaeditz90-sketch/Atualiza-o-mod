@@ -30,6 +30,7 @@ froggydude.cmd.skyrage=The sky rage: he rises and dives at you.
 froggydude.cmd.skyrage_no=Not from here: he needs open sky above him, and you within 64 blocks.
 froggydude.cmd.rage2=Rage 2.
 froggydude.cmd.drives=His drives: hunger %1, anger %2, boredom %3.
+froggydude.cmd.thought=His thought: %1
 froggydude.owner_only=The AI is for the whole world: only the world owner (or an operator) can change it.
 froggydude.ai.changed=FroggyDude AI: %1
 froggydude.gore.changed=Graphic violence, only for you: %1

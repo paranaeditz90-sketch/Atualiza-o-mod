@@ -20,6 +20,7 @@ const DO_JOGO = {
   "froggydude.escudo_quebra": [["random.break", 0.8, 24]],
   "froggydude.mastiga": [["random.eat", 1, 24]],
   "froggydude.arroto": [["random.burp", 1, 24]],
+  "froggydude.sniff": [["mob.fox.sniff", 0.55, 20]],
   // sem a voz no pacote: o que o mod usa no lugar
   "froggydude.ribbit": [["mob.frog.ambient", 0.6, 40]],
   "froggydude.hurt": [["mob.frog.hurt", 0.55, 24]],

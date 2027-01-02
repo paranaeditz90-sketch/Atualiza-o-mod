@@ -35,7 +35,7 @@ const FROUXO = /leaves|fence|wall$|_wall_|pane|bars|chain|slab|stairs|chest|_bed
 const vago = (b) => vazado(b) && !b.isLiquid;
 const firme = (b) => !!b && !vazado(b) && !(FROUXO.test(b.typeId) && !/double_slab/.test(b.typeId));
 /** Chão firme com 3 de ar em cima nessa coluna: de cima pra baixo ou, com ela embaixo da terra, do mais perto da altura dela. */
-function chao(dim, x, y, z, perto) {
+export function chao(dim, x, y, z, perto) {
   for (let i = 0; i <= 28; i++) {
     const dy = perto ? (i & 1 ? (i + 1) / 2 : -i / 2) : 10 - i;
     if (dy > 10 || dy < -14) continue;

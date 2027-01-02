@@ -30,6 +30,7 @@ froggydude.cmd.skyrage=A raiva do céu: ele sobe e mergulha em ti.
 froggydude.cmd.skyrage_no=Daqui não dá: precisa de céu aberto em cima dele, e de ti a até 64 blocos.
 froggydude.cmd.rage2=Raiva 2.
 froggydude.cmd.drives=Vontades dele: fome %1, raiva %2, tédio %3.
+froggydude.cmd.thought=Pensamento dele: %1
 froggydude.owner_only=A IA vale pro mundo inteiro: só o dono do mundo (ou um operador) muda.
 froggydude.ai.changed=IA do FroggyDude: %1
 froggydude.gore.changed=Violência gráfica, só pra ti: %1

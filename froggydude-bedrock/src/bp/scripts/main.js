@@ -12,6 +12,9 @@ import * as fuga from "./fuga.js";
 import * as tela from "./tela.js";
 import { aplica, esquece } from "./ajustes.js";
 import { aviso } from "./telas.js";
+import * as cacada from "./cacada.js";
+import * as faro from "./faro.js";
+import * as ouvido from "./ouvido.js";
 import { ceu, ehJogador, tenta, vida } from "./util.js";
 
 export const TIPO = "froggydude:froggydude";
@@ -34,6 +37,8 @@ function adota(e, doMapa = false) {
 }
 system.beforeEvents.startup.subscribe((ev) => registra(ev.customCommandRegistry, sapos));
 
+ouvido.liga(sapos);
+
 /** O que só existe durante uma cena (o gancho da língua, os pedaços): se veio do mapa, o mundo fechou no meio dela. */
 const DE_CENA = new Set(["froggydude:gancho", "froggydude:isca", "froggydude:pedaco", "froggydude:corda"]);
 world.afterEvents.entitySpawn.subscribe((ev) => {
@@ -54,8 +59,10 @@ world.afterEvents.playerSwingStart.subscribe((ev) => ev.swingSource !== EntitySw
 world.afterEvents.entityHitEntity.subscribe((ev) => ehJogador(ev.damagingEntity) && naCabeca(ev.damagingEntity, false));
 world.afterEvents.playerButtonInput.subscribe((ev) => ev.button === InputButton.Sneak && ev.newButtonState === ButtonState.Pressed && naCabeca(ev.player, false));
 function atirou(e) {
-  const c = [...sapos.values()].find((s) => s.cabeca)?.cabeca, dono = c && e.getComponent("minecraft:projectile")?.owner;
-  if (dono) c.tiro(dono);
+  const dono = e.getComponent("minecraft:projectile")?.owner;
+  if (!dono) return;
+  [...sapos.values()].find((s) => s.cabeca)?.cabeca.tiro(dono);
+  ouvido.atirou(dono);
 }
 
 world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
@@ -63,7 +70,7 @@ world.afterEvents.playerSpawn.subscribe(({ player: p, initialSpawn }) => {
   if (!initialSpawn) return void desfaz(p); // renasceu: o corpo inteiro de volta, se a pose do golpe final ainda estava nele
   system.runTimeout(() => tenta(() => (aplica(p), aviso(p))), 60);
 });
-world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId), tela.saiu(ev.playerId), chega.saiu(ev.playerId), fuga.saiu(ev.playerId)));
+world.afterEvents.playerLeave.subscribe((ev) => (esquece(ev.playerId), braco.saiu(ev.playerId), tela.saiu(ev.playerId), chega.saiu(ev.playerId), fuga.saiu(ev.playerId), faro.esquece(ev.playerId), ouvido.saiu(ev.playerId)));
 world.beforeEvents.entityHeal.subscribe((ev) => ehJogador(ev.healedEntity) && braco.limitaCura(ev, (f) => system.run(f)));
 
 // carne que um jogador largou: a isca (a marca fica no item, então fechar o mundo não esquece)
@@ -131,12 +138,14 @@ world.afterEvents.entityDie.subscribe((ev) => {
   const s = sapos.get(e.id);
   if (s) {
     s.acaba(true);
+    cacada.esquece(); // morreu de verdade: a caçada acaba com ele
     s.voz.morre(e);
     sapos.delete(e.id);
     return;
   }
   // só faz banquete de quem ELE matou (o alvo que se afogou ou caiu longe só deixa de ser alvo)
   const quem = tenta(() => ev.damageSource.damagingEntity?.id);
+  if (ehJogador(e) && [...sapos.values()].some((o) => o.e.id === quem)) cacada.esquece(e.id);
   for (const o of sapos.values()) if (o.alvo?.id === e.id && o.e.id === quem && o.estado !== "FEAST") tenta(() => o.matou(e));
 });
 
@@ -192,12 +201,14 @@ system.runInterval(() => {
   } catch (err) {
     console.error(`[FroggyDude] braco: ${err}\n${err?.stack ?? ""}`);
   }
+  tenta(ouvido.escuta);
   tenta(() => fuga.adrenalina(sapos, agora));
   tenta(() => tela.pinta(agora, (p) => chovendo.has(p.dimension.id) && ceu(p.dimension, p.location)));
   if (agora % 10 === 0) {
     confere();
     cobra();
-    if (agora % 20 === 0) tenta(mantemAcordado);
+    tenta(() => faro.marca(chovendo));
+    if (agora % 20 === 0) tenta(mantemAcordado), tenta(() => cacada.segue(sapos));
   }
 }, 1);
 
